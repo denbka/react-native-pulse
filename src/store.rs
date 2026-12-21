@@ -13,7 +13,7 @@ pub fn now() -> u64 {
 
 pub struct Store(Connection);
 impl Store {
-    pub fn open(path: &str) -> Result<Self> {
+    pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self> {
         let db = Connection::open(path)?;
         db.execute_batch("PRAGMA journal_mode=WAL;
             PRAGMA foreign_keys=ON;

@@ -136,6 +136,27 @@ function toast(message) {
   timer = setTimeout(() => $("#toast").classList.remove("visible"), 2700);
 }
 
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Some system webviews only allow the native selection copy command.
+    const input = document.createElement("textarea");
+    const focus = document.activeElement;
+    input.value = text;
+    input.style.position = "fixed";
+    input.style.opacity = "0";
+    ($("#dialog[open]") || document.body).append(input);
+    try {
+      input.select();
+      if (!document.execCommand("copy")) throw new Error("Copy failed");
+    } finally {
+      input.remove();
+      focus?.focus({ preventScroll: true });
+    }
+  }
+}
+
 function shell() {
   const nav = (key) =>
     `<button data-nav="${key}" class="nav ${view === key || (key === "storage" && ["keychain", "keystore"].includes(view)) ? "on" : ""}">${icon(key)}${titles[key]}${key === "errors" && selected()?.counts.error ? `<span class="count">${selected().counts.error}</span>` : ""}</button>`;
@@ -752,7 +773,7 @@ async function click(e) {
       break;
     case "copy":
     case "copyhost":
-      await navigator.clipboard.writeText(
+      await copyText(
         d.action === "copyhost"
           ? location.origin
           : button.previousElementSibling.textContent,

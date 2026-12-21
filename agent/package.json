@@ -1,6 +1,6 @@
 {
   "name": "pulse-rn-agent",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Development-only React Native instrumentation for Pulse RN",
   "main": "./index.js",
   "types": "./index.d.ts",

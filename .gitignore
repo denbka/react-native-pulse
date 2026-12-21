@@ -1,5 +1,7 @@
 # Toolchains, dependencies and generated output
 /target/
+/desktop/target/
+/desktop/gen/
 node_modules/
 dist/
 build/

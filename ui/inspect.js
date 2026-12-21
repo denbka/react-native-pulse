@@ -298,7 +298,7 @@ const inspector = (() => {
         JSON.stringify({
           log: {
             version: "1.2",
-            creator: { name: "Pulse RN", version: "0.2" },
+            creator: { name: "Pulse RN", version: "0.3" },
             entries,
           },
         }),
@@ -344,7 +344,7 @@ const inspector = (() => {
       if (e.request?.body != null)
         args.push("--data-raw", quote(encode(e.request.body)));
       args.push("--", quote(e.url));
-      await navigator.clipboard.writeText(args.join(" "));
+      await copyText(args.join(" "));
       $("#dialog").close();
       toast("Copied · review before replaying");
       return;

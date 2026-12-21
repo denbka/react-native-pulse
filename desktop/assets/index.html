@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'"
+    />
+    <title>Pulse RN</title>
+    <style>
+      :root {
+        background: #111317;
+        color: #b6bcc8;
+        font: 15px/1.5 system-ui;
+        padding: 26px;
+      }
+      h1 {
+        font-size: 21px;
+        color: #f1f3f6;
+      }
+      code {
+        color: #63e9b7;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Pulse RN couldn’t start the inspector</h1>
+    <code id="error"></code>
+    <p>
+      Quit other instances of Pulse RN, including the CLI server. Check that the
+      database folder is writable, then reopen Pulse RN.
+    </p>
+    <p>
+      To change the port or database, set <code>PULSE_PORT</code> or
+      <code>PULSE_DB</code> before launching.
+    </p>
+  </body>
+</html>
