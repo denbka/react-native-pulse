@@ -254,10 +254,11 @@ impl Service {
         let p = &req["params"];
         let result = match req["method"].as_str() {
             Some("initialize") => {
-                let version = match p["protocolVersion"].as_str() {
-                    Some(v @ ("2025-11-25" | "2025-06-18" | "2025-03-26" | "2024-11-05")) => v,
-                    _ => "2025-06-18",
-                };
+                let supported = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+                let version = p["protocolVersion"]
+                    .as_str()
+                    .filter(|v| supported.contains(v))
+                    .unwrap_or("2025-06-18");
                 json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"pulse-rn","version":env!("CARGO_PKG_VERSION")}})
             }
             Some("ping") => json!({}),

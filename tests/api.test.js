@@ -348,7 +348,11 @@ test("MCP stdio, recording bookmarks and scenario series use the same local data
     assert.equal(r.isError, false, r.content[0].text);
     return JSON.parse(r.content[0].text);
   }
-  assert.equal((await rpc("initialize")).serverInfo.name, "pulse-rn");
+  const hello = await rpc("initialize", { protocolVersion: "2025-11-25" });
+  assert.equal(hello.serverInfo.name, "pulse-rn");
+  assert.equal(hello.protocolVersion, "2025-11-25");
+  const fallback = await rpc("initialize", { protocolVersion: "unsupported" });
+  assert.equal(fallback.protocolVersion, "2025-06-18");
   assert(
     !(await rpc("tools/list")).tools.some(
       (x) => x.name === "pulse_run_scenario",
