@@ -1,0 +1,593 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const { mkdtemp, rm } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { start } = require("../agent");
+
+async function serve(dir) {
+  const cmd = process.env.PULSE_BIN || "./target/debug/pulse-rn";
+  const child = spawn(cmd, {
+    env: { ...process.env, PULSE_PORT: 0, PULSE_DB: join(dir, "test.sqlite") },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const address = await Promise.race([
+    once(child.stdout, "data").then(
+      ([data]) => data.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0],
+    ),
+    once(child, "exit").then(() => {
+      throw Error("Server exited");
+    }),
+  ]);
+  const api = address + "/api/v1";
+  return {
+    api,
+    address,
+    db: join(dir, "test.sqlite"),
+    async stop() {
+      const exited = once(child, "exit");
+      child.kill("SIGTERM");
+      await exited;
+    },
+    async read(path, params) {
+      const r = await fetch(api + path, params);
+      assert.equal(r.status, 200);
+      return r.json();
+    },
+    async post(session, events) {
+      return fetch(api + "/events", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ session, events }),
+      });
+    },
+  };
+}
+
+test("Two sessions survive restart. Batches are atomic and event pages have no gaps.", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-api-"));
+  let s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "a", source: "custom", device: "test", build: "v1" };
+  const network = {
+    type: "network",
+    method: "POST",
+    url: "https://example.test",
+    status: 201,
+    at: 1,
+    ms: 13,
+    request: { body: 1 },
+    response: { body: 2 },
+  };
+  const events = [
+    { type: "startup", at: 10, ms: 830, kind: "test" },
+    { type: "sample", at: 1000, memory: 30, fps: 50 },
+    { type: "sample", at: 2000, memory: 40, fps: 60 },
+    { type: "screen", name: "Home", ms: 200, at: 200 },
+    { type: "screen", name: "Home", ms: 250, at: 800 },
+    {
+      type: "render",
+      name: "Price + Tax",
+      at: 2,
+      instance: 1,
+      phase: "mount",
+      commit: 1,
+      ms: 36,
+      reasons: [],
+    },
+    ...Array.from({ length: 60 }, (_, i) => ({
+      type: "render",
+      name: "Price + Tax",
+      at: i + 3,
+      instance: 1,
+      phase: "update",
+      commit: i + 2,
+      ms: i === 0 ? null : 1,
+      reasons: ["Props · price"],
+    })),
+    network,
+  ];
+  assert.equal((await s.post(session, events)).status, 200);
+  assert.equal(
+    (
+      await s.post({ ...session, id: "b", build: "v2" }, [
+        { type: "sample", at: 3, fps: 60 },
+      ])
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await s.post(session, [
+        network,
+        { type: "screen", at: 4, ms: -1, name: "X" },
+      ])
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await s.post({ ...session, build: "collision" }, [network])).status,
+    400,
+  );
+  assert.equal(
+    (await s.post({ ...session, id: "demo-a" }, [network])).status,
+    403,
+  );
+  assert.equal(
+    (
+      await fetch(s.api + "/sessions", {
+        headers: { origin: "https://example.test" },
+      })
+    ).status,
+    403,
+  );
+  await s.stop();
+  s = await serve(dir);
+  const a = (await s.read("/summary/a")).summary,
+    b = (await s.read("/summary/b")).summary;
+  assert.equal(a.memory, 35);
+  assert.equal(a.fps, 55);
+  assert.equal(a.startup, 830);
+  assert.equal(b.memory, null);
+  assert.equal(b.fps, 60);
+  assert.equal(a.screen, 225);
+  assert.equal(a.screens.Home.p95, 250);
+  const component = a.renders["Price + Tax"];
+  assert.equal(component.mounts, 1);
+  assert.equal(component.updates, 60);
+  assert.equal(component.timing.total, 59);
+  assert.equal(component.reasons["Props · price"], 60);
+  assert.equal(a.counts.network, 1);
+  assert.equal((await s.read("/events/a/network")).events[0].response.body, 2);
+  const path = "/events/a/render?name=Price%20%2B%20Tax";
+  const first = await s.read(path),
+    second = await s.read(path + "&before=" + first.before);
+  assert.equal(first.events.length, 50);
+  assert.equal(second.events.length, 11);
+  assert.equal(
+    new Set([...first.events, ...second.events].map((e) => e.seq)).size,
+    61,
+  );
+  assert.equal(second.before, null);
+  assert.equal(
+    (await fetch(s.api + "/sessions/b", { method: "DELETE" })).status,
+    200,
+  );
+  assert.equal((await fetch(s.api + "/summary/b")).status, 404);
+});
+
+test("RN agent sends real HTTP requests without capturing its own telemetry", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-agent-"));
+  const server = await serve(dir);
+  t.after(async () => {
+    await server.stop();
+    await rm(dir, { recursive: true });
+  });
+  const agent = start({
+    endpoint: server.address,
+    build: "v2",
+    device: "Mock",
+    renders: false,
+    samples: false,
+  });
+  agent.state("Store", "login", { token: "private", mode: "guest" });
+  agent.metric("Cache", "Hits", 85, "%");
+  agent.captureError(new Error("example"));
+  agent.screen("Home", 191);
+  await agent.stop();
+  const id = agent.session.id;
+  const { summary } = await server.read("/summary/" + id);
+  assert.deepEqual(summary.counts, {
+    state: 1,
+    metric: 1,
+    error: 1,
+    screen: 1,
+  });
+  assert.equal(summary.metrics[0].stats.mean, 85);
+  const page = await server.read("/events/" + id + "/state");
+  assert.equal(page.events[0].changes.token, "[redacted]");
+});
+
+test("Collector reports evicted payloads and keeps the most recent 500 errors", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-limit-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const events = Array.from({ length: 512 }, (_, at) => ({
+    type: "error",
+    at,
+    name: "Error",
+    message: String(at),
+  }));
+  const result = await s.post(
+    { id: "limits", build: "dev", device: "test", source: "rn" },
+    events,
+  );
+  assert.equal(result.status, 200);
+  const { summary } = await s.read("/summary/limits");
+  assert.equal(summary.evicted, 12);
+  assert.equal(summary.counts.error, 500);
+  assert.equal((await s.read("/events/limits/error")).events[0].message, "511");
+});
+
+test("downloaded standalone agent needs no node_modules and correlates state with commit time", async (t) => {
+  const { writeFile } = require("node:fs/promises");
+  const dir = await mkdtemp(join(tmpdir(), "pulse-standalone-"));
+  const server = await serve(dir);
+  t.after(async () => {
+    await server.stop();
+    await rm(dir, { recursive: true });
+  });
+  const file = join(dir, "pulse-rn.js");
+  const source = await (await fetch(server.address + "/pulse-rn.js")).text();
+  await writeFile(file, source);
+  const agent = require(file).start({
+    endpoint: server.address,
+    renders: false,
+    samples: false,
+  });
+  agent.state("Store", "setName", { name: "Rita" });
+  await agent.stop();
+  const id = agent.session.id;
+  const recent = await server.read("/activity/" + id + "?at=100");
+  assert.equal(recent[0].changes.name, "Rita");
+  assert.deepEqual(await server.read("/activity/" + id + "?at=700"), []);
+});
+
+test("timeline filters by event time, stable ties and actionable insights", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-timeline-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "trace", build: "dev", device: "test", source: "rn" };
+  const events = Array.from({ length: 105 }, (_, i) => ({
+    type: "render",
+    name: "Card",
+    instance: 4,
+    phase: "update",
+    commit: i,
+    at: 350,
+    ms: 2,
+    reasons: ["Props · item"],
+    detail: { self_ms: 1, parent: "List", refs: ["item · same values"] },
+  }));
+  assert.equal(
+    (
+      await s.post(session, [
+        ...events,
+        { type: "screen", name: "Cart", at: 50, ms: 600 },
+      ])
+    ).status,
+    200,
+  );
+  const a = await s.read("/timeline/trace"),
+    b = await s.read("/timeline/trace?after=" + a.after);
+  assert.equal(a.events[0].name, "Cart");
+  assert.deepEqual(
+    b.events.map((x) => x.commit),
+    [99, 100, 101, 102, 103, 104],
+  );
+  assert.equal(
+    (await s.read("/timeline/trace?from=51&kind=screen")).events.length,
+    0,
+  );
+  const result = await s.read("/analysis/trace");
+  assert.equal(result.findings.length, 3);
+  assert.equal(result.findings[0].level, "high");
+});
+
+test("repeated checkpoints distinguish a transient spike from sustained retention", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-heap-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const events = [
+    ["cart", 10, 50, 12, 25],
+    ["search", 10, 14, 18, 21],
+  ].flatMap(([name, ...values]) =>
+    values.map((value, at) => ({
+      type: "metric",
+      plugin: "Heap checkpoint",
+      unit: "MiB",
+      name,
+      at,
+      value,
+    })),
+  );
+  await s.post({ id: "heap", build: "dev", device: "t", source: "rn" }, events);
+  const x = await s.read("/analysis/heap");
+  assert.deepEqual(
+    x.trends.map((t) => t.growing),
+    [false, true],
+  );
+});
+
+test("MCP stdio, recording bookmarks and scenario series use the same local database", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-automation-"));
+  const s = await serve(dir);
+  const { createInterface } = require("node:readline");
+  const { writeFile } = require("node:fs/promises");
+  const { promisify } = require("node:util");
+  const exec = promisify(require("node:child_process").execFile);
+  const env = { ...process.env, PULSE_DB: s.db },
+    cmd = process.env.PULSE_BIN || "./target/debug/pulse-rn";
+  const child = spawn(cmd, ["mcp"], { env });
+  t.after(async () => {
+    child.kill();
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const lines = createInterface({ input: child.stdout })[
+    Symbol.asyncIterator
+  ]();
+  let id = 0;
+  async function rpc(method, params = {}) {
+    child.stdin.write(
+      JSON.stringify({ jsonrpc: "2.0", method, params, id: ++id }) + "\n",
+    );
+    const x = JSON.parse((await lines.next()).value);
+    assert.equal(x.id, id);
+    return x.result;
+  }
+  async function call(name, args) {
+    const r = await rpc("tools/call", {
+      name: "pulse_" + name,
+      arguments: args,
+    });
+    assert.equal(r.isError, false, r.content[0].text);
+    return JSON.parse(r.content[0].text);
+  }
+  assert.equal((await rpc("initialize")).serverInfo.name, "pulse-rn");
+  assert(
+    !(await rpc("tools/list")).tools.some(
+      (x) => x.name === "pulse_run_scenario",
+    ),
+  );
+  const session = {
+    id: "base",
+    source: "custom",
+    device: "runner",
+    build: "A",
+  };
+  await s.post(session, [{ type: "sample", fps: 30, at: 0 }]);
+  await call("start_recording", { session: "base" });
+  await s.post(session, [{ type: "sample", fps: 60, at: 1 }]);
+  assert.equal(
+    (await call("stop_recording", { session: "base" })).summary.fps,
+    60,
+  );
+  await writeFile(
+    join(dir, "driver.cjs"),
+    `const n=Number(process.env.PULSE_ITERATION);fetch("${s.api}/events",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({session:{id:"run"+n,device:"runner",source:"custom",build:"B"},events:[{type:"sample",at:0,fps:50+n*10}]})}).then(r=>{if(!r.ok)process.exitCode=1;});`,
+  );
+  const path = join(dir, "scenario.json");
+  await writeFile(
+    path,
+    JSON.stringify({
+      driver: "node",
+      file: "driver.cjs",
+      device: "runner",
+      build: "B",
+      repeat: 2,
+      timeout_s: 10,
+    }),
+  );
+  const r = await exec(cmd, ["run", path], { env });
+  assert.equal(JSON.parse(r.stdout).length, 2);
+  const v = await call("compare_builds", {
+    baseline: "base",
+    candidate: "run0,run1",
+  });
+  assert.equal(v.metrics.avg_fps.candidate.median, 55);
+  assert.equal(v.metrics.avg_fps.candidate.p95, 60);
+  assert.equal(v.metrics.avg_fps.baseline.median, 45);
+});
+
+test("optional CDP capture, profile import and crash parsing against a local test runtime", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-cpu-"));
+  const s = await serve(dir);
+  const target = spawn(
+    process.execPath,
+    ["--inspect=127.0.0.1:0", "-e", "setInterval(()=>Math.sqrt(100),2)"],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  t.after(async () => {
+    target.kill();
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const address = new URL(
+    (await once(target.stderr, "data"))[0].toString().match(/ws:\/\/[^\s]+/)[0],
+  );
+  const file = join(dir, "capture.cpuprofile");
+  await require("node:util").promisify(require("node:child_process").execFile)(
+    process.execPath,
+    ["scripts/capture.mjs", address.pathname.slice(1), "0.15", file],
+    { env: { ...process.env, METRO_PORT: address.port } },
+  );
+  const path = "/import/cpu-demo/";
+  await s.post({ id: "cpu-demo", device: "t", build: "v1", source: "custom" }, [
+    { type: "sample", at: 300, fps: 56 },
+  ]);
+  const upload = (kind, body) =>
+    s.read(path + kind, {
+      method: "POST",
+      body,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
+  const r = await upload(
+    "cpu",
+    await require("node:fs/promises").readFile(file),
+  );
+  assert(r.samples > 0);
+  assert((await s.read("/profile/cpu-demo")).frames.length > 0);
+  const result = await upload(
+    "crash",
+    "FATAL EXCEPTION: main\nAndroidRuntime: at Task.run(Task.java:31)",
+  );
+  assert.equal(result.at, 300);
+  assert.match(
+    (await s.read("/events/cpu-demo/error")).events[0].stack,
+    /Task.java/,
+  );
+});
+
+test("CI budgets fail closed on missing data, zero baseline regressions and inconsistent runs", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-ci-"));
+  t.after(() => rm(dir, { recursive: true }));
+  const { writeFile } = require("node:fs/promises");
+  const files = ["baseline", "candidate", "budget"].map((name) =>
+    join(dir, name + ".json"),
+  );
+  const run = (id, fps, errors) => [
+    {
+      session: { id, device: "test", build: id, source: "rn" },
+      values: { avg_fps: fps, error: errors },
+      incomplete: false,
+    },
+  ];
+  async function check(candidate) {
+    const inputs = [
+      run("a", 55, 0),
+      candidate,
+      {
+        min_runs: 1,
+        metrics: {
+          avg_fps: { stat: "median", min: 50, max_regression_pct: 5 },
+          error: { stat: "max", max_regression_pct: 0 },
+        },
+      },
+    ];
+    await Promise.all(
+      inputs.map((data, i) => writeFile(files[i], JSON.stringify(data))),
+    );
+    const r = require("node:child_process").spawnSync(
+      process.env.PULSE_BIN || "./target/debug/pulse-rn",
+      ["check", ...files],
+      { encoding: "utf8" },
+    );
+    return [r.status, r.stdout && JSON.parse(r.stdout)];
+  }
+  assert.equal((await check(run("b", 60, 0)))[0], 0);
+  assert.equal((await check(run("b", 50, 1)))[1].failures.length, 2);
+  assert.equal((await check(run("b", undefined, 0)))[0], 2);
+  assert.equal((await check(run("a", 60, 0)))[0], 1);
+});
+test("metadata schema blocks extra password fields and secure operation payloads", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-vault-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "secure", build: "dev", device: "t", source: "rn" };
+  const row = { name: "#1", kind: "Key", bits: 256 };
+  const e = {
+    type: "keystore",
+    at: 1,
+    source: "Auth",
+    available: true,
+    count: 1,
+    rows: [row],
+  };
+  assert.equal((await s.post(session, [e])).status, 200);
+  assert.equal(
+    (
+      await s.post(session, [
+        { ...e, rows: [{ ...row, password: "anything" }] },
+      ])
+    ).status,
+    400,
+  );
+  const op = {
+    type: "storage",
+    at: 11,
+    area: "keychain",
+    name: "Provider",
+    operation: "read",
+    ms: 1,
+    ok: true,
+    value: "not permitted",
+  };
+  assert.equal((await s.post(session, [op])).status, 400);
+});
+
+test("two storage libraries keep separate histories in the same vault without values", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-libraries-"));
+  const server = await serve(dir);
+  const pulse = start({
+    mode: "light",
+    endpoint: server.address,
+    samples: false,
+    network: false,
+    errors: false,
+  });
+  t.after(async () => {
+    await pulse.stop();
+    await server.stop();
+    await rm(dir, { recursive: true });
+  });
+  const a = Object.freeze({
+    async getGenericPassword() {
+      return { password: "hidden-content" };
+    },
+  });
+  const b = Object.freeze({
+    async getItemAsync() {
+      throw Error("hidden-failure");
+    },
+  });
+  const auth = pulse.observeStorage(a, {
+    name: "Auth · Keychain",
+    area: "keychain",
+  });
+  const settings = pulse.observeStorage(b, {
+    name: "App · SecureStore",
+    area: "keychain",
+  });
+  assert.equal(
+    (await auth.getGenericPassword({ service: "hidden-label" })).password,
+    "hidden-content",
+  );
+  await assert.rejects(settings.getItemAsync("hidden-label"), /hidden-failure/);
+  await pulse.keychain(
+    {
+      async getAllGenericPasswordServices() {
+        return ["hidden-label"];
+      },
+    },
+    { name: "Auth · Keychain" },
+  );
+  await pulse.flush();
+  const id = pulse.session.id;
+  const vault = await server.read("/vault/" + id + "/keychain");
+  assert.doesNotMatch(JSON.stringify(vault), /hidden-/);
+  assert.equal(vault.events[0].rows[0].name, "#1");
+  assert.deepEqual(
+    vault.operations.map((e) => [e.name, e.operation, e.ok]),
+    [
+      ["App · SecureStore", "getItemAsync", false],
+      ["Auth · Keychain", "getGenericPassword", true],
+    ],
+  );
+  const page = await server.read(
+    "/events/" + id + "/storage?name=" + encodeURIComponent("Auth · Keychain"),
+  );
+  assert.equal(page.events.length, 1);
+  assert.equal(page.events[0].operation, "getGenericPassword");
+  assert.deepEqual(
+    (await server.read("/vault/" + id + "/keystore")).operations,
+    [],
+  );
+});

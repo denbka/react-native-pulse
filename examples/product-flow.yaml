@@ -1,0 +1,9 @@
+appId: com.example.shop
+---
+- launchApp:
+    stopApp: true
+- assertVisible: "Home"
+- tapOn: "Products"
+- scroll
+- tapOn: "Product details"
+- assertVisible: "Add to cart"
