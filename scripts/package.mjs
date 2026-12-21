@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { strict as assert } from "node:assert";
+import { extract, tar } from "./package-archive.mjs";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const { platform, arch } = process;
 const os = { darwin: "macOS", linux: "Linux", win32: "Windows" }[platform];
@@ -120,17 +121,13 @@ try {
     run("zip", ["-Xqry", name, "Pulse RN"], stage);
     run("unzip", ["-tq", name], stage);
   } else if (platform === "linux") {
-    run("tar", ["-czf", name, "Pulse RN"], stage);
+    run(tar, ["-czf", name, "Pulse RN"], stage);
   } else {
-    run("tar.exe", ["-a", "-cf", name, "Pulse RN"], stage);
+    run(tar, ["-a", "-cf", name, "Pulse RN"], stage);
   }
   const check = join(stage, "verify");
   mkdirSync(check);
-  run(
-    platform === "win32" ? "tar.exe" : "tar",
-    ["-xf", join(stage, name)],
-    check,
-  );
+  extract(join(stage, name), check);
   const unpacked = join(check, "Pulse RN");
   if (platform === "darwin") {
     run("codesign", [
