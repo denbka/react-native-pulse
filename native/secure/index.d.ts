@@ -1,0 +1,1 @@
+export function snapshot(pulse: {keychain(provider: object):Promise<number|null>; keystore(provider:object): Promise<number|null>}|undefined, options?:{name?:string;showNames?:boolean}):Promise<number|null>;

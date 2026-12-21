@@ -1,0 +1,7 @@
+apply plugin: 'com.android.library'
+android {
+    namespace "dev.pulsern.secure"
+    compileSdk rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
+    defaultConfig { minSdk 24 }
+}
+dependencies { implementation 'com.facebook.react:react-android' }
