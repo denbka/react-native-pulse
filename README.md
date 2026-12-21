@@ -12,11 +12,9 @@ Pulse RN runs locally on macOS, Windows, and Linux. No account required.
 
 ## Key features
 
-- **Compare builds** — spot changes in startup time, memory usage, FPS, and screen transitions.
-- **Debug re-renders** — see which components updated and which props, hooks, or context changed.
-- **Inspect network traffic** — explore requests, responses, and errors.
-- **Track state** — follow updates in Redux, Zustand, MobX, and more.
-- **Inspect storage** — see reads and writes across multiple storage libraries in one place.
-- **Automate checks** — set performance budgets and catch regressions in CI.
-
-[Development guide (in Russian)](docs/development.md)
+- [**Compare builds**](https://denbka.github.io/react-native-pulse-site/docs/compare/) — spot changes in startup time, memory usage, FPS, and screen transitions.
+- [**Debug re-renders**](https://denbka.github.io/react-native-pulse-site/docs/renders/) — see which components updated and which props, hooks, or context changed.
+- [**Inspect network traffic**](https://denbka.github.io/react-native-pulse-site/docs/network/) — explore requests, responses, and errors.
+- [**Track state**](https://denbka.github.io/react-native-pulse-site/docs/state/) — follow updates in Redux, Zustand, MobX, and more.
+- [**Inspect storage**](https://denbka.github.io/react-native-pulse-site/docs/storage/) — see reads and writes across multiple storage libraries in one place.
+- [**Automate checks**](https://denbka.github.io/react-native-pulse-site/docs/automation/) — set performance budgets and catch regressions in CI.
