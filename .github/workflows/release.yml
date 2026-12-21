@@ -1,0 +1,112 @@
+name: Build Pulse RN installers
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/package*'
+      - 'scripts/macos/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macOS-arm64
+          - os: macos-15-intel
+            target: macOS-x64
+          - os: windows-2022
+            target: Windows-x64
+          - os: ubuntu-22.04
+            target: Linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Check version and architecture
+        shell: bash
+        env:
+          EXPECTED: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./agent/package.json').version")
+          test "$version" = "$(awk -F '"' '/^version =/ {print $2; exit}' Cargo.toml)"
+          test "$version" = "$(node -p "require('./native/secure/package.json').version")"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          test "${EXPECTED##*-}" = "$(node -p 'process.arch')"
+      - run: cargo test --locked
+      - run: node scripts/package.mjs
+      - name: Test release binary with temporary telemetry
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            export PULSE_BIN=./target/release/pulse-rn.exe
+          else
+            export PULSE_BIN=./target/release/pulse-rn
+          fi
+          node --test --test-name-pattern="RN agent sends real HTTP requests" tests/api.test.js
+      - name: Test and pack the React Native agent
+        if: runner.os == 'Linux'
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test
+          npm pack ./agent --ignore-scripts --pack-destination dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pulse-${{ matrix.target }}
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: package
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pulse-*
+          path: dist
+          merge-multiple: true
+      - name: Validate release assets and publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          files=(Pulse-RN-macOS-{arm64,x64}.{dmg,zip} Pulse-RN-Windows-x64.zip Pulse-RN-Linux-x64.tar.gz "pulse-rn-agent-${GITHUB_REF_NAME#v}.tgz")
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cat > notes.md <<'EOF'
+          Local performance inspector for React Native. Compare startup, memory, FPS and screen timings. Inspect React commits, requests, errors and storage operations.
+
+          - **macOS 12+** • Choose arm64 for Apple silicon or x64 for Intel. Open the DMG and drag Pulse RN to Applications. Use the menu bar icon to show the SDK, open the inspector or quit. Portable ZIPs include the CLI.
+          - **Windows x64** • Extract the ZIP and run pulse-rn.exe.
+          - **Linux x64** • Extract the tar.gz and run ./pulse-rn. Built on Ubuntu 22.04.
+
+          Open http://127.0.0.1:7391 and choose **Connect app**. Collect development data only. Local SQLite files are unencrypted.
+
+          These builds do not have a publisher certificate. The Mac app is ad hoc signed and has not been notarized by Apple. SHA256SUMS lists the checksums of the attached files.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --latest --title "Pulse RN $GITHUB_REF_NAME" \
+            --notes-file notes.md "${files[@]}" SHA256SUMS

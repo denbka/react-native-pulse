@@ -6,7 +6,15 @@
 
 ![Пример сравнения двух демонстрационных сессий](docs/comparison.png)
 
-## Запуск
+## Установка
+
+[Скачать для macOS, Windows или Linux](https://github.com/denbka/react-native-pulse/releases/latest) · [Лендинг и документация](https://denbka.github.io/react-native-pulse-site/ru/)
+
+- На macOS 12+ выберите DMG для Apple silicon (arm64) или Intel (x64). Перенесите Pulse RN в Applications и откройте приложение. Через значок в строке меню можно открыть SDK и примеры, перейти к данным или остановить сервер. Сессии сохраняются в `~/Library/Application Support/Pulse RN/pulse.sqlite`.
+- Для Windows x64 распакуйте ZIP и запустите `pulse-rn.exe`. На Linux x64 распакуйте tar.gz и выполните `./pulse-rn`. Откройте [локальную панель](http://127.0.0.1:7391).
+- Для работы из терминала на Mac есть отдельные ZIP. Пакеты не подписаны сертификатом издателя. На Mac используется подпись ad hoc без нотариализации. Сверьте SHA256SUMS на странице релиза.
+
+## Запуск из исходников
 
 В корне инспектора выполните
 
@@ -166,6 +174,8 @@ npm run typecheck
 
 Тесты API поднимают сервер на случайном loopback-порту и используют временные базы. Автотесты JS работают с React 19 и реальными библиотеками состояния, тесты ADB используют примеры вывода команд. Перед изменением формата событий сверяйте [модель](src/model.rs) и [протокол](docs/api.md).
 
-## Переносимый архив
+## Сборка и выпуск
 
-На macOS выполните `./scripts/package-macos.sh`. В `dist` появится архив для архитектуры текущего компьютера. Распакуйте и запустите `Pulse.command`. [Инструкция для готовой сборки](docs/portable.md).
+В рабочей копии Git выполните `node scripts/package.mjs` с Node 22+, Rust и инструментами своей платформы. В `dist` появится архив текущей платформы. На macOS также нужен Xcode для сборки приложения и DMG. [Инструкция для готовой сборки](docs/portable.md).
+
+[Build Pulse RN installers](.github/workflows/release.yml) проверяет упаковку на четырёх платформах при изменении скриптов в main. Публикация запускается по тегу `vX.Y.Z`. Версия должна совпадать в Cargo.toml, agent/package.json и native/secure/package.json. Перед новым выпуском обновите также версию в podspec. Когда все проверки проходят, GitHub Release получает четыре сборки, два дополнительных ZIP для Mac, агент и SHA256SUMS. Сохраняйте имена сборок для [стабильных ссылок скачивания](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
