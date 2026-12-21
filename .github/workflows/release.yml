@@ -7,6 +7,8 @@ on:
       - '.github/workflows/release.yml'
       - 'scripts/package*'
       - 'scripts/macos/**'
+      - 'desktop/**'
+      - 'ui/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,13 +43,43 @@ jobs:
           set -euo pipefail
           version=$(node -p "require('./agent/package.json').version")
           test "$version" = "$(awk -F '"' '/^version =/ {print $2; exit}' Cargo.toml)"
+          test "$version" = "$(awk -F '"' '/^version =/ {print $2; exit}' desktop/Cargo.toml)"
           test "$version" = "$(node -p "require('./native/secure/package.json').version")"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
           fi
           test "${EXPECTED##*-}" = "$(node -p 'process.arch')"
       - run: cargo test --locked
-      - run: node scripts/package.mjs
+      - name: Install Linux WebKit and virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libssl-dev librsvg2-dev xvfb xauth
+      - name: Ensure WebView2 Runtime is installed on the Windows runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe")) {
+            $installer = Join-Path $env:RUNNER_TEMP WebView2.exe
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $sig = Get-AuthenticodeSignature $installer
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') { throw 'Invalid WebView2 installer signature' }
+            Start-Process $installer -ArgumentList '/silent', '/install' -Wait
+          }
+      - name: Package and test the extracted desktop window
+        shell: bash
+        env:
+          PULSE_SMOKE_TEST: "1"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export WEBKIT_DISABLE_DMABUF_RENDERER=1
+            xvfb-run -a node scripts/package.mjs
+          else
+            node scripts/package.mjs
+          fi
+      - name: Check desktop navigation restrictions
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        run: cargo test --release --locked --manifest-path desktop/Cargo.toml
       - name: Test release binary with temporary telemetry
         shell: bash
         run: |
@@ -99,11 +131,13 @@ jobs:
           cat > notes.md <<'EOF'
           Local performance inspector for React Native. Compare startup, memory, FPS and screen timings. Inspect React commits, requests, errors and storage operations.
 
-          - **macOS 12+** • Choose arm64 for Apple silicon or x64 for Intel. Open the DMG and drag Pulse RN to Applications. Use the menu bar icon to show the SDK, open the inspector or quit. Portable ZIPs include the CLI.
-          - **Windows x64** • Extract the ZIP and run pulse-rn.exe.
-          - **Linux x64** • Extract the tar.gz and run ./pulse-rn. Built on Ubuntu 22.04.
+          Pulse RN opens in a dedicated Tauri 2 window. The Rust collector runs inside the app. No external browser or separate server is needed. The standalone CLI remains available for scripts, CI and MCP.
 
-          Open http://127.0.0.1:7391 and choose **Connect app**. Collect development data only. Local SQLite files are unencrypted.
+          - **macOS 12+** • Choose arm64 for Apple silicon or x64 for Intel. Quit the old menu bar app. Drag Pulse RN from the DMG to Applications and open it. ZIPs also include a CLI shortcut.
+          - **Windows x64** • Extract the ZIP and open **Pulse RN.exe**. Requires the WebView2 Runtime.
+          - **Linux x64** • Extract the tar.gz and run `./pulse-rn-desktop`. Requires WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` on Ubuntu).
+
+          Choose **Connect app** for setup. Use **Inspector → Show data folder** to locate pulse.sqlite. Set PULSE_DB to that file when working with desktop recordings from the CLI. Collect development data only. Local SQLite files are unencrypted.
 
           These builds do not have a publisher certificate. The Mac app is ad hoc signed and has not been notarized by Apple. SHA256SUMS lists the checksums of the attached files.
           EOF

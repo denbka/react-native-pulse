@@ -10,6 +10,7 @@ import {
   lstatSync,
   rmSync,
   renameSync,
+  symlinkSync,
 } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { strict as assert } from "node:assert";
@@ -29,7 +30,21 @@ const target = resolve(process.env.CARGO_TARGET_DIR || "target");
 mkdirSync(out, { recursive: true });
 const binary = platform === "win32" ? "pulse-rn.exe" : "pulse-rn";
 const compiled = join(target, "release", binary);
+const desktopTarget = resolve(process.env.CARGO_TARGET_DIR || "desktop/target");
+const desktopName = platform === "win32" ? "Pulse RN.exe" : "pulse-rn-desktop";
+const desktop = join(
+  desktopTarget,
+  "release",
+  "pulse-rn-desktop" + (platform === "win32" ? ".exe" : ""),
+);
 run("cargo", ["build", "--release", "--locked"]);
+run("cargo", [
+  "build",
+  "--release",
+  "--locked",
+  "--manifest-path",
+  "desktop/Cargo.toml",
+]);
 const stage = mkdtempSync(join(target, "package-"));
 try {
   const pkg = join(stage, "Pulse RN");
@@ -49,6 +64,7 @@ try {
       "ci",
       "scripts",
       "src",
+      "desktop",
       "ui",
       "tests",
       ".github",
@@ -78,15 +94,28 @@ try {
       "](docs/$1)",
     ),
   );
-  copyFileSync(compiled, join(pkg, binary));
   if (platform === "darwin") {
-    copyFileSync("scripts/Pulse.command", join(pkg, "Pulse.command"));
-    run("sh", ["scripts/macos/dmg.sh", stage, version, arch]);
+    run("sh", [
+      "scripts/macos/dmg.sh",
+      stage,
+      version,
+      arch,
+      desktop,
+      compiled,
+    ]);
     renameSync(join(stage, slug + ".dmg"), join(out, slug + ".dmg"));
+    renameSync(
+      join(stage, "volume", "Pulse RN.app"),
+      join(pkg, "Pulse RN.app"),
+    );
+    symlinkSync("Pulse RN.app/Contents/MacOS/pulse-rn", join(pkg, binary));
+  } else {
+    copyFileSync(compiled, join(pkg, binary));
+    copyFileSync(desktop, join(pkg, desktopName));
   }
   const name = slug + (platform === "linux" ? ".tar.gz" : ".zip");
   if (platform === "darwin") {
-    run("zip", ["-Xqr", name, "Pulse RN"], stage);
+    run("zip", ["-Xqry", name, "Pulse RN"], stage);
     run("unzip", ["-tq", name], stage);
   } else if (platform === "linux") {
     run("tar", ["-czf", name, "Pulse RN"], stage);
@@ -101,12 +130,35 @@ try {
     check,
   );
   const unpacked = join(check, "Pulse RN");
-  assert.deepEqual(
-    readFileSync(join(unpacked, binary)),
-    readFileSync(compiled),
-  );
+  if (platform === "darwin") {
+    run("codesign", [
+      "--verify",
+      "--deep",
+      "--strict",
+      join(unpacked, "Pulse RN.app"),
+    ]);
+  } else {
+    for (const [file, original] of [
+      [binary, compiled],
+      [desktopName, desktop],
+    ]) {
+      assert.deepEqual(
+        readFileSync(join(unpacked, file)),
+        readFileSync(original),
+      );
+    }
+  }
   assert.ok(statSync(join(unpacked, "agent", "index.js")).size);
   run(join(unpacked, binary), ["--help"], unpacked);
+  if (process.env.PULSE_SMOKE_TEST === "1") {
+    const app = join(
+      unpacked,
+      platform === "darwin"
+        ? "Pulse RN.app/Contents/MacOS/PulseRN"
+        : desktopName,
+    );
+    run(app, ["--smoke-test"], unpacked);
+  }
   renameSync(join(stage, name), join(out, name));
   console.log(join(out, name));
 } finally {

@@ -9,10 +9,10 @@ mkdir -p "$app/MacOS" "$app/Resources" "$stage/Pulse.iconset" "$cache"
 export MACOSX_DEPLOYMENT_TARGET=12.0
 sed "s/@VERSION@/$version/g" scripts/macos/Info.plist > "$app/Info.plist"
 plutil -lint "$app/Info.plist"
-swiftc -module-cache-path "$cache" -O scripts/macos/main.swift -o "$app/MacOS/PulseRN"
+cp "$4" "$app/MacOS/PulseRN"
 swift -module-cache-path "$cache" scripts/macos/icon.swift "$stage/Pulse.iconset"
 iconutil -c icns "$stage/Pulse.iconset" -o "$app/Resources/Pulse.icns"
-cp "$stage/Pulse RN/pulse-rn" "$app/MacOS/pulse-rn"
+cp "$5" "$app/MacOS/pulse-rn"
 mkdir "$app/Resources/Toolkit"
 for dir in agent plugins examples native docs; do
   cp -R "$stage/Pulse RN/$dir" "$app/Resources/Toolkit/"
