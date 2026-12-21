@@ -1,0 +1,9 @@
+{
+  "min_runs": 3,
+  "metrics": {
+    "startup_ms": { "stat": "median", "max": 1500, "max_regression_pct": 5 },
+    "peak_memory_mib": { "stat": "p95", "max": 250 },
+    "avg_fps": { "stat": "median", "min": 55, "max_regression_pct": 5, "higher_is_better": true },
+    "screen_ms": { "stat": "p95", "max_regression_pct": 10 }
+  }
+}

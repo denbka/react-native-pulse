@@ -1,0 +1,10 @@
+# Include this file and extend the template with needs for your measurement job.
+.pulse-budget:
+  image: rust:1.86
+  stage: test
+  script:
+    - sh ci/check.sh
+  artifacts:
+    when: always
+    paths:
+      - pulse-report.json

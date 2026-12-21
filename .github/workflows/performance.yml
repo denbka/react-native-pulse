@@ -1,0 +1,25 @@
+name: Compare Pulse measurements
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  budgets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: measurements
+      - run: sh ci/check.sh measurements/baseline.json measurements/candidate.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulse-report
+          path: pulse-report.json
