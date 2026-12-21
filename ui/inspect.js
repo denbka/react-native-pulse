@@ -298,7 +298,7 @@ const inspector = (() => {
         JSON.stringify({
           log: {
             version: "1.2",
-            creator: { name: "Pulse RN", version: "0.3" },
+            creator: { name: "Pulse RN", version: "0.4" },
             entries,
           },
         }),

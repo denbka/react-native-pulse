@@ -83,9 +83,9 @@ jobs:
           else
             bash scripts/package-step.sh node scripts/package-smoke.mjs
           fi
-      - name: Check desktop navigation restrictions
-        if: runner.os == 'macOS' && runner.arch == 'ARM64'
-        run: cargo test --release --locked --manifest-path desktop/Cargo.toml
+      - name: Test desktop navigation and update extraction
+        shell: bash
+        run: bash scripts/package-step.sh cargo test --release --locked --manifest-path desktop/Cargo.toml -- --include-ignored
       - name: Test release binary with temporary telemetry
         shell: bash
         run: |
@@ -110,8 +110,61 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  release:
+  sign:
     needs: package
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pulse-*
+          path: dist
+          merge-multiple: true
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign version and package digests with the release workflow identity
+        run: |
+          node scripts/package-update.mjs
+          cd dist
+          bash ../scripts/package-step.sh cosign sign-blob --yes --bundle latest.sigstore.json latest.json
+          bash ../scripts/package-step.sh cosign verify-blob --bundle latest.sigstore.json \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com latest.json
+      - name: Verify the signature and all four archives with the packaged updater
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libxdo3
+          app='Pulse RN/pulse-rn-desktop'
+          tar -xzf Pulse-RN-Linux-x64.tar.gz "$app"
+          args=(--verify-update)
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            args+=(--main-build)
+            if "$app" --verify-update; then echo "::error::Accepted a branch as a release"; exit 1; fi
+          fi
+          bash ../scripts/package-step.sh "$app" "${args[@]}"
+          cp latest.json original.json
+          printf ' ' >> latest.json
+          if "$app" "${args[@]}"; then echo "::error::Accepted a modified manifest"; exit 1; fi
+          mv original.json latest.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pulse-update
+          path: |
+            dist/latest.json
+            dist/latest.sigstore.json
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: sign
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
     permissions:
@@ -130,14 +183,14 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          files=(Pulse-RN-macOS-{arm64,x64}.{dmg,zip} Pulse-RN-Windows-x64.zip Pulse-RN-Linux-x64.tar.gz "pulse-rn-agent-${GITHUB_REF_NAME#v}.tgz")
+          files=(Pulse-RN-macOS-{arm64,x64}.{dmg,zip} Pulse-RN-Windows-x64.zip Pulse-RN-Linux-x64.tar.gz "pulse-rn-agent-${GITHUB_REF_NAME#v}.tgz" latest.json latest.sigstore.json)
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat > notes.md <<'EOF'
           Local performance inspector for React Native. Compare startup, memory, FPS and screen timings. Inspect React commits, requests, errors and storage operations.
 
-          Pulse RN opens in a dedicated Tauri 2 window. The Rust collector runs inside the app. No external browser or separate server is needed. The standalone CLI remains available for scripts, CI and MCP.
+          **Automatic desktop updates from GitHub Releases.** Install once if upgrading from 0.3 or earlier. From 0.4 onwards, Pulse RN checks at launch and daily, downloads a verified update, and lets you restart when ready. Use **Inspector → Check for updates** or turn off **Automatic updates**. The update manifest is signed with Sigstore by this repository's release workflow. The standalone CLI does not check for updates.
 
           - **macOS 12+** • Choose arm64 for Apple silicon or x64 for Intel. Quit the old menu bar app. Drag Pulse RN from the DMG to Applications and open it. ZIPs also include a CLI shortcut.
           - **Windows x64** • Extract the ZIP and open **Pulse RN.exe**. Requires the WebView2 Runtime.

@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod update;
+
 use pulse_rn::{configured_port, Inspector};
 use std::{
     env, fs,
@@ -53,7 +55,7 @@ fn show_folder(path: &Path) {
     });
 }
 
-fn menu(app: &App, db: &Path) -> tauri::Result<()> {
+fn menu(app: &App, db: &Path, smoke: bool) -> tauri::Result<()> {
     let menu = Menu::default(app.handle())?;
     let mut inspector = SubmenuBuilder::new(app, "Inspector")
         .text("connect", "Connect app…")
@@ -68,7 +70,11 @@ fn menu(app: &App, db: &Path) -> tauri::Result<()> {
     if downloads.is_some() {
         inspector = inspector.text("downloads", "Show downloads");
     }
-    menu.insert(&inspector.build()?, 1)?;
+    let inspector = inspector.build()?;
+    if !smoke {
+        update::attach(app, &inspector)?;
+    }
+    menu.insert(&inspector, 1)?;
     app.set_menu(menu)?;
     let db = db.to_owned();
     app.on_menu_event(move |app, event| {
@@ -123,15 +129,26 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         )
     };
     // Never open a port served by a different process, even on loopback.
-    let inspector = Inspector::bind(&path, port)
-        .map_err(|e| format!("127.0.0.1:{port} · {} · {e}", path.display()))?;
+    // LaunchServices may start the updated app just before the old listener exits.
+    let mut result = Inspector::bind(&path, port);
+    for _ in 0..20 {
+        if !result.as_ref().is_err_and(|e| {
+            e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::AddrInUse)
+        }) {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(100));
+        result = Inspector::bind(&path, port);
+    }
+    let inspector = result.map_err(|e| format!("127.0.0.1:{port} · {} · {e}", path.display()))?;
     let port = inspector.port();
     let url = Url::parse(&format!("http://127.0.0.1:{port}/"))?;
     let origin = url.origin();
     thread::Builder::new()
         .name("pulse-collector".into())
         .spawn(move || inspector.run())?;
-    menu(app, &path)?;
+    menu(app, &path, smoke)?;
     let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("Pulse RN")
         .inner_size(1280.0, 840.0)
@@ -175,6 +192,19 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
 }
 
 fn main() {
+    if env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--verify-update")
+    {
+        let main_build = env::args_os()
+            .nth(2)
+            .is_some_and(|arg| arg == "--main-build");
+        if let Err(error) = update::release::verify_directory(Path::new("."), main_build) {
+            eprintln!("Update verification failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let smoke = env::args_os()
         .nth(1)
         .is_some_and(|arg| arg == "--smoke-test");
