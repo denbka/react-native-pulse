@@ -1,0 +1,21 @@
+{
+  "name": "pulse-rn-development",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "format": "prettier --write 'agent/*.{js,ts}' 'ui/*.{js,css,html}' 'tests/*.js' 'examples/*.js'",
+    "pretest": "cargo build --locked",
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --target es2022 --module node16 examples/typecheck.ts"
+  },
+  "devDependencies": {
+    "react": "19.2.3",
+    "react-test-renderer": "19.2.3",
+    "zustand": "^5.0.0",
+    "@reduxjs/toolkit": "^2.5.0",
+    "@tanstack/query-core": "^5.0.0",
+    "mobx": "^6.0.0",
+    "jotai": "^2.0.0",
+    "prettier": "^3.5.0",
+    "typescript": "^5.8.0"
+  }
+}

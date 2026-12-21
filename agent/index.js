@@ -1,0 +1,439 @@
+"use strict";
+const observeRenders = require("./renders");
+const observeNetwork = require("./network");
+const errors = require("./errors");
+const storage = require("./storage");
+const sockets = require("./sockets");
+const stores = require("./stores");
+const { clean, text } = require("./privacy");
+
+let current;
+const time = () => globalThis.performance?.now?.() ?? Date.now();
+const label = (s) =>
+  text(s)
+    .trim()
+    .replace(/[\x00-\x1f\x7f]/g, " ")
+    .slice(0, 60) || "Unknown";
+
+function start(options = {}) {
+  if (current) return current;
+  const mode = options.mode || "inspect";
+  if (mode === "light")
+    options = { renders: false, bodies: false, stateValues: false, ...options };
+  const startTime = time();
+  const endpoint = (options.endpoint || "http://127.0.0.1:7391").replace(
+    /\/$/,
+    "",
+  );
+  const session = {
+    id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
+    build: label(options.build || "Development"),
+    device: label(options.device || "React Native"),
+    source: "rn",
+  };
+  const transport = globalThis.fetch?.bind(globalThis);
+  let mock = options.mock;
+  let stopped = false,
+    dropped = 0,
+    sending = null,
+    scheduled = null;
+  const queue = [],
+    cleanup = new Set();
+  function register(fn) {
+    if (!fn) return () => {};
+    cleanup.add(fn);
+    return () => {
+      if (cleanup.delete(fn)) fn();
+    };
+  }
+  function emit(event, timestamp = time()) {
+    if (stopped) return;
+    if (queue.length >= 512) {
+      dropped++;
+      return;
+    }
+    try {
+      if (options.filter && !options.filter(event)) return;
+      queue.push({
+        ...event,
+        at: Math.max(0, Math.round(timestamp - startTime)),
+      });
+      if (
+        event.type === "network" &&
+        options.errors !== false &&
+        (!event.status || event.status >= 400)
+      ) {
+        emit(
+          {
+            type: "error",
+            name: event.status ? "HTTP " + event.status : "Network error",
+            message: event.method + " " + event.url,
+            stack: null,
+          },
+          timestamp,
+        );
+      }
+      if (queue.length === 128 && !scheduled && !sending) {
+        scheduled = setTimeout(() => {
+          scheduled = null;
+          flush();
+        }, 0);
+      }
+    } catch {
+      dropped++;
+    }
+  }
+
+  async function send() {
+    while (queue.length || dropped) {
+      if (dropped && queue.length < 512) {
+        queue.push({
+          at: Math.round(time() - startTime),
+          type: "dropped",
+          count: dropped,
+        });
+        dropped = 0;
+      }
+      // Cap the UTF-8 request even for non-ASCII payloads and keep only one POST in flight.
+      const parts = [];
+      let length = 0;
+      while (queue.length && parts.length < 256) {
+        const part = JSON.stringify(queue[0]);
+        if (part.length > 65536) {
+          queue.shift();
+          dropped++;
+          continue;
+        }
+        if (length + part.length > 150000) break;
+        length += part.length;
+        parts.push(part);
+        queue.shift();
+      }
+      if (!parts.length) continue;
+      const controller = globalThis.AbortController
+        ? new AbortController()
+        : null;
+      const timeout = controller && setTimeout(() => controller.abort(), 3000);
+      try {
+        const response = await transport(endpoint + "/api/v1/events", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller?.signal,
+          body:
+            '{"session":' +
+            JSON.stringify(session) +
+            ',"events":[' +
+            parts.join(",") +
+            "]}",
+        });
+        if (!response.ok) throw new Error("Rejected");
+        if (options.allowMocks && response.json) {
+          const reply = await response.json();
+          if (Object.hasOwnProperty.call(reply, "mock")) mock = reply.mock;
+        }
+      } catch {
+        dropped += parts.length;
+        break;
+      } finally {
+        if (timeout) clearTimeout(timeout);
+      }
+    }
+  }
+  function flush() {
+    if (!sending)
+      sending = send().finally(() => {
+        sending = null;
+      });
+    return sending;
+  }
+
+  const captureError = (err, source) => {
+    errors.capture(emit, err, source);
+    if (source === "Fatal JS error") void flush();
+  };
+  function state(plugin, name, changes) {
+    if (stopped || queue.length >= 512) {
+      dropped++;
+      return;
+    }
+    emit({
+      type: "state",
+      plugin: label(plugin),
+      name: label(name),
+      changes:
+        options.stateValues === false
+          ? Object.keys(changes || {})
+          : clean(changes),
+    });
+  }
+  function screen(name, ms) {
+    if (Number.isFinite(ms) && ms >= 0)
+      emit({ type: "screen", name: label(name), ms });
+  }
+  function startScreen(name) {
+    const began = time();
+    let done = false;
+    return () => {
+      if (!done) screen(name, time() - began);
+      done = true;
+    };
+  }
+  function heap() {
+    if (options.memory === false) return null;
+    try {
+      const used = globalThis.performance?.memory?.usedJSHeapSize;
+      if (Number.isFinite(used) && used >= 0) return used / 1048576;
+    } catch {}
+    return null;
+  }
+  const tracked = new Map();
+  function checkpoint(name) {
+    if (stopped) return;
+    const memory = heap();
+    if (memory != null) api.metric("Heap checkpoint", name, memory, "MiB");
+    for (const [key, count] of tracked)
+      api.metric("Open resources", key, count, "count");
+  }
+  const transitions = new Map();
+  const screenListeners = ({ route }) => ({
+    transitionStart: (e) => {
+      if (!e.data?.closing) transitions.set(route.key, startScreen(route.name));
+    },
+    transitionEnd: (e) => {
+      if (!e.data?.closing) transitions.get(route.key)?.();
+      if (e.data?.closing && mode === "profile") checkpoint(route.name);
+      transitions.delete(route.key);
+    },
+    beforeRemove: () => {
+      transitions.delete(route.key);
+    },
+  });
+  const installed = new Set();
+  const api = {
+    session,
+    checkpoint,
+    track(name) {
+      if (stopped) return () => {};
+      const key = label(name);
+      tracked.set(key, (tracked.get(key) || 0) + 1);
+      let active = true;
+      return () => {
+        if (active) tracked.set(key, tracked.get(key) - 1);
+        active = false;
+      };
+    },
+    mark(name) {
+      emit({
+        type: "metric",
+        plugin: "Markers",
+        name: label(name),
+        value: 1,
+        unit: "event",
+      });
+    },
+    flush,
+    state,
+    screen,
+    startScreen,
+    screenListeners,
+    captureError,
+    metric(plugin, name, value, unit = "") {
+      if (Number.isFinite(value) && Math.abs(value) <= 1e20)
+        emit({
+          type: "metric",
+          plugin: label(plugin),
+          name: label(name),
+          value,
+          unit: String(unit).slice(0, 8),
+        });
+    },
+    install(plugin) {
+      if (stopped) return () => {};
+      if (
+        !plugin ||
+        plugin.api !== 1 ||
+        typeof plugin.id !== "string" ||
+        !/^[a-z][a-z0-9._-]{0,47}$/.test(plugin.id) ||
+        typeof plugin.setup !== "function"
+      )
+        throw Error("Invalid Pulse plugin v1");
+      const id = plugin.id;
+      if (installed.has(id)) throw Error("Duplicate plugin: " + id);
+      installed.add(id);
+      let active = true;
+      try {
+        const remove = plugin.setup(
+          Object.freeze({
+            metric: (name, value, unit) => {
+              if (active) api.metric(id, name, value, unit);
+            },
+            state: (name, changes) => {
+              if (active) api.state(id, name, changes);
+            },
+            error: (err) => {
+              if (active) api.captureError(err, id);
+            },
+          }),
+        );
+        if (remove != null && typeof remove !== "function")
+          throw Error("Expected synchronous plugin cleanup");
+        return register(() => {
+          active = false;
+          installed.delete(id);
+          remove?.();
+        });
+      } catch (err) {
+        active = false;
+        installed.delete(id);
+        throw err;
+      }
+    },
+    use(plugin) {
+      return register(plugin(api));
+    },
+    storage(store, config = {}) {
+      if (stopped) return () => {};
+      return register(storage.watch(store, config, emit, time));
+    },
+    observeStorage(store, config) {
+      return stopped ? store : storage.watch(store, config, emit, time, true);
+    },
+    scope(name) {
+      return stores(
+        (plugin, event, data) =>
+          state(label(name) + " / " + plugin, event, data),
+        register,
+      );
+    },
+    keychain(provider, options) {
+      return stopped
+        ? Promise.resolve(null)
+        : storage.snapshot("keychain", provider, options, emit);
+    },
+    keystore(provider, options) {
+      return stopped
+        ? Promise.resolve(null)
+        : storage.snapshot("keystore", provider, options, emit);
+    },
+    ...stores(state, register),
+    async stop() {
+      if (stopped) return;
+      stopped = true;
+      current = null;
+      if (scheduled) clearTimeout(scheduled);
+      for (const remove of cleanup) {
+        try {
+          remove();
+        } catch {}
+      }
+      cleanup.clear();
+      transitions.clear();
+      if (sending) await sending;
+      await flush();
+    },
+  };
+  if (typeof __DEV__ !== "undefined" && !__DEV__) {
+    stopped = true;
+    const noop = () => {};
+    for (const key of [
+      "use",
+      "apollo",
+      "xstate",
+      "form",
+      "zustand",
+      "jotai",
+      "mobx",
+      "query",
+    ])
+      api[key] = () => noop;
+    api.redux = () => (next) => next;
+    api.scope = () => api;
+    return api;
+  }
+  current = api;
+  if (options.network !== false)
+    register(
+      observeNetwork(emit, time, { ...options, endpoint, getMock: () => mock }),
+    );
+  if (options.sockets) register(sockets(emit, options));
+  if (options.errors !== false) register(errors.observe(captureError));
+  if (options.renders !== false) {
+    let remove;
+    try {
+      remove = observeRenders(
+        emit,
+        options.include,
+        mode === "profile" && (options.profileComponent || true),
+      );
+    } catch {}
+    if (remove) register(remove);
+    else
+      captureError(
+        "React DevTools hook unavailable. Start after React Native initializes in a dev build.",
+        "Inspector",
+      );
+  }
+  let raf,
+    frames = 0,
+    last,
+    started = false;
+  function frame() {
+    if (stopped) return;
+    const t = time();
+    if (!started) {
+      started = true;
+      let timing;
+      try {
+        timing = globalThis.performance?.rnStartupTiming;
+      } catch {}
+      if (
+        Number.isFinite(timing?.endTime) &&
+        Number.isFinite(timing?.startTime) &&
+        timing.endTime > timing.startTime
+      ) {
+        emit({
+          type: "startup",
+          kind: "RN startup",
+          ms: timing.endTime - timing.startTime,
+        });
+      } else {
+        emit({
+          type: "startup",
+          kind: "Agent to first RAF",
+          ms: t - startTime,
+        });
+      }
+      last = t;
+    } else {
+      frames++;
+      if (t - last >= 1000) {
+        const memory = heap();
+        if (t - last < 5000)
+          emit({ type: "sample", memory, fps: (1000 * frames) / (t - last) });
+        frames = 0;
+        last = t;
+      }
+    }
+    raf = globalThis.requestAnimationFrame(frame);
+  }
+  if (globalThis.requestAnimationFrame && options.samples !== false) {
+    raf = globalThis.requestAnimationFrame(frame);
+    register(() => globalThis.cancelAnimationFrame?.(raf));
+  }
+  if (options.thread ?? (mode !== "light" && options.samples !== false)) {
+    let previous = time();
+    const monitor = setInterval(() => {
+      const now = time(),
+        lag = now - previous - 100;
+      previous = now;
+      if (lag >= 50 && lag < 5000)
+        api.metric("JS thread", "Event loop delay", lag, "ms");
+    }, 100);
+    register(() => clearInterval(monitor));
+  }
+  const interval = setInterval(flush, Math.max(250, options.interval || 1000));
+  register(() => clearInterval(interval));
+  return api;
+}
+
+module.exports = { start };
