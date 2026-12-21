@@ -66,16 +66,22 @@ jobs:
             if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') { throw 'Invalid WebView2 installer signature' }
             Start-Process $installer -ArgumentList '/silent', '/install' -Wait
           }
-      - name: Package and test the extracted desktop window
+      - name: Build standalone CLI
+        run: cargo build --release --locked
+      - name: Build Tauri window
         shell: bash
-        env:
-          PULSE_SMOKE_TEST: "1"
+        run: bash scripts/package-step.sh cargo build --release --locked --manifest-path desktop/Cargo.toml --message-format=short
+      - name: Package and verify binaries
+        shell: bash
+        run: bash scripts/package-step.sh node scripts/package.mjs --no-build
+      - name: Launch the extracted inspector and verify the webview
+        shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             export WEBKIT_DISABLE_DMABUF_RENDERER=1
-            xvfb-run -a node scripts/package.mjs
+            bash scripts/package-step.sh xvfb-run -a node scripts/package-smoke.mjs
           else
-            node scripts/package.mjs
+            bash scripts/package-step.sh node scripts/package-smoke.mjs
           fi
       - name: Check desktop navigation restrictions
         if: runner.os == 'macOS' && runner.arch == 'ARM64'

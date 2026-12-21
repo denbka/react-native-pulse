@@ -37,14 +37,16 @@ const desktop = join(
   "release",
   "pulse-rn-desktop" + (platform === "win32" ? ".exe" : ""),
 );
-run("cargo", ["build", "--release", "--locked"]);
-run("cargo", [
-  "build",
-  "--release",
-  "--locked",
-  "--manifest-path",
-  "desktop/Cargo.toml",
-]);
+if (!process.argv.includes("--no-build")) {
+  run("cargo", ["build", "--release", "--locked"]);
+  run("cargo", [
+    "build",
+    "--release",
+    "--locked",
+    "--manifest-path",
+    "desktop/Cargo.toml",
+  ]);
+}
 const stage = mkdtempSync(join(target, "package-"));
 try {
   const pkg = join(stage, "Pulse RN");
@@ -150,17 +152,8 @@ try {
   }
   assert.ok(statSync(join(unpacked, "agent", "index.js")).size);
   run(join(unpacked, binary), ["--help"], unpacked);
-  if (process.env.PULSE_SMOKE_TEST === "1") {
-    const app = join(
-      unpacked,
-      platform === "darwin"
-        ? "Pulse RN.app/Contents/MacOS/PulseRN"
-        : desktopName,
-    );
-    run(app, ["--smoke-test"], unpacked);
-  }
   renameSync(join(stage, name), join(out, name));
   console.log(join(out, name));
 } finally {
-  rmSync(stage, { recursive: true, force: true });
+  rmSync(stage, { recursive: true, force: true, maxRetries: 5 });
 }
