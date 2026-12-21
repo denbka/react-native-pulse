@@ -1,190 +1,22 @@
-# Pulse RN 0.3
+# Pulse RN
 
-[Все возможности](docs/guide.md) · [Две библиотеки и защищённые хранилища](docs/storage.md) · [HTTP и плагины](docs/api.md) · [Готовая сборка](docs/portable.md)
+**Find out what slows down your React Native app.**
 
-Локальный инспектор React Native. Десктопное приложение на Tauri 2 открывает собственное окно и использует системный WebView. Коллектор, расчёт метрик и SQLite работают внутри приложения. Отдельный CLI для автоматизации собирается без Tauri. Агент приложения написан на JavaScript, не зависит от npm-пакетов и не требует изменений в Podfile или Gradle.
+Run the same flow on two builds. Compare them side by side, then follow re-renders, network requests, and state changes on a single timeline.
 
-![Пример сравнения двух демонстрационных сессий](docs/comparison.png)
+Pulse RN runs locally on macOS, Windows, and Linux. No account required.
 
-## Установка
+[**Download Pulse RN**](https://github.com/denbka/react-native-pulse/releases/latest) · [Documentation](https://denbka.github.io/react-native-pulse-site/docs/) · [Website](https://denbka.github.io/react-native-pulse-site/)
 
-[Скачать для macOS, Windows или Linux](https://github.com/denbka/react-native-pulse/releases/latest) · [Лендинг и документация](https://denbka.github.io/react-native-pulse-site/ru/)
+![Pulse RN comparing startup time, memory, FPS, screen load times, and re-renders across two demo builds](docs/comparison.png)
 
-- **macOS 12+**. Скачайте DMG для Apple silicon (arm64) или Intel (x64). Завершите старую версию через значок в строке меню. Перетащите Pulse RN в Программы и откройте приложение. База сохранится в `~/Library/Application Support/Pulse RN/pulse.sqlite`.
-- **Windows x64**. Распакуйте ZIP и откройте `Pulse RN.exe`. Нужен [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-- **Linux x64**. Распакуйте tar.gz и выполните `./pulse-rn-desktop`. Нужен WebKitGTK 4.1. В Ubuntu пакет называется `libwebkit2gtk-4.1-0`.
+## Key features
 
-Выберите **Connect app**. В меню **Inspector** доступны папки с SDK, данными и загрузками. Закрытие окна останавливает сбор данных. Сертификат издателя пока не используется. Приложение на Mac подписано ad hoc без нотариализации. Сверьте SHA256SUMS на странице релиза.
+- **Compare builds** — spot changes in startup time, memory usage, FPS, and screen transitions.
+- **Debug re-renders** — see which components updated and which props, hooks, or context changed.
+- **Inspect network traffic** — explore requests, responses, and errors.
+- **Track state** — follow updates in Redux, Zustand, MobX, and more.
+- **Inspect storage** — see reads and writes across multiple storage libraries in one place.
+- **Automate checks** — set performance budgets and catch regressions in CI.
 
-## Запуск из исходников
-
-Для окна нужны актуальный стабильный Rust и [инструменты платформы для Tauri 2](https://v2.tauri.app/start/prerequisites/). Отдельная установка Tauri CLI и сборка фронтенда не требуются.
-
-```sh
-cargo run --release --locked --manifest-path desktop/Cargo.toml
-```
-
-Для автоматизации достаточно Rust. Соберите CLI из корня репозитория.
-
-```sh
-cargo build --release --locked
-./target/release/pulse-rn --help
-```
-
-`pulse-rn serve` запускает коллектор без окна. При работающем окне второй сервер не нужен. По умолчанию CLI использует `pulse.sqlite` в текущей папке. Для доступа к тем же сессиям задайте `PULSE_DB` с полным путём к файлу из **Inspector → Show data folder**. Обе версии слушают только `127.0.0.1:7391` и учитывают `PULSE_PORT` и `PULSE_DB`.
-
-Две демонстрационные сессии с пометкой **Demo data** хранятся отдельно в памяти. При поступлении реальных данных инспектор выберет две последние записи, пока вы не зафиксируете выбор вручную. В **Sessions** можно сменить A и B или удалить запись. Остановите активный агент перед удалением, иначе следующий пакет создаст запись заново.
-
-## Как подключить React Native
-
-1. Откройте Pulse RN или запустите `pulse-rn serve`. В корне приложения рядом с точкой входа сохраните агент и, если нужен TypeScript, объявления типов. Команды перезаписывают файлы с этими именами.
-
-```sh
-curl -fsS http://127.0.0.1:7391/pulse-rn.js -o pulse-rn.js
-curl -fsS http://127.0.0.1:7391/pulse-rn.d.ts -o pulse-rn.d.ts
-```
-
-Вместо скачивания можно установить каталог `agent` через `npm install --save-dev --install-links /путь/к/ReactNativePerformanceInspector/agent` и импортировать `pulse-rn-agent`. Актуальные объявления типов лежат в [agent/index.d.ts](agent/index.d.ts).
-
-2. Для Android с ADB направьте порт устройства на компьютер.
-
-```sh
-adb reverse tcp:7391 tcp:7391
-```
-
-Для iOS Simulator используйте тот же локальный URL. Для физического iPhone потребуется отдельный канал до loopback компьютера. Сервис не публикуется в локальную сеть. Если приложение запрещает HTTP к localhost, проверьте сетевую конфигурацию отладочной сборки.
-
-3. Инициализируйте агент один раз до регистрации корневого компонента. Например, создайте `inspector.ts` и подключите его первым импортом из точки входа. Для проекта без TypeScript уберите аннотацию типа.
-
-```ts
-export const pulse: import('./pulse-rn').Agent | undefined = __DEV__
-  ? require('./pulse-rn').start({
-      mode: 'light',
-      build: 'v1.8.2',
-      device: 'Pixel 8 Pro',
-    })
-  : undefined
-```
-
-Для анализа рендеров укажите `mode: 'inspect'` или добавьте `renders: true` к `light`. В `light` по умолчанию выключены тела сообщений, значения состояния, рендеры и таймер задержек JS. Вызов без режима сохраняет поведение `inspect`. Для детального анализа ссылок есть `profile`.
-
-Укажите версию или короткий хеш сборки и реальное устройство. Для записи старта полностью перезапустите процесс приложения. Fast Refresh может сохранить предыдущий экземпляр. `start` возвращает существующий агент до `await pulse?.stop()`. В production при `__DEV__ === false` сбор выключен.
-
-4. Для сравнения пройдите один и тот же сценарий на одном устройстве с одинаковыми настройками. Поменяйте сборку и её метку, перезапустите процесс и повторите сценарий с теми же данными. В **Compare** выберите исходную сборку A и новую B. Карточки показывают B и изменение относительно A. **Export report** сохраняет обе сводки, временные ряды и сводные данные плагинов в JSON. Содержимое запросов, снимки сторов и стеки в отчёт не включаются.
-
-## Экраны и рендеры
-
-Для React Navigation Stack и Native Stack передайте слушатели в навигатор. Если у вас уже есть `screenListeners`, объедините обработчики вручную.
-
-```tsx
-<Stack.Navigator screenListeners={pulse?.screenListeners}>
-  {/* screens */}
-</Stack.Navigator>
-```
-
-Измеряется интервал от `transitionStart` до `transitionEnd` при открытии. Для собственного роутера или времени до появления данных начинайте измерение при переходе и вызывайте завершение в нужной точке. Повторный вызов не дублирует запись.
-
-```ts
-const ready = pulse?.startScreen('Product / data ready')
-// После появления контента
-ready?.()
-```
-
-**Re-renders** показывает число обновлений, первичные монтирования, среднее, суммарное время и p95 обновлений. Выберите компонент и запись, чтобы увидеть commit, экземпляр и до 12 ближайших событий за предыдущие 500 мс. Разные экземпляры одного имени объединены в таблице и различаются по ID в деталях.
-
-![История рендеров и изменения стора](docs/commit.png)
-
-Агент использует уже установленный React DevTools hook. Он смотрит на завершённые React commits, сравнивает ссылки props, state, значения хуков, context и ref. Номер хука относится к внутреннему списку React. При отсутствии прямых изменений агент может указать обновившегося родителя или `Unknown`. Это подсказки для диагностики. Одновременное изменение нескольких значений не доказывает конкретную первопричину. Сами значения props и хуков не передаются. Отменённые рендеры и каждое повторное выполнение функции в Strict Mode отдельно не учитываются.
-
-`actualDuration` включает дочерние компоненты. Не суммируйте времена вложенных компонентов между собой. При отсутствии профилирования время будет пустым. Доступность полей Fiber зависит от версии React. Если при старте нет хука DevTools, в Errors появится сообщение Inspector. В этом случае проверьте dev-сборку и порядок инициализации.
-
-## Сеть, ошибки и данные
-
-**Network** перехватывает `XMLHttpRequest`, `fetch` и использующие их клиенты, включая Axios с XHR-адаптером. Выберите строку, чтобы увидеть URL, метод, статус, длительность, доступные заголовки и тела с обеих сторон. Ноль означает, что HTTP-ответ не получен. Бинарные данные, multipart и большие тела могут быть пропущены. У текстовых тел есть предел чтения и обрезки. У готового объекта `Request` агент не читает уже созданный поток тела. Запросы, выполненные полностью в нативном коде, WebSocket и автоматически добавленные платформой заголовки могут быть недоступны.
-
-**Errors** принимает `console.error`, ошибки из `ErrorUtils`, доступные события исключений RN, `error`, `unhandledrejection`, сетевые сбои и HTTP-статусы от 400. Стек показывается, когда он доступен. Для перехваченных исключений, включая Error Boundary, вызовите `pulse?.captureError(error, 'Checkout')`. Доступность необработанных отказов Promise зависит от движка и версии RN. Сбой нативного процесса или мгновенная остановка приложения может оборвать отправку последней пачки.
-
-**Важно для приватности.** Разрабатывайте на тестовых данных. Агент маскирует распространённые имена секретов, в том числе Authorization, Cookie, токены и пароли. Это не гарантирует удаление всех персональных данных или секретов в произвольном тексте. SQLite хранит данные локально без шифрования. Другие процессы на этом компьютере могут обращаться к API без пароля. HTTP-плагины должны сами очищать свои данные.
-
-Для более лёгкого режима отключите ненужные сборщики. Пример настройки для конкретного экрана
-
-```js
-require('./pulse-rn').start({
-  build: 'v1.9.0',
-  device: 'Pixel 8 Pro',
-  include: name => /^(Product|Cart)/.test(name),
-  ignoreURL: url => /login|payment/.test(url),
-  bodies: false,
-  stateValues: false,
-  interval: 1500,
-})
-```
-
-В `inspect` флаги `network`, `errors`, `renders`, `memory` и `samples` включены по умолчанию. `samples: false` отключает измерение старта, JS FPS и памяти. `filter(event)` позволяет пропускать отдельные события. `pulse.flush()` отправляет накопленное. Очередь ограничена 512 событиями, обычный интервал отправки равен секунде. Запросы к серверу инспектора не записываются. Соединение с сервером не блокирует приложение. При ошибках передачи или перегрузке возможны потери, о которых агент сообщает в последующих пакетах.
-
-## Плагины состояния
-
-Подключайте только нужные адаптеры после создания соответствующих сторов. Они используют установленные в приложении библиотеки. В **State** видны время, имя плагина, действие и переданные изменения.
-
-```ts
-// Redux Toolkit. Middleware добавляется в configureStore.
-middleware: getDefault => pulse
-  ? getDefault().concat(pulse.redux)
-  : getDefault()
-```
-
-```ts
-// Другие варианты. Каждая подписка возвращает функцию отписки.
-pulse?.zustand(useCartStore, 'Cart')
-pulse?.mobx(spy) // import { spy } from 'mobx'
-pulse?.query(queryClient)
-pulse?.jotai(store, cartAtom, 'cart')
-pulse?.apollo(client, PRODUCTS_QUERY, variables)
-pulse?.xstate(actor)
-pulse?.form(form)
-```
-
-Redux и Zustand сравнивают верхний уровень состояния по ссылкам. MobX передаёт действия и наблюдаемые изменения. TanStack Query передаёт события кэшей запросов и мутаций. Jotai отслеживает выбранные атомы. `stop()` снимает зарегистрированные подписки и восстанавливает перехваченные обработчики. Пример типизации всех адаптеров находится в [examples/typecheck.ts](examples/typecheck.ts).
-
-## Измерения без подключения JS на Android
-
-В отдельном терминале из того же каталога запустите команду для **уже установленного** приложения. Она принудительно остановит и запустит указанный пакет через `am start -W -S`. Несохранённое состояние процесса будет потеряно. При нескольких устройствах задайте `ANDROID_SERIAL`.
-
-```sh
-./target/release/pulse-rn android com.example.shop v1.8.2 60
-```
-
-Последний аргумент задаёт длительность в секундах от 1 до 3600. В процессе выполняйте сценарий на устройстве. После установки другой сборки повторите команду с её меткой. CLI пишет в тот же `PULSE_DB`, поэтому путь к базе должен совпадать у обоих процессов.
-
-| Показатель | Агент RN | Android CLI |
-|---|---|---|
-| Старт | `performance.rnStartupTiming`, если доступно. Иначе интервал от инициализации агента до первого JS-кадра с отдельной меткой | `TotalTime` из Activity Manager |
-| Память | Использованный JS heap из `performance.memory` при поддержке движком | PSS процесса из `dumpsys meminfo` |
-| FPS | Частота вызовов JS `requestAnimationFrame` | Оценка числа новых завершённых кадров HWUI за секунду из `gfxinfo framestats` |
-| Экраны, сеть, состояние, React | Слушатели, ручные метки и плагины | Недоступны |
-
-При сравнении разных источников проценты отключаются. Отсутствие значения обозначается прочерком. Память указывается в МиБ. Средние значения считаются по доступным измерениям, время экранов по всем открытиям. p95 выбирается методом ближайшего ранга. Каждый запуск образует отдельную сессию. При сравнении количества рендеров учитывайте длительность сценариев. Для Android периоды без кадров пропускаются, а буфер `gfxinfo` может потерять часть кадров. Сбор через ADB, работа агента и режим разработки сами влияют на результаты.
-
-## Открытый API
-
-[Протокол HTTP v1 и пример плагина](docs/api.md) · [Пример собственного JS-плагина](examples/plugin.js) · [Типы событий Rust](src/model.rs)
-
-## Проверки
-
-Для разработки нужны Rust с Cargo и Node.js с npm. Самому серверу Node.js не нужен.
-
-```sh
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
-npm ci
-npm test
-npm run typecheck
-```
-
-Тесты API поднимают сервер на случайном loopback-порту и используют временные базы. Автотесты JS работают с React 19 и реальными библиотеками состояния, тесты ADB используют примеры вывода команд. Перед изменением формата событий сверяйте [модель](src/model.rs) и [протокол](docs/api.md).
-
-## Сборка и выпуск
-
-В рабочей копии Git выполните `node scripts/package.mjs` с Node 22+, Rust и инструментами своей платформы. В `dist` появится архив текущей платформы. На macOS также нужен Xcode для сборки приложения и DMG. [Инструкция для готовой сборки](docs/portable.md).
-
-[Build Pulse RN installers](.github/workflows/release.yml) проверяет упаковку на четырёх платформах при изменении скриптов в main. Публикация запускается по тегу `vX.Y.Z`. Версия должна совпадать в Cargo.toml, agent/package.json и native/secure/package.json. Перед новым выпуском обновите также версию в podspec. Когда все проверки проходят, GitHub Release получает четыре сборки, два дополнительных ZIP для Mac, агент и SHA256SUMS. Сохраняйте имена сборок для [стабильных ссылок скачивания](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
+[Development guide (in Russian)](docs/development.md)
