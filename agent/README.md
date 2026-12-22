@@ -70,6 +70,16 @@ await settings.getItemAsync('theme')
 
 Use a unique name per library. Ordinary stores with `getAllKeys` and a supported reader can show existing entries. For Keychain, Keystore and libraries without enumeration, the tree follows keys read or written through the wrapper during this session. The agent never requests system credentials on its own. The `values` and `showNames` settings apply only to recorded operations.
 
+## Find slow JavaScript functions
+
+Update the desktop app and agent together. Run a Hermes development build with Metro and enable the agent's JS timer using `thread: true` or the default settings of `inspect` or `profile` mode.
+
+1. In **Memory & FPS → JS event loop delays**, turn on **Auto CPU profiling** and select the Metro target running this session. Sampling starts after Pulse verifies the session. It adds overhead and is off by default.
+2. Reproduce the delay. Pulse samples continuously while enabled so it can inspect the code running before the timer fired. For delays from 50 ms to under 5 seconds, click the CPU percentage to see up to five functions and their call stacks. The percentage is the share of samples in the delayed part of the interval. Pauses, idle time and gaps between profiles can limit what the samples explain.
+3. Click a linked function to open its line in **Debugger**. Pulse uses the Metro source map when available and falls back to the generated bundle. Native frames may only have a name.
+
+Turn the switch off to stop recording. You can still follow links while the same app is connected. Pulse keeps the last 100 results in this window until you change sessions or disconnect. They stay out of SQLite and exports.
+
 ## Frame rates
 
 **Memory & FPS** shows JS requestAnimationFrame callbacks per second and heap samples when available. For a separate UI callback rate in an app already using Reanimated 3 with its Babel plugin, render this once under your root in development.

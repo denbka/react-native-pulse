@@ -8,7 +8,20 @@ use tokio_tungstenite::{
     tungstenite::{client::IntoClientRequest, protocol::WebSocketConfig, Message},
 };
 
-pub fn allowed(method: &str) -> bool {
+pub struct Command {
+    pub method: String,
+    pub msg: String,
+}
+
+const CPU_BINDING: &str = "__pulseRNCPU";
+
+pub fn allowed(method: &str, params: &Value) -> bool {
+    if matches!(method, "Runtime.addBinding" | "Runtime.removeBinding") {
+        return params == &json!({"name":CPU_BINDING});
+    }
+    if matches!(method, "Profiler.start" | "Profiler.stop") {
+        return params == &json!({});
+    }
     matches!(
         method,
         "Runtime.enable"
@@ -30,7 +43,7 @@ pub fn allowed(method: &str) -> bool {
 pub async fn connect(
     port: u16,
     url: &str,
-    mut commands: mpsc::Receiver<String>,
+    mut commands: mpsc::Receiver<Command>,
     events: mpsc::Sender<Value>,
 ) -> Result<()> {
     let path = metro::local_path(url, port, true)?;
@@ -53,13 +66,22 @@ pub async fn connect(
     // Only the active desktop session owns this task. No polling when idle.
     tokio::spawn(async move {
         let mut paused = false;
+        let mut profiling = false;
+        let mut bound = false;
         loop {
             tokio::select! {
                 cmd = commands.recv() => {
                     let Some(cmd) = cmd else { break };
-                    let write = socket.send(Message::Text(cmd.into()));
+                    let write = socket.send(Message::Text(cmd.msg.into()));
                     if !matches!(timeout(Duration::from_secs(4), write).await, Ok(Ok(()))) {
                         break;
+                    }
+                    match cmd.method.as_str() {
+                        "Profiler.start" => profiling = true,
+                        "Profiler.stop" => profiling = false,
+                        "Runtime.addBinding" => bound = true,
+                        "Runtime.removeBinding" => bound = false,
+                        _ => {}
                     }
                 }
                 msg = socket.next() => {
@@ -69,6 +91,8 @@ pub async fn connect(
                     match packet["method"].as_str() {
                         Some("Debugger.paused") => paused = true,
                         Some("Debugger.resumed") => paused = false,
+                        Some("Runtime.bindingCalled") if packet["params"]["name"] == CPU_BINDING
+                            && packet["params"]["payload"].as_str().is_some_and(|s| s.len() <= 512) => {}
                         Some("Debugger.scriptParsed" | "Runtime.executionContextsCleared" | "Inspector.detached") => {}
                         None if packet["id"].is_number() => {}
                         _ => continue,
@@ -79,6 +103,12 @@ pub async fn connect(
             }
         }
         let _ = timeout(Duration::from_secs(1), async {
+            if profiling {
+                let _ = socket.send(Message::text(r#"{"id":-3,"method":"Profiler.stop"}"#)).await;
+            }
+            if bound {
+                let _ = socket.send(Message::text(json!({"id":-4,"method":"Runtime.removeBinding","params":{"name":CPU_BINDING}}).to_string())).await;
+            }
             if paused {
                 let _ = socket
                     .send(Message::text(
@@ -135,9 +165,73 @@ mod tests {
 
     #[test]
     fn restrict_cdp_to_debugger_actions() {
-        assert!(super::allowed("Debugger.stepOver"));
-        assert!(super::allowed("Runtime.getProperties"));
-        assert!(!super::allowed("Runtime.evaluate"));
-        assert!(!super::allowed("Page.navigate"));
+        let empty = json!({});
+        assert!(allowed("Debugger.stepOver", &empty));
+        assert!(allowed("Runtime.getProperties", &empty));
+        assert!(allowed("Profiler.start", &empty));
+        assert!(allowed("Profiler.stop", &empty));
+        assert!(!allowed("Profiler.start", &json!({"unexpected":1})));
+        assert!(allowed("Runtime.addBinding", &json!({"name":CPU_BINDING})));
+        assert!(!allowed("Runtime.addBinding", &json!({"name":"other"})));
+        assert!(!allowed("Runtime.evaluate", &empty));
+        assert!(!allowed("Page.navigate", &empty));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn filters_bindings_and_stops_sampling_on_detach() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let url = format!("ws://localhost:{port}/inspector/debug?device=test&page=1");
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            for (name, payload) in [
+                ("other", "ignored"),
+                (CPU_BINDING, &"x".repeat(513)),
+                (CPU_BINDING, "signal"),
+            ] {
+                let packet = json!({"method":"Runtime.bindingCalled","params":{"name":name,"payload":payload}});
+                socket
+                    .send(Message::text(packet.to_string()))
+                    .await
+                    .unwrap();
+            }
+            for expected in [
+                "Runtime.addBinding",
+                "Profiler.start",
+                "Profiler.stop",
+                "Runtime.removeBinding",
+                "Debugger.disable",
+            ] {
+                let msg = socket.next().await.unwrap().unwrap();
+                let event: Value = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+                assert_eq!(event["method"], expected);
+                if expected == "Runtime.removeBinding" {
+                    assert_eq!(event["params"]["name"], CPU_BINDING);
+                }
+            }
+        });
+        let (sender, commands) = mpsc::channel(2);
+        let (events, mut rx) = mpsc::channel(2);
+        connect(port, &url, commands, events).await.unwrap();
+        for method in ["Runtime.addBinding", "Profiler.start"] {
+            sender
+                .send(Command {
+                    method: method.to_owned(),
+                    msg: json!({"method":method}).to_string(),
+                })
+                .await
+                .unwrap();
+        }
+        let packet = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(packet["params"]["payload"], "signal");
+        drop(sender);
+        timeout(Duration::from_secs(3), server)
+            .await
+            .unwrap()
+            .unwrap();
     }
 }

@@ -77,6 +77,49 @@ const translations = {
   Insights: ["Подсказки", "Hinweise"],
   Timeline: ["События", "Zeitachse"],
   Profiler: ["Профилировщик", "Profiler"],
+  "Auto CPU profiling": [
+    "Автопрофилирование CPU",
+    "Automatisches CPU-Profiling",
+  ],
+  "Start profiling": ["Включить", "Profiling starten"],
+  "Select the Hermes app running this session. Sampling adds overhead. Captures stay in this window until you change sessions.":
+    [
+      "Выберите приложение Hermes для текущей сессии. Профилирование создаёт дополнительную нагрузку. Результаты останутся в этом окне до смены сессии.",
+      "Wähle die Hermes-App dieser Sitzung. Die Aufzeichnung erhöht die Last. Ergebnisse bleiben bis zum Sitzungswechsel in diesem Fenster.",
+    ],
+  "Select the Metro target running this Pulse session.": [
+    "Выберите в Metro приложение, в котором запущена эта сессия Pulse.",
+    "Wähle in Metro die App, in der diese Pulse-Sitzung läuft.",
+  ],
+  "No timer signal. Update the Pulse agent and enable thread monitoring.": [
+    "Нет сигнала таймера. Обновите агент Pulse и включите мониторинг JS (thread: true).",
+    "Kein Timer-Signal. Aktualisiere den Pulse-Agenten und aktiviere die JS-Überwachung (thread: true).",
+  ],
+  "The app reloaded. Start profiling again.": [
+    "Приложение перезагрузилось. Включите профилирование заново.",
+    "Die App wurde neu geladen. Starte das Profiling erneut.",
+  ],
+  "Profiling stopped at a debugger pause.": [
+    "Профилирование остановлено из-за паузы в отладчике.",
+    "Das Profiling wurde bei einer Debugger-Pause beendet.",
+  ],
+  "CPU profiling unavailable. {0}": [
+    "Профилирование CPU недоступно. {0}",
+    "CPU-Profiling nicht verfügbar. {0}",
+  ],
+  "This source is no longer available.": [
+    "Этот исходный файл больше недоступен.",
+    "Diese Quelldatei ist nicht mehr verfügbar.",
+  ],
+  "No active CPU samples in this interval.": [
+    "За этот интервал нет сэмплов активного кода.",
+    "Keine aktiven CPU-Samples in diesem Zeitraum.",
+  ],
+  "Top functions by share of {0} samples during the delay. Each stack shows the most frequent call path.":
+    [
+      "Функции по доле сэмплов за время задержки. Всего сэмплов — {0}. Для каждой функции показан самый частый стек вызовов.",
+      "Funktionen nach Anteil an {0} Samples während der Verzögerung. Jeder Stack zeigt den häufigsten Aufrufpfad.",
+    ],
   Overview: ["Обзор", "Übersicht"],
   Sessions: ["Сессии", "Sitzungen"],
   Screens: ["Экраны", "Ansichten"],

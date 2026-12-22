@@ -83,7 +83,7 @@ function layout() {
 }
 
 const rowHeight = 22;
-export function mount(root, invoke, preferredDevice) {
+export function mount(root, invoke, preferredDevice, link) {
   if (!document.getElementById("debugger-theme")) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
@@ -125,6 +125,8 @@ export function mount(root, invoke, preferredDevice) {
     lastPort;
   const scripts = new Map(),
     points = new Map();
+  const profiler = link?.profiler;
+  let reveal = link?.location;
   const active = (h, v = version) =>
     alive && client === h && !h.closed && v === version;
   const message = (text = "") => {
@@ -222,6 +224,8 @@ export function mount(root, invoke, preferredDevice) {
     showBreaks();
   }
   function detach(info) {
+    if (profiler?.client === client) profiler.debugger = null;
+    reveal = null;
     client = null;
     connected = ready = false;
     points.clear();
@@ -332,11 +336,27 @@ export function mount(root, invoke, preferredDevice) {
     if (sourceMapURL && /\.map(?:\?|$)/i.test(sourceMapURL)) {
       file.pending = true;
       run(loadMap(file, sourceMapURL));
-    } else if (url.includes(".bundle")) {
-      if (!current) run(openFile(file));
+    } else if (reveal?.scriptId === script || url.includes(".bundle")) {
+      if (reveal?.scriptId === script) run(revealSource(file));
+      else if (!reveal && !current) run(openFile(file));
       run(restorePoints(file));
     }
     queueFiles();
+  }
+  async function revealSource(file) {
+    const h = client,
+      v = version,
+      location = reveal;
+    const [mapped] = file.items
+      ? await h.native("resolve", { locations: [location] })
+      : [];
+    if (!active(h, v) || location !== reveal) return;
+    reveal = null;
+    const original = file.items?.get(mapped?.index);
+    await openFile(
+      original || file,
+      original ? mapped.line : location.lineNumber,
+    );
   }
   let redraw = false;
   function queueFiles() {
@@ -351,7 +371,7 @@ export function mount(root, invoke, preferredDevice) {
     const h = client,
       v = version;
     try {
-      const list = await h.native("map", { script: file.script, url });
+      const list = await h.loadMap(file.script, url);
       if (!active(h, v)) return;
       file.items = new Map();
       for (const { path, index } of list) {
@@ -368,8 +388,9 @@ export function mount(root, invoke, preferredDevice) {
       (a, b) => sourceRank(a) - sourceRank(b) || a.path.localeCompare(b.path),
     );
     showFiles();
-    if (paused) await selectFrame(selected);
-    else if (!current || current === file)
+    if (reveal?.scriptId === file.script) await revealSource(file);
+    else if (paused) await selectFrame(selected);
+    else if (!reveal && (!current || current === file))
       await openFile(file.items ? files[0] : file);
     if (active(h, v)) await restorePoints(file);
   }
@@ -798,11 +819,32 @@ export function mount(root, invoke, preferredDevice) {
     version++;
     controller.abort();
     observer.disconnect();
-    client?.stop();
+    if (client && profiler?.client === client && !profiler.sourceOnly) {
+      // The profiler keeps its connection when leaving the source view.
+      // Do not leave an invisible breakpoint or a paused app behind.
+      profiler.debugger = null;
+      const clear = (method, params) =>
+        client.call(method, params).catch(() => client?.stop());
+      for (const point of points.values())
+        if (point.id)
+          clear("Debugger.removeBreakpoint", { breakpointId: point.id });
+      if ($("#dbg-exceptions").value !== "none")
+        clear("Debugger.setPauseOnExceptions", { state: "none" });
+      if (paused) clear("Debugger.resume");
+    } else client?.stop();
     root.classList.remove("debugging");
     root.replaceChildren();
   }
   on(window, "pagehide", dispose);
-  run(discover());
+  if (profiler) {
+    client = profiler.client;
+    profiler.debugger = { event, detach };
+    port.value = lastPort = profiler.port;
+    devices.innerHTML = `<option value="${html(profiler.target)}">${html(preferredDevice || profiler.target)}</option>`;
+    connected = ready = true;
+    reset();
+    connection(false);
+    for (const script of profiler.scripts.values()) register(script);
+  } else run(discover());
   return dispose;
 }

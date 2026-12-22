@@ -214,6 +214,49 @@ test("JS error capture preserves ErrorUtils, console and supports manual errors"
   );
 });
 
+test("the CPU binding matches accepted delay metrics to the original device clock", async (t) => {
+  let now = 12345.6,
+    monitor;
+  const signals = [];
+  const perf = global.performance;
+  global.performance = { now: () => now };
+  t.mock.method(global, "setInterval", (callback, ms) => {
+    if (ms === 100) monitor = callback;
+  });
+  t.after(() => {
+    global.performance = perf;
+    delete global.__pulseRNCPU;
+  });
+  const { pulse, events } = capture(t, {
+    thread: true,
+    filter: (e) => e.value !== 70,
+  });
+  global.__pulseRNCPU = (payload) => signals.push(JSON.parse(payload));
+  now += 100;
+  monitor();
+  now += 170;
+  monitor();
+  now += 180.25;
+  monitor();
+  assert.deepEqual(signals, [
+    { id: pulse.session.id, now: 12445.6 },
+    { id: pulse.session.id, now, at: 450, ms: 80.25 },
+  ]);
+  global.__pulseRNCPU = () => {
+    throw Error("detached");
+  };
+  now += 200;
+  monitor();
+  await pulse.stop();
+  assert.deepEqual(
+    events.map((e) => [e.at, e.value]),
+    [
+      [450, 80.25],
+      [650, 100],
+    ],
+  );
+});
+
 test("sampling, stack transitions, manual markers and custom plugin shutdown", async (t) => {
   let next,
     now = 0,

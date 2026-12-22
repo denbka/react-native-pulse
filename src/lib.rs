@@ -499,6 +499,10 @@ impl ServerState {
                     "text/javascript; charset=utf-8",
                     include_bytes!("../ui/hermes.mjs"),
                 )),
+                "/autoprofile.mjs" => Some((
+                    "text/javascript; charset=utf-8",
+                    include_bytes!("../ui/autoprofile.mjs"),
+                )),
                 "/debugger.css" => Some((
                     "text/css; charset=utf-8",
                     include_bytes!("../ui/debugger.css"),
@@ -524,6 +528,8 @@ impl ServerState {
                         include_str!("../ui/i18n.js"),
                         "\n",
                         include_str!("../ui/virtual.js"),
+                        "\n",
+                        include_str!("../ui/cpu.js"),
                         "\n",
                         include_str!("../ui/inspect.js"),
                         "\n",

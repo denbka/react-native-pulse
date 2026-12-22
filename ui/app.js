@@ -271,6 +271,7 @@ function syncSwitches() {
 function changeScreens(key) {
   if (!key) hiddenScreens.clear();
   else if (!hiddenScreens.delete(key)) hiddenScreens.add(key);
+  if (!visible("health")) cpuPanel.reset();
   syncSwitches();
   try {
     localStorage.setItem(preferenceKey, JSON.stringify([...hiddenScreens]));
@@ -893,6 +894,7 @@ function showDevices() {
   );
 }
 function chooseDevice(key) {
+  cpuPanel.reset();
   deviceKey = key;
   explicitDevice = true;
   autoSelect = true;
@@ -1137,7 +1139,10 @@ async function load(fresh = false) {
     const last = signature(devices),
       previousKey = deviceKey;
     devices = list;
-    if (!currentDevice() || (!explicitDevice && !currentDevice().active)) {
+    if (
+      !currentDevice() ||
+      (!explicitDevice && !currentDevice().active && !leaveDebugger)
+    ) {
       deviceKey = (
         devices.find((d) => d.active) ||
         currentDevice() ||
@@ -1147,6 +1152,7 @@ async function load(fresh = false) {
     const statusChanged =
       !online || last !== signature(devices) || deviceKey !== previousKey;
     online = true;
+    cpuPanel.checkSession(currentDevice());
     if (statusChanged) {
       shell();
       if ($("#devices")) $("#devices").innerHTML = deviceOptions();
@@ -1158,7 +1164,12 @@ async function load(fresh = false) {
       root.innerHTML = empty(tr("Opening debugger…"));
       const { mount } = await import("./debugger.js");
       if (n === generation)
-        leaveDebugger = mount(root, nativeDebugger, currentDevice()?.device);
+        leaveDebugger = mount(
+          root,
+          nativeDebugger,
+          currentDevice()?.device,
+          cpuPanel.debuggerLink(),
+        );
       return;
     }
     const recordingsChanged =
@@ -1303,6 +1314,7 @@ async function load(fresh = false) {
   }
 }
 function failure(err) {
+  cpuPanel.reset();
   previewPanel.clear();
   if (online) toast(err.message);
   online = false;
@@ -1344,6 +1356,7 @@ async function click(e) {
   const button = e.target.closest("button,tr[tabindex]");
   if (!button) return;
   const d = button.dataset;
+  if (d.cpu) return cpuPanel.click(d);
   if (d.screenToggle) return changeScreens(d.screenToggle);
   if (d.inspect || d.jump || d.trace || d.zoom)
     return inspector.click(d, button);

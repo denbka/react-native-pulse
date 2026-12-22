@@ -218,6 +218,7 @@ const inspector = (() => {
       : `<thead><tr><th>${tr("Time")}</th><th colspan="2">${tr("Delay")}</th><th colspan="2">${tr("Nearby activity")}</th></tr></thead>`;
     const body = rows.map(({ at, ms, frames, from, activity }) => {
       const value = android ? frames : ms;
+      const cpu = android ? "" : cpuPanel.summary(at);
       const hint = android
         ? ""
         : ` data-from="${from}" title="${timestamp(from)} – ${timestamp(at)}&#10;${esc(stallHint(activity))}"`;
@@ -225,7 +226,7 @@ const inspector = (() => {
         <td class="mono">${timestamp(at)}</td>
         <td><span class="length" style="width:${Math.min(value, 180)}px"></span></td>
         <td>${fmt(value)} ${android ? "frames" : tr("ms")}</td>
-        ${android ? "" : `<td class="stallContext">${stallActivity(activity)}</td>`}
+        ${android ? "" : `<td class="stallContext">${cpu}${cpu && !Object.keys(activity).length ? "" : stallActivity(activity)}</td>`}
         <td>${icon("right", 14)}</td></tr>`;
     });
     return `<div class="overflow"><table${android ? "" : ' class="stalls"'}>${header}<tbody>${body.join("")}</tbody></table></div>`;
@@ -294,7 +295,8 @@ const inspector = (() => {
           ),
         )
       }</section>` +
-      `<section class="panel tableBox"><div class="panelHead"><h2>${android ? tr("HWUI missed deadlines") : tr("JS event loop delays")}</h2></div>
+      `<section class="panel tableBox"><div class="panelHead"><h2>${android ? tr("HWUI missed deadlines") : tr("JS event loop delays")}</h2>${rn ? cpuPanel.status() : ""}</div>
+      ${rn ? cpuPanel.message() : ""}
       ${!android && list.length ? `<p class="note stallNote">${tr("Activity covers the last timer interval (100 ms plus the delay). Timing alone cannot establish the cause.")}</p>` : ""}
       ${delayTable(android)}</section>
       <p class="note">${android ? tr("Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.") : tr("A delayed timer may also reflect suspension or debugger activity. Rising checkpoints are a retention signal, not proof of a leak.")}</p>`

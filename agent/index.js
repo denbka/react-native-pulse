@@ -130,9 +130,10 @@ function start(options = {}) {
     }
     try {
       if (options.filter && !options.filter(event)) return;
+      const at = Math.max(0, Math.round(timestamp - startTime));
       queue.push({
         ...event,
-        at: Math.max(0, Math.round(timestamp - startTime)),
+        at,
       });
       if (
         event.type === "network" &&
@@ -156,6 +157,7 @@ function start(options = {}) {
         );
       }
       schedule();
+      return at;
     } catch {
       dropped++;
     }
@@ -542,13 +544,46 @@ function start(options = {}) {
     register(() => globalThis.cancelAnimationFrame?.(raf));
   }
   if (options.thread ?? (mode !== "light" && options.samples !== false)) {
-    let previous = time();
+    let previous = time(),
+      lastSignal = -Infinity;
     const monitor = setInterval(() => {
       const now = time(),
         lag = now - previous - 100;
       previous = now;
-      if (lag >= 50 && lag < 5000)
-        api.metric("JS thread", "Event loop delay", lag, "ms");
+      const at =
+        lag >= 50 && lag < 5000
+          ? emit(
+              {
+                type: "metric",
+                plugin: "JS thread",
+                name: "Event loop delay",
+                value: lag,
+                unit: "ms",
+              },
+              now,
+            )
+          : undefined;
+      // Metro installs this binding only for the desktop profiler. Use the same
+      // clock reading as the metric, independent of HTTP batching and retries.
+      try {
+        const signal = globalThis.__pulseRNCPU;
+        if (
+          typeof signal === "function" &&
+          (at != null || now - lastSignal >= 1500)
+        ) {
+          lastSignal = now;
+          signal(
+            JSON.stringify({
+              id: session.id,
+              now,
+              at,
+              ms: at == null ? undefined : lag,
+            }),
+          );
+        }
+      } catch {
+        // A detached inspector must never affect the JS timer.
+      }
     }, 100);
     register(() => clearInterval(monitor));
   }

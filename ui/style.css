@@ -1181,6 +1181,98 @@ pre {
 .stallActivity .tag {
   margin-right: 3px;
 }
+.profiling [data-nav="health"]::after {
+  content: "● CPU";
+  color: var(--mint);
+  font-size: 11px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.cpuToggle {
+  color: var(--soft);
+  font-size: 13px;
+}
+.cpuToggle span {
+  width: 32px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #414751;
+}
+.cpuToggle span::before {
+  content: "";
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: white;
+}
+.cpuToggle[aria-checked="true"] span {
+  background: var(--mint);
+}
+.cpuToggle[aria-checked="true"] span::before {
+  transform: translateX(13px);
+  background: var(--panel);
+}
+#cpuTarget {
+  flex: 1;
+  min-width: 0;
+}
+.cpuError {
+  color: var(--red);
+  font-size: 13px;
+  padding: 0 21px 20px;
+}
+.cpuSummary,
+.cpuEntry > div {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cpuSummary:has(+ .stallActivity) {
+  margin-bottom: 6px;
+}
+.cpuSummary [data-cpu="details"] {
+  font-size: 12px;
+  color: var(--lav);
+  gap: 3px;
+}
+.cpuFunction {
+  font: 12px/1.5 var(--mono);
+  color: var(--mint);
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 2px 9px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cpuFunction span {
+  color: var(--muted);
+}
+.cpuFunction:hover b {
+  text-decoration: underline;
+}
+.cpuEntry {
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.cpuEntry > div {
+  justify-content: space-between;
+}
+.cpuEntry details {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.cpuEntry summary {
+  cursor: pointer;
+}
+.cpuEntry details > :not(summary) {
+  display: block;
+  margin: 6px 0 0 14px;
+}
 @media (max-width: 640px) {
   .stallNote {
     padding-inline: 15px;

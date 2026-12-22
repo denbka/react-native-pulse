@@ -7,8 +7,19 @@ export class Hermes {
     this.onClose = onClose;
     this.session = crypto.getRandomValues(new Uint32Array(1))[0];
     this.pending = new Map();
+    this.maps = new Map();
     this.seq = 0;
     this.closed = false;
+  }
+  loadMap(script, url) {
+    if (!this.maps.has(script)) {
+      const request = this.native("map", { script, url });
+      this.maps.set(script, request);
+      request.catch(() => {
+        if (this.maps.get(script) === request) this.maps.delete(script);
+      });
+    }
+    return this.maps.get(script);
   }
   native(op, params = {}) {
     return this.invoke("hermes", {
@@ -37,7 +48,11 @@ export class Hermes {
             if (entry) entry.finish(m.error?.message, m.result);
           } else if (m.method === "Inspector.detached") {
             this.stop(m.params?.reason || "Debugger detached");
-          } else this.onEvent(m.method, m.params || {});
+          } else {
+            if (m.method === "Runtime.executionContextsCleared")
+              this.maps.clear();
+            this.onEvent(m.method, m.params || {});
+          }
         }
       }
     } catch (error) {
@@ -62,6 +77,7 @@ export class Hermes {
   stop(message) {
     if (this.closed) return;
     this.closed = true;
+    this.maps.clear();
     for (const entry of this.pending.values())
       entry.finish("Debugger disconnected");
     this.native("detach").catch(() => {});

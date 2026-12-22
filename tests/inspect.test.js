@@ -3,8 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-function healthPage(source = "rn") {
-  const script = ["i18n", "virtual", "inspect", "live", "app"]
+function healthPage(source = "rn", desktop = false) {
+  const script = ["i18n", "virtual", "cpu", "inspect", "live", "app"]
     .map((file) => fs.readFileSync("ui/" + file + ".js", "utf8"))
     .join("\n");
   const context = vm.createContext({
@@ -15,7 +15,11 @@ function healthPage(source = "rn") {
       addEventListener() {},
     },
     location: { hash: "#health" },
-    window: { addEventListener() {}, scrollTo() {} },
+    window: {
+      addEventListener() {},
+      scrollTo() {},
+      __TAURI_INTERNALS__: desktop ? { invoke() {} } : undefined,
+    },
     navigator: { language: "ru" },
     sessionSource: source,
     ResizeObserver: class {
@@ -29,14 +33,25 @@ function healthPage(source = "rn") {
   return vm.runInContext(
     `
     sessionId = "test";
+    deviceKey = "phone";
+    devices = [{key:deviceKey, id:sessionId, source:sessionSource, active:true}];
     report = { session: { source: sessionSource } };
     load = () => logUrl(sessionId);
     logFilters.set("timeline", ["old", "excluded"]);
-    ({ click, inspector })
+    ({ click, inspector, cpuPanel, pin:()=>{autoSelect=false;} })
   `,
     context,
   );
 }
+
+test("CPU sampling is opt-in and only offered for live RN sessions on desktop", () => {
+  const { cpuPanel, pin } = healthPage("rn", true);
+  assert.match(cpuPanel.status(), /role="switch" aria-checked="false"/);
+  pin();
+  assert.equal(cpuPanel.status(), "");
+  assert.equal(healthPage().cpuPanel.status(), "");
+  assert.equal(healthPage("android", true).cpuPanel.status(), "");
+});
 
 test("jumping from a delay clears saved timeline filters and opens the surrounding range", async () => {
   const { click } = healthPage();

@@ -13,7 +13,7 @@ type Result<T> = std::result::Result<T, String>;
 struct Session {
     id: u64,
     port: u16,
-    commands: mpsc::Sender<String>,
+    commands: mpsc::Sender<socket::Command>,
     events: Arc<AsyncMutex<mpsc::Receiver<Value>>>,
     maps: Arc<Mutex<Maps>>,
 }
@@ -127,7 +127,7 @@ pub async fn hermes(
                 return Ok(Value::Null);
             }
             Send { id, method, params } => {
-                if !socket::allowed(&method) || !params.is_object() {
+                if !socket::allowed(&method, &params) || !params.is_object() {
                     return Err("Unsupported debugger command".into());
                 }
                 let msg = json!({"id":id,"method":method,"params":params}).to_string();
@@ -135,7 +135,7 @@ pub async fn hermes(
                     return Err("Debugger command too large".into());
                 }
                 s.commands
-                    .try_send(msg)
+                    .try_send(socket::Command { method, msg })
                     .map_err(|_| "Debugger busy or disconnected")?;
                 return Ok(Value::Null);
             }
