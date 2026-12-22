@@ -165,7 +165,8 @@ test("secure stores follow successful app calls, never enumerate or record live 
   await store.getItemAsync("missing");
   await assert.rejects(store.setItemAsync("secret", "fail"));
   android.getItemSync("session");
-  android.setItemSync("key", '[{"pin":"0012"}]');
+  // A numeric marker can also occur in a recorded duration.
+  android.setItemSync("key", '[{"pin":"test-pin-0012"}]');
   const ios = (await read("keychain")).stores;
   assert.equal(scans, 0);
   assert.deepEqual(
@@ -185,16 +186,24 @@ test("secure stores follow successful app calls, never enumerate or record live 
   assert.equal(field(ios[0], "secret", "settings", "colors", "2").value, null);
   const [androidTree] = (await read("keystore")).stores;
   assert.equal(field(androidTree, "session").value, "{invalid");
-  assert.equal(field(androidTree, "key", "0", "pin").value, "0012");
+  assert.equal(field(androidTree, "key", "0", "pin").value, "test-pin-0012");
   android.deleteItemSync("key");
   await store.deleteItemAsync("secret");
   assert.equal((await read("keystore")).stores[0].root.children.length, 1);
   assert.equal((await read("keychain")).stores[0].root.children.length, 0);
   off();
   assert.deepEqual((await read("keychain")).stores, []);
+  const operations = history
+    .flatMap((body) => JSON.parse(body).events)
+    .filter((event) => event.type === "storage");
+  assert.equal(operations.length, 8);
+  for (const event of operations) {
+    assert.equal(event.key, null);
+    assert.equal(event.value, null);
+  }
   assert.doesNotMatch(
     history.join(""),
-    /demo-token|temporary|ruby|invalid|0012|secret/,
+    /demo-token|temporary|ruby|invalid|test-pin-0012|secret/,
   );
 });
 
