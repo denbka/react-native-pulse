@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'PulseSecureMetadata'
-  s.version = '0.6.0'
+  s.version = '0.6.1'
   s.summary = 'Optional local debug metadata for Pulse RN'
   s.license = 'MIT'
   s.author = 'Pulse RN'

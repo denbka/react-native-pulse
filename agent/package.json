@@ -1,6 +1,6 @@
 {
   "name": "@madreir/react-native-pulse",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Development agent for Pulse RN, a React Native debugger and performance profiler. Trace re-renders, HTTP requests, state changes, memory and FPS.",
   "main": "./index.js",
   "types": "./index.d.ts",

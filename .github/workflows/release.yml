@@ -193,7 +193,7 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat > notes.md <<'EOF'
-          **Update the desktop app and React Native agent together.** Live trees use a new protocol. Run `npm install -D @madreir/react-native-pulse@0.6.0` or replace your standalone agent from **Connect app**. Reload your development app.
+          **Update the desktop app and React Native agent together.** Live trees use a new protocol. Run `npm install -D @madreir/react-native-pulse@0.6.1` or replace your standalone agent from **Connect app**. Reload your development app.
 
           **State** opens the full tree in every recording mode, including Light. Remove the old live state switch and path filter from your agent configuration. The `stateValues` option controls Timeline history.
 
