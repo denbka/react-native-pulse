@@ -52,6 +52,8 @@ For a project with an existing agent, skip installation. Choose **Recording** ne
 
 Open **Integrations** before connecting to find an example for navigation, a store, storage or UI frames. Use the existing `pulse` instance. When the app connects, select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
+You can open Pulse after the app starts. The local development agent reconnects on its own and keeps the first startup measurement when sampling is enabled. Check Timeline for skipped events, then repeat the action you want to inspect.
+
 The desktop installer generates a project ID. For manual setups, Pulse distinguishes apps on the same device by bundle ID when RNDeviceInfo is available, or by an explicit `appId`. Select **Remember** to reuse a recording profile for this app and device. In **Settings → Saved recording profiles**, reset one profile even when the app is closed. Existing sessions stay in place.
 
 To repeat a test on a second device running the same app, open **Recording → Copy from another device** on the receiving device. Pick the other live device, review the draft and click **Apply**. The first device keeps its own settings. For devices used at different times, use **Export JSON** and **Import JSON**.

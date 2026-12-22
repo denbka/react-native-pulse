@@ -8,6 +8,7 @@
     "index.js",
     "index.d.ts",
     "capture.js",
+    "delivery.js",
     "errors.js",
     "network.js",
     "preview.js",

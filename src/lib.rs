@@ -28,6 +28,7 @@ pub fn standalone_agent() -> Vec<u8> {
     for (name, src) in [
         ("capture", include_str!("../agent/capture.js")),
         ("preview", include_str!("../agent/preview.js")),
+        ("delivery", include_str!("../agent/delivery.js")),
         ("serialize", include_str!("../agent/serialize.js")),
         ("network", include_str!("../agent/network.js")),
         ("errors", include_str!("../agent/errors.js")),

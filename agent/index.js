@@ -1,5 +1,6 @@
 "use strict";
 const capture = require("./capture");
+const createDelivery = require("./delivery");
 const recorders = require("./recorders");
 const errors = require("./errors");
 const storage = require("./storage");
@@ -98,13 +99,9 @@ function start(local = {}) {
   if (preview.enabled) headers["X-Pulse-Inspect"] = preview.version;
   const alias = dev && deviceAlias(options.deviceId);
   if (alias) headers["X-Pulse-Device"] = alias;
-  let lastContact = 0,
-    pinging,
-    requested = 0,
-    lastReply = 0,
+  let lastReply = 0,
     applied = 0,
     override = false,
-    acknowledge = false,
     hooks;
   function configure(revision, profile) {
     Object.assign(options, capture.resolve(local, profile));
@@ -145,7 +142,7 @@ function start(local = {}) {
         ) {
           configure(change.revision, change.profile);
           // Acknowledge even if the new profile disables every event source.
-          acknowledge = true;
+          delivery.acknowledge();
         }
       }
       if (options.allowMocks && Object.hasOwnProperty.call(reply, "mock"))
@@ -154,50 +151,27 @@ function start(local = {}) {
         void preview.send(reply.preview).catch(() => {});
     } catch {}
   }
-  async function presence(disconnect = false) {
-    if (!transport) return;
-    const controller = globalThis.AbortController
-      ? new AbortController()
-      : null;
-    const timeout = controller && setTimeout(() => controller.abort(), 1500);
-    try {
-      const serial = ++requested;
-      const result = await transport(
-        endpoint + "/api/v1/presence" + (disconnect ? "/" + session.id : ""),
-        {
-          method: disconnect ? "DELETE" : "POST",
-          headers,
-          signal: controller?.signal,
-          body: disconnect ? undefined : JSON.stringify(session),
-        },
-      );
-      if (result.ok) {
-        lastContact = time();
-        if (!disconnect) await handleReply(result, serial);
-      }
-    } catch {
-    } finally {
-      if (timeout) clearTimeout(timeout);
-    }
-  }
   let mock = options.mock;
-  let stopped = false,
-    dropped = 0,
-    sending = null,
-    scheduled = null,
-    retryAt = 0;
-  const interval = Math.max(40, options.interval || 75);
-  function schedule() {
-    if (sending || stopped || (!queue.length && !dropped)) return;
-    if (scheduled && queue.length !== 128) return;
-    if (scheduled) clearTimeout(scheduled);
-    scheduled = setTimeout(
-      flush,
-      Math.max(retryAt - time(), queue.length >= 128 ? 0 : interval),
-    );
-  }
-  const queue = [],
-    cleanup = new Set();
+  let stopped = false;
+  const cleanup = new Set();
+  const delivery = createDelivery({
+    endpoint,
+    transport,
+    session,
+    headers,
+    controlled,
+    interval: Math.max(40, options.interval || 75),
+    startTime,
+    time,
+    handleReply,
+    onIdle(requested) {
+      if (!override) return;
+      // Do not keep a heavy desktop profile running after Pulse closes.
+      lastReply = requested;
+      configure(0, null);
+    },
+  });
+
   function register(fn) {
     if (!fn) return () => {};
     cleanup.add(fn);
@@ -208,17 +182,10 @@ function start(local = {}) {
   function emit(event, timestamp = time()) {
     if (stopped || (event.type === "storage" && !options.storageHistory))
       return;
-    if (queue.length >= 512) {
-      dropped++;
-      return;
-    }
     try {
       if (options.filter && !options.filter(event)) return;
       const at = Math.max(0, Math.round(timestamp - startTime));
-      queue.push({
-        ...event,
-        at,
-      });
+      if (!delivery.enqueue(event, at)) return;
       if (
         event.type === "network" &&
         options.errors !== false &&
@@ -240,93 +207,23 @@ function start(local = {}) {
           timestamp,
         );
       }
-      schedule();
       return at;
     } catch {
-      dropped++;
+      delivery.drop();
     }
-  }
-
-  async function send() {
-    while (queue.length || dropped) {
-      if (dropped && queue.length < 512) {
-        queue.push({
-          at: Math.round(time() - startTime),
-          type: "dropped",
-          count: dropped,
-        });
-        dropped = 0;
-      }
-      // Cap the UTF-8 request even for non-ASCII payloads and keep only one POST in flight.
-      const parts = [];
-      let length = 0;
-      while (queue.length && parts.length < 256) {
-        const part = JSON.stringify(queue[0]);
-        if (part.length > 65536) {
-          queue.shift();
-          dropped++;
-          continue;
-        }
-        if (length + part.length > 150000) break;
-        length += part.length;
-        parts.push(part);
-        queue.shift();
-      }
-      if (!parts.length) continue;
-      const controller = globalThis.AbortController
-        ? new AbortController()
-        : null;
-      const timeout = controller && setTimeout(() => controller.abort(), 3000);
-      try {
-        const serial = ++requested;
-        const response = await transport(endpoint + "/api/v1/events", {
-          method: "POST",
-          headers,
-          signal: controller?.signal,
-          body:
-            '{"session":' +
-            JSON.stringify(session) +
-            ',"events":[' +
-            parts.join(",") +
-            "]}",
-        });
-        if (!response.ok) throw new Error("Rejected");
-        lastContact = time();
-        retryAt = 0;
-        await handleReply(response, serial);
-      } catch {
-        retryAt = time() + 1000;
-        dropped += parts.length;
-        break;
-      } finally {
-        if (timeout) clearTimeout(timeout);
-      }
-    }
-  }
-  function flush() {
-    if (scheduled) clearTimeout(scheduled);
-    scheduled = null;
-    if (!sending)
-      sending = send().finally(() => {
-        sending = null;
-        schedule();
-      });
-    return sending;
   }
 
   const captureError = (err, source) => {
     errors.capture(emit, err, source);
-    if (source === "Fatal JS error") void flush();
+    if (source === "Fatal JS error" && !delivery.offline) void delivery.flush();
   };
   function automaticError(err, source) {
     if (options.errors) captureError(err, source);
   }
   function state(plugin, name, changes) {
-    if (!options.stateHistory) return;
-    if (stopped || queue.length >= 512) {
-      dropped++;
-      return;
-    }
+    if (stopped || !options.stateHistory) return;
+    if (delivery.full || (delivery.offline && !options.filter))
+      return delivery.drop();
     emit({
       type: "state",
       plugin: label(plugin),
@@ -406,7 +303,7 @@ function start(local = {}) {
         unit: "event",
       });
     },
-    flush,
+    flush: delivery.flush,
     state,
     screen,
     startScreen,
@@ -533,7 +430,6 @@ function start(local = {}) {
       stopped = true;
       preview.clear();
       current = null;
-      if (scheduled) clearTimeout(scheduled);
       for (const remove of cleanup) {
         try {
           remove();
@@ -541,10 +437,7 @@ function start(local = {}) {
       }
       cleanup.clear();
       transitions.clear();
-      if (sending) await sending;
-      await flush();
-      if (pinging) await pinging;
-      await presence(true);
+      await delivery.stop();
     },
   };
   function storageConfig(config) {
@@ -586,25 +479,7 @@ function start(local = {}) {
   register(hooks.stop);
   configure(0, null);
 
-  function ping() {
-    acknowledge = false;
-    pinging = presence().finally(() => {
-      pinging = null;
-    });
-  }
-  if (controlled) ping();
-  // Normal batches renew the connection. Only idle agents need a heartbeat.
-  const heartbeat = setInterval(() => {
-    if (stopped) return;
-    const idle = time() - lastContact;
-    if (override && idle >= 7000) {
-      // Do not keep a heavy desktop profile running after Pulse closes.
-      lastReply = requested;
-      configure(0, null);
-    }
-    if (!pinging && !sending && (acknowledge || idle >= 2200)) ping();
-  }, 1250);
-  register(() => clearInterval(heartbeat));
+  delivery.start();
   return api;
 }
 
