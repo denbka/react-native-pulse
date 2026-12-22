@@ -862,6 +862,7 @@ function render() {
 }
 
 function dialog(title, content, wide = false) {
+  projectSetup.dispose();
   const el = $("#dialog");
   el.className = wide ? "wide" : "";
   el.innerHTML = `<div class="dhead"><h2>${esc(title)}</h2><button class="icon" data-action="close" aria-label="${tr("Close")}">${icon("close")}</button></div><div class="dcontent">${content}</div>`;
@@ -1097,12 +1098,29 @@ async function component(name) {
   );
   await populate();
 }
-function help(install = "npm") {
+function help(install = nativeDebugger ? "project" : "npm") {
   const local = install === "standalone";
+  const project = nativeDebugger && install === "project";
+  const tab = (id, label) =>
+    `<button data-install="${id}" aria-pressed="${install === id}" class="${install === id ? "active" : ""}">${label}</button>`;
+  const tabs = `<div class="seg connectTabs">${nativeDebugger ? tab("project", tr("Project")) : ""}${tab("npm", "npm")}${tab("standalone", tr("Standalone"))}</div>`;
+  if (project) {
+    dialog(
+      tr("Connect your app"),
+      `${tabs}<section id="projectSetup"></section>
+      <div class="projectLinks">
+      ${visible("plugins") ? `<button class="link" data-nav="plugins">${icon("plugins", 15)}${tr("Browse integrations")}</button>` : ""}
+      ${visible("debugger") ? `<button class="link" data-nav="debugger">${icon("debugger", 16)}${tr("Debug Hermes without the agent")}</button>` : ""}
+      </div>`,
+      true,
+    );
+    projectSetup.mount();
+    return;
+  }
   dialog(
     tr("Connect your app"),
     `${visible("debugger") ? `<p>${tr("For breakpoints and stepping, open")} <button class="outline" data-nav="debugger">${tr("Debugger")}</button> ${tr("with a Hermes development build running in Metro. You can skip the agent setup below.")}</p>` : ""}
-    <div class="seg"><button data-install="npm" class="${local ? "" : "active"}">npm</button><button data-install="standalone" class="${local ? "active" : ""}">${tr("Standalone")}</button></div>
+    ${tabs}
     <p>${tr("Run one setup command in your React Native project. Start the agent only once.")}</p>
     ${!local ? `<p class="note">${tr("Standalone matches this inspector. Older npm agents may start in Inspect and require code changes to switch modes.")}</p>` : ""}
     ${code(local ? "curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts" : "npm install -D @madreir/react-native-pulse")}
@@ -1162,6 +1180,7 @@ async function load(fresh = false) {
     if (statusChanged) {
       shell();
       capturePanel.sync();
+      projectSetup.sync();
       const capture = currentDevice()?.capture;
       if (capture?.pending) schedulePoll();
       if (
@@ -1341,6 +1360,7 @@ function failure(err) {
   previewPanel.clear();
   if (online) toast(err.message);
   online = false;
+  projectSetup.sync();
   if (autoSelect && view !== "debugger") {
     report = undefined;
     sessionId = undefined;
@@ -1395,9 +1415,7 @@ async function click(e) {
   if (d.inspect || d.jump || d.trace || d.zoom)
     return inspector.click(d, button);
   if (d.install) {
-    const top = $(".dcontent").scrollTop;
     help(d.install);
-    $(".dcontent").scrollTop = top;
     return;
   }
   if (d.example) {

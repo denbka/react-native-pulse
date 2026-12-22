@@ -255,6 +255,44 @@
     stage("checking connection help");
     find("#top [data-action=help]").click();
     const help = find("#dialog[open]");
+    stage("previewing the sample RN entry and cancelling");
+    const project = (name) => ready(`#projectSetup [data-project="${name}"]`);
+    (await project("pick")).click();
+    await project("install");
+    if (
+      !help.textContent.includes("sample-store 1.0.0") ||
+      !help.textContent.includes(location.port) ||
+      !help.textContent.includes("if (__DEV__)") ||
+      !help.textContent.includes("agent.d.ts")
+    )
+      throw Error("Incomplete project preview");
+    (await project("cancel")).click();
+    (await project("pick")).click();
+    stage("installing the matching agent and checking its status");
+    (await project("install")).click();
+    await ready("#projectStatus .deviceState");
+    if (
+      find("#projectStatus [data-device]") ||
+      !help.textContent.includes("import { pulse }")
+    )
+      throw Error("Project matched the wrong device");
+    find("#dialog [data-install=project]").click();
+    (await project("pick")).click();
+    await project("confirm");
+    if (
+      find("#projectSetup [data-project=update]") ||
+      find("#projectSetup [data-project=install]")
+    )
+      throw Error("Unexpected duplicate setup");
+    stage("confirming removal of the sample agent");
+    (await project("confirm")).click();
+    (await project("keep")).click();
+    (await project("confirm")).click();
+    (await project("remove")).click();
+    (await project("pick")).click();
+    await project("install");
+    find("#dialog [data-install=npm]").click();
+    stage("checking manual setup");
     if (
       !help?.textContent.includes("npm install -D @madreir/react-native-pulse")
     )

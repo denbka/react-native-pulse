@@ -2,6 +2,7 @@
 
 mod hermes;
 mod language;
+mod setup;
 mod update;
 
 use pulse_rn::{configured_port, Inspector};
@@ -171,6 +172,7 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
     let inspector = result.map_err(|e| format!("127.0.0.1:{port} · {} · {e}", path.display()))?;
     app.manage(inspector.preview());
     let port = inspector.port();
+    app.manage(setup::Setup::new(port, smoke)?);
     let url = Url::parse(&format!("http://127.0.0.1:{port}/"))?;
     let origin = url.origin();
     app.add_capability(
@@ -180,7 +182,8 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
             .remote(url.to_string())
             .permission("allow-hermes")
             .permission("allow-language")
-            .permission("allow-preview"),
+            .permission("allow-preview")
+            .permission("allow-setup-project"),
     )?;
     thread::Builder::new()
         .name("pulse-collector".into())
@@ -200,6 +203,7 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
             if matches!(event.event(), tauri::webview::PageLoadEvent::Started) {
                 window.state::<hermes::Debugger>().disconnect();
                 window.state::<pulse_rn::Preview>().cancel();
+                window.state::<setup::Setup>().cancel();
                 if smoke {
                     eprintln!("Smoke: cleared previous session");
                 }
@@ -267,7 +271,7 @@ fn main() {
         .is_some_and(|arg| arg == "--smoke-test");
     tauri::Builder::default()
         .manage(hermes::Debugger::default())
-        .invoke_handler(tauri::generate_handler![hermes::hermes, language::language, preview])
+        .invoke_handler(tauri::generate_handler![hermes::hermes, language::language, preview, setup::setup_project])
         .setup(move |app| {
             if let Err(error) = start(app, smoke) {
                 if smoke { return Err(error); }

@@ -2520,6 +2520,7 @@ name = "pulse-rn-desktop"
 version = "0.6.3"
 dependencies = [
  "futures-util",
+ "getrandom 0.4.4",
  "hex",
  "libc",
  "pulse-rn",

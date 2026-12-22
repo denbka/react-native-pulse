@@ -2,6 +2,123 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Remove other Pulse imports from this entry file before uninstalling. You can still update the agent.":
+    [
+      "Перед удалением уберите другие импорты Pulse из точки входа. Обновить агент можно уже сейчас.",
+      "Entferne vor der Deinstallation weitere Pulse-Importe aus der Einstiegsdatei. Du kannst den Agenten weiterhin aktualisieren.",
+    ],
+  "Choose entry file…": ["Выбрать точку входа…", "Einstiegsdatei wählen…"],
+  "Connect a React Native project": [
+    "Подключите проект React Native",
+    "React-Native-Projekt verbinden",
+  ],
+  "Select the entry file Metro loads, usually index.js or index.ts. Review one new line and a local copy of the agent before saving.":
+    [
+      "Выберите файл, который первым загружает Metro, обычно index.js или index.ts. Перед сохранением вы увидите новую строку и список файлов агента.",
+      "Wähle die Datei, die Metro zuerst lädt, meist index.js oder index.ts. Prüfe vor dem Speichern die neue Zeile und die lokalen Agentendateien.",
+    ],
+  "Use the same file to update or remove the agent. Package files and lockfiles stay unchanged.":
+    [
+      "Для обновления или удаления выберите тот же файл. Pulse не меняет package.json и файлы фиксации версий.",
+      "Wähle zum Aktualisieren oder Entfernen dieselbe Datei. package.json und Sperrdateien bleiben unverändert.",
+    ],
+  "Select an editable JS or TS entry file up to 1 MiB outside node_modules. Linked files are skipped.":
+    [
+      "Выберите обычный файл JS или TS размером до 1 МиБ вне node_modules. Ссылки на файлы не поддерживаются.",
+      "Wähle eine JS- oder TS-Datei bis 1 MiB außerhalb von node_modules. Verknüpfungen werden übersprungen.",
+    ],
+  "Choose a file inside an app whose package.json has a name and a React Native or Expo dependency.":
+    [
+      "Выберите файл внутри приложения. В его package.json должны быть имя и зависимость react-native или expo.",
+      "Wähle eine Datei in einer App, deren package.json einen Namen und eine Abhängigkeit von react-native oder expo enthält.",
+    ],
+  "Pulse is already referenced in this project. Keep the existing setup and start the dev build.":
+    [
+      "В проекте уже есть подключение Pulse. Сохраните его и запустите отладочную сборку.",
+      "Dieses Projekt verweist bereits auf Pulse. Behalte die Einrichtung bei und starte den Entwicklungsbuild.",
+    ],
+  "The entry line or pulse-rn folder does not match the generated files. Review your changes before trying again.":
+    [
+      "Строка подключения или содержимое папки pulse-rn отличается от созданного мастером. Проверьте изменения и повторите попытку.",
+      "Der Eintrag oder der Ordner pulse-rn weicht von den erzeugten Dateien ab. Prüfe die Änderungen und versuche es erneut.",
+    ],
+  "This preview expired or the project changed. Choose the file again to review it.":
+    [
+      "Проект изменился или план устарел. Выберите файл заново и проверьте изменения.",
+      "Die Vorschau ist abgelaufen oder das Projekt hat sich geändert. Wähle die Datei erneut und prüfe sie.",
+    ],
+  "Setup stopped during a file change. Check the entry file, pulse-rn folder and any .pulse-rn-backup folders before continuing.":
+    [
+      "Запись прервалась. Проверьте точку входа, папку pulse-rn и папки .pulse-rn-backup перед продолжением.",
+      "Beim Schreiben ist ein Fehler aufgetreten. Prüfe die Einstiegsdatei, pulse-rn und alle Ordner .pulse-rn-backup, bevor du fortfährst.",
+    ],
+  "Could not access the project. Check file permissions or use manual setup.": [
+    "Нет доступа к проекту. Проверьте права на файлы или подключите агент вручную.",
+    "Kein Zugriff auf das Projekt. Prüfe die Dateirechte oder richte den Agenten manuell ein.",
+  ],
+  "Remove this agent?": [
+    "Удалить агент из проекта?",
+    "Diesen Agenten entfernen?",
+  ],
+  "Review changes": ["Проверьте изменения", "Änderungen prüfen"],
+  "Agent update available": [
+    "Можно обновить агент",
+    "Update für den Agenten verfügbar",
+  ],
+  "Agent already installed": [
+    "Агент уже установлен",
+    "Agent bereits installiert",
+  ],
+  "This removes the shown line and four files. Check other imports first. Saved sessions stay in Pulse.":
+    [
+      "Pulse удалит указанную строку и четыре файла. Сначала проверьте импорты в других файлах. История сессий сохранится.",
+      "Die angezeigte Zeile und vier Dateien werden entfernt. Prüfe zuerst andere Importe. Gespeicherte Sitzungen bleiben in Pulse erhalten.",
+    ],
+  "Only development builds start the agent. Use test data. Pulse does not mask tokens or passwords.":
+    [
+      "Агент запускается только в отладочной сборке. Используйте тестовые данные. Pulse не скрывает токены и пароли.",
+      "Der Agent startet nur im Entwicklungsbuild. Nutze Testdaten. Pulse maskiert weder Tokens noch Passwörter.",
+    ],
+  "The local agent or port differs. Update the generated files and keep the same project ID.":
+    [
+      "Агент или порт изменился. При обновлении файлов идентификатор проекта сохранится.",
+      "Agent oder Port weichen ab. Beim Aktualisieren der Dateien bleibt die Projekt-ID erhalten.",
+    ],
+  "Run your development build to start recording.": [
+    "Запустите отладочную сборку для начала записи.",
+    "Starte den Entwicklungsbuild für die Aufnahme.",
+  ],
+  "Remove agent": ["Удалить агент", "Agent entfernen"],
+  "Install agent": ["Установить агент", "Agent installieren"],
+  "Update agent": ["Обновить агент", "Agent aktualisieren"],
+  "Forward the port on a connected Android device and reload the app.": [
+    "Пробросьте порт на подключённом Android-устройстве и перезагрузите приложение.",
+    "Leite den Port auf dem verbundenen Android-Gerät weiter und lade die App neu.",
+  ],
+  "Use the agent in your code": [
+    "Как использовать агент в коде",
+    "Agent im Code verwenden",
+  ],
+  "Import the existing instance next to your entry file. Adjust the relative path in other files.":
+    [
+      "Рядом с точкой входа импортируйте уже созданный экземпляр. Для других файлов измените относительный путь.",
+      "Importiere die vorhandene Instanz neben der Einstiegsdatei. Passe in anderen Dateien den relativen Pfad an.",
+    ],
+  "Waiting for the app": ["Ожидание приложения", "Warten auf die App"],
+  "Reload your development build once. Pulse will show the device here when it connects.":
+    [
+      "Перезагрузите отладочную сборку один раз. После подключения устройство появится здесь.",
+      "Lade den Entwicklungsbuild einmal neu. Sobald die App verbunden ist, erscheint das Gerät hier.",
+    ],
+  "Agent removed. Reload the app to finish disconnecting.": [
+    "Агент удалён. Перезагрузите приложение, чтобы завершить отключение.",
+    "Agent entfernt. Lade die App neu, um die Verbindung zu beenden.",
+  ],
+  "Agent ready": ["Агент готов", "Agent bereit"],
+  "Debug Hermes without the agent": [
+    "Отладка Hermes без агента",
+    "Hermes ohne Agent debuggen",
+  ],
   Integrations: ["Интеграции", "Integrationen"],
   "Browse integrations": ["Открыть интеграции", "Integrationen ansehen"],
   "Find an integration": ["Найти интеграцию", "Integration suchen"],

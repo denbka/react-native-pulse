@@ -172,6 +172,7 @@ test("All translations keep their placeholders. Unknown locales and saved prefer
     "live",
     "capture",
     "integrations",
+    "setup",
   ]) {
     const source = fs.readFileSync("src/ui/" + name + ".js", "utf8");
     for (const [, key] of source.matchAll(/\btr\(\s*"([^"]+)"/g))

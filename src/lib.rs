@@ -18,11 +18,12 @@ use std::time::{Duration, Instant};
 use store::{Result, Store};
 use tiny_http::{Header, Method, Request, Response, Server};
 
-const DEFAULT_PORT: u16 = 7391;
+pub const DEFAULT_PORT: u16 = 7391;
+pub const STANDALONE_TYPES: &[u8] = include_bytes!("../agent/index.d.ts");
 const LIMIT: u64 = 512 * 1024;
 // Metro resolves relative requires at bundle time. Inline the local CommonJS
 // modules so the downloadable agent also works outside a workspace/monorepo.
-fn standalone_agent() -> Vec<u8> {
+pub fn standalone_agent() -> Vec<u8> {
     let mut script = String::from("'use strict';\nconst factories=Object.create(null);\n");
     for (name, src) in [
         ("capture", include_str!("../agent/capture.js")),
@@ -573,10 +574,7 @@ impl ServerState {
                 "/debugger.css" => {
                     Some(("text/css; charset=utf-8", include_bytes!("ui/debugger.css")))
                 }
-                "/pulse-rn.d.ts" => Some((
-                    "text/plain; charset=utf-8",
-                    include_bytes!("../agent/index.d.ts"),
-                )),
+                "/pulse-rn.d.ts" => Some(("text/plain; charset=utf-8", STANDALONE_TYPES)),
                 "/" => {
                     let html = include_str!("ui/index.html")
                         .replace("__PULSE_VERSION__", env!("CARGO_PKG_VERSION"));
@@ -602,6 +600,8 @@ impl ServerState {
                         include_str!("ui/capture.js"),
                         "\n",
                         include_str!("ui/integrations.js"),
+                        "\n",
+                        include_str!("ui/setup.js"),
                         "\n",
                         include_str!("ui/app.js")
                     )
