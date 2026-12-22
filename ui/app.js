@@ -788,7 +788,7 @@ function logs() {
     `<section class="panel tableBox">
     ${view === "timeline" ? inspector.kindControls() : ""}
     <div id="rows"></div>
-    <div class="tableFilters">${filterBar(titles[view], filter, exclude, true)}${inspector.logFilters(view)}<small id="matches"></small></div></section>`
+    <div class="tableFilters">${filterBar(titles[view], filter, exclude, true)}${inspector.renderLogFilters(view)}<small id="matches"></small></div></section>`
   );
 }
 function render() {

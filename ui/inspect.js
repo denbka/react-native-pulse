@@ -222,7 +222,7 @@ const inspector = (() => {
   function eventName(e) {
     return view === "timeline" ? description(e) : e.url || e.message || e.name;
   }
-  function logFilters(mode) {
+  function renderLogFilters(mode) {
     if (mode === "timeline")
       return `<select id="httpFilter" aria-label="${tr("HTTP filter")}">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(tr(k || "All responses"))}</option>`).join("")}</select>${rangeControls()}
     <div class="sources" role="group" aria-label="${tr("Visible error sources")}"><b>${tr("Errors")}</b>${["Network", "Local JS", "Redux", "Console", "Promise", "Native"].map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${tr(k)}</label>`).join("")}</div>`;
@@ -627,7 +627,7 @@ const inspector = (() => {
     load(true).catch((e) => toast(e.message));
   });
   return {
-    logFilters,
+    renderLogFilters,
     kindControls,
     catalog: () => data,
     filterBy: (id = sessionId) => {
