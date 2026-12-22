@@ -15,6 +15,13 @@ test("All translations keep their placeholders. Unknown locales and saved prefer
     },
   );
   assert.equal(tr("Network"), "Сеть");
+  assert.doesNotThrow(() =>
+    vm.runInNewContext(script, {
+      navigator: {},
+      window: {},
+      document: { documentElement: {} },
+    }),
+  );
   assert.equal(tr("Unexpected payload"), "Unexpected payload");
   useLanguage("de");
   assert.equal(tr("Network"), "Netzwerk");

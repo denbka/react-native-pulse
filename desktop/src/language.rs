@@ -1,7 +1,11 @@
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{
+    atomic::{AtomicU8, Ordering},
+    Mutex,
+};
 use tauri::{menu::Submenu, State, Wry};
 
 static LANGUAGE: AtomicU8 = AtomicU8::new(0);
+static MENU_UPDATE: Mutex<()> = Mutex::new(());
 
 pub fn msg<'a>(en: &'a str, ru: &'a str, de: &'a str) -> &'a str {
     match LANGUAGE.load(Ordering::Relaxed) {
@@ -27,7 +31,21 @@ pub fn language(menu: State<'_, Submenu<Wry>>, locale: String) {
         "en" => 0,
         _ => return,
     };
-    LANGUAGE.store(lang, Ordering::Relaxed);
+    if LANGUAGE.swap(lang, Ordering::Relaxed) == lang {
+        return;
+    }
+    // Tauri menu access synchronously waits for the UI thread. Release the
+    // webview IPC handler first, and coalesce fast locale changes.
+    let menu = menu.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = MENU_UPDATE.lock().unwrap();
+        if LANGUAGE.load(Ordering::Relaxed) == lang {
+            localize(&menu);
+        }
+    });
+}
+
+fn localize(menu: &Submenu<Wry>) {
     let _ = menu.set_text(msg("Inspector", "Инспектор", "Inspektor"));
     for (id, label) in [
         (

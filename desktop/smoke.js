@@ -1,47 +1,70 @@
 // Run in the real system webview against a temporary in-memory inspector.
-window.addEventListener("DOMContentLoaded", () => {
+(() => {
+  let phase = "loading assets";
   const stage = (message) => {
+    phase = message;
     document.title = "Smoke: " + message;
   };
-  stage("waiting for empty state");
-  let sent = false;
-  const wait = setInterval(async () => {
-    const find = (selector) => document.querySelector(selector);
-    if (!sent && find("#main .waiting [data-action=help]")) {
-      sent = true;
-      stage("posting first batch");
-      if (!/^v\d+\.\d+\.\d+$/.test(find(".brand .appVersion")?.textContent))
-        return;
-      if (find("#plot") || find("#main [data-action=export]")) return;
-      const response = await fetch("/api/v1/events", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          session: { id: "smoke", build: "Test", device: "Test", source: "rn" },
-          events: [
-            { type: "sample", at: 1, memory: 12, fps: 60 },
-            { type: "sample", at: 1001, memory: 13, fps: 58 },
-            ...Array.from({ length: 210 }, (_, i) => ({
-              type: "network",
-              at: 12 + i,
-              method: "GET",
-              url: "https://example.test/",
-              status: 200,
-              ms: 10,
-              request: {},
-              response: {},
-            })),
-          ],
-        }),
+  const fail = (reason) => {
+    document.title =
+      "Smoke failed: " + phase + " - " + String(reason).slice(0, 200);
+  };
+  window.addEventListener("error", (event) => fail(event.message));
+  window.addEventListener("unhandledrejection", (event) => fail(event.reason));
+  const find = (selector) => document.querySelector(selector);
+  // CI WebKit may throttle timers in a background window. Wait for the DOM
+  // transition being tested and fail on an exception at the actual stage.
+  const ready = (selector) =>
+    new Promise((resolve) => {
+      const observer = new MutationObserver(check);
+      function check() {
+        const node = find(selector);
+        if (node) {
+          observer.disconnect();
+          resolve(node);
+        }
+      }
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
       });
-      stage("first batch HTTP " + response.status);
-      if (!response.ok) return;
-      // Background webviews can suspend the live polling timer on CI.
-      find("#rail [data-nav=overview]").click();
-    }
-    if (!sent) return;
-    if (!find("#main [data-action=export]") || !find("#plot svg")) return;
-    clearInterval(wait);
+      check();
+    });
+  async function run() {
+    stage("waiting for empty state");
+    await ready("#main .waiting [data-action=help]");
+    stage("posting first batch");
+    if (!/^v\d+\.\d+\.\d+$/.test(find(".brand .appVersion")?.textContent))
+      throw Error("Unexpected inspector state");
+    if (find("#plot") || find("#main [data-action=export]"))
+      throw Error("Unexpected inspector state");
+    const response = await fetch("/api/v1/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        session: { id: "smoke", build: "Test", device: "Test", source: "rn" },
+        events: [
+          { type: "sample", at: 1, memory: 12, fps: 60 },
+          { type: "sample", at: 1001, memory: 13, fps: 58 },
+          ...Array.from({ length: 210 }, (_, i) => ({
+            type: "network",
+            at: 12 + i,
+            method: "GET",
+            url: "https://example.test/",
+            status: 200,
+            ms: 10,
+            request: {},
+            response: {},
+          })),
+        ],
+      }),
+    });
+    stage("first batch HTTP " + response.status);
+    if (!response.ok) throw Error("Unexpected inspector state");
+    find("#rail [data-nav=overview]").click();
+    await ready("#main [data-action=export]");
+    await ready("#plot svg");
     stage("checking private preview channel");
     const pending = window.__TAURI_INTERNALS__.invoke("preview", {
       id: "smoke",
@@ -66,7 +89,8 @@ window.addEventListener("DOMContentLoaded", () => {
       });
       request = (await response.json()).preview;
     }
-    if (request?.area !== "state" || request.expanded[0][1] !== "cart") return;
+    if (request?.area !== "state" || request.expanded[0][1] !== "cart")
+      throw Error("Unexpected inspector state");
     const delivery = await fetch("/api/v1/preview", {
       method: "POST",
       headers,
@@ -76,7 +100,8 @@ window.addEventListener("DOMContentLoaded", () => {
         data: { sample: 42 },
       }),
     });
-    if (!delivery.ok || (await pending).sample !== 42) return;
+    if (!delivery.ok || (await pending).sample !== 42)
+      throw Error("Unexpected inspector state");
     stage("checking settings");
     find("#rail [data-action=settings]").click();
     const originalLanguage = find("#language").value;
@@ -93,7 +118,7 @@ window.addEventListener("DOMContentLoaded", () => {
         label &&
         !find("#rail [data-nav=timeline]").textContent.includes(label)
       )
-        return;
+        throw Error("Unexpected inspector state");
     }
     const toggle = (key) => find(`[data-screen-toggle="${key}"]`);
     toggle("timeline").click();
@@ -109,10 +134,10 @@ window.addEventListener("DOMContentLoaded", () => {
         "timeline",
       )
     )
-      return;
+      throw Error("Visibility settings");
     find("[data-action=show-all]").click();
     if (!find("#rail [data-nav=timeline]") || toggle("keystore").disabled)
-      return;
+      throw Error("Restore screens");
     find("#dialog [data-action=close]").click();
     stage("checking connection help");
     find("#top [data-action=help]").click();
@@ -120,73 +145,65 @@ window.addEventListener("DOMContentLoaded", () => {
     if (
       !help?.textContent.includes("npm install -D @madreir/react-native-pulse")
     )
-      return;
+      throw Error("Agent command");
     find("#dialog [data-install=standalone]").click();
     find("#dialog [data-mode=profile]").click();
     if (
       !help.textContent.includes(location.origin + "/pulse-rn.js") ||
       !help.textContent.includes("require('./pulse-rn')")
     )
-      return;
+      throw Error("Standalone example");
     find("#dialog [data-install=npm]").click();
     if (
       !help.textContent.includes("require('@madreir/react-native-pulse')") ||
       !help.textContent.includes("mode: 'profile'")
     )
-      return;
+      throw Error("npm example");
     find("#dialog [data-action=close]").click();
     find("#rail [data-nav=timeline]").click();
     stage("waiting for network events");
-    let filtered = false;
-    const network = setInterval(() => {
-      if (!find("[data-inspect=har]") || !find("#rows tr")) return;
-      if (!filtered) {
-        if (
-          find("#rail [data-nav=network], #rail [data-nav=errors]") ||
-          !find("#rows [aria-rowcount='212']")
-        )
-          return;
-        filtered = true;
-        find("[data-event-kind=sample]").click();
+    await ready("#rows [aria-rowcount='212']");
+    if (find("#rail [data-nav=network], #rail [data-nav=errors]"))
+      throw Error("Obsolete page");
+    stage("filtering timeline");
+    find("[data-event-kind=sample]").click();
+    await ready("#rows [aria-rowcount='210']");
+    const first = await ready("#rows tr[data-event]");
+    if (find("#rows").querySelectorAll("tr").length > 40)
+      throw Error("Unbounded list");
+    stage("jumping to oldest request");
+    first.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+    );
+    await ready('#rows [data-event="3"]');
+    stage("hiding the current screen");
+    find("#rail [data-action=settings]").click();
+    toggle("timeline").click();
+    if (location.hash !== "#overview" || !find("#dialog[open]"))
+      throw Error("Unexpected inspector state");
+    find("[data-action=show-all]").click();
+    find("#dialog [data-action=close]").click();
+    find("#rail [data-nav=debugger]").click();
+    stage("checking debugger");
+    await ready("#dbg-connect");
+    // Check the webview capability without attaching to a device.
+    try {
+      await window.__TAURI_INTERNALS__.invoke("hermes", {
+        session: 0,
+        request: { op: "targets", port: 1 },
+      });
+    } catch (error) {
+      if (String(error).includes("Choose a Metro port")) {
+        document.title = "Pulse RN smoke passed";
         return;
       }
-      const list = find("#rows");
-      if (
-        !find('#rows [aria-rowcount="210"]') ||
-        list.querySelectorAll("tr").length > 40
-      )
-        return;
-      if (!find('#rows [data-event="3"]')) {
-        stage("jumping to oldest request");
-        find("#rows tr").dispatchEvent(
-          new KeyboardEvent("keydown", { key: "End", bubbles: true }),
-        );
-        return;
-      }
-      clearInterval(network);
-      stage("hiding the current screen");
-      find("#rail [data-action=settings]").click();
-      toggle("timeline").click();
-      if (location.hash !== "#overview" || !find("#dialog[open]")) return;
-      find("[data-action=show-all]").click();
-      find("#dialog [data-action=close]").click();
-      find("#rail [data-nav=debugger]").click();
-      stage("checking debugger");
-      const debug = setInterval(async () => {
-        if (!find("#dbg-connect")) return;
-        clearInterval(debug);
-        // Check the webview capability without attaching to a device.
-        try {
-          await window.__TAURI_INTERNALS__.invoke("hermes", {
-            session: 0,
-            request: { op: "targets", port: 1 },
-          });
-        } catch (error) {
-          if (String(error).includes("Choose a Metro port")) {
-            document.title = "Pulse RN smoke passed";
-          }
-        }
-      }, 100);
-    }, 100);
-  }, 100);
-});
+      throw error;
+    }
+    throw Error("Invalid debugger target accepted");
+  }
+  if (document.readyState === "loading")
+    window.addEventListener("DOMContentLoaded", () => run().catch(fail), {
+      once: true,
+    });
+  else run().catch(fail);
+})();

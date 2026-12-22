@@ -880,7 +880,9 @@ function useLanguage(value) {
   if (!Object.hasOwn(languages, value)) return;
   preference = value;
   const preferred =
-    value === "auto" ? navigator.language.toLowerCase().split("-")[0] : value;
+    value === "auto"
+      ? (navigator.language || "en").toLowerCase().split("-")[0]
+      : value;
   locale = ["ru", "de"].includes(preferred) ? preferred : "en";
   document.documentElement.lang = locale;
   window.__TAURI_INTERNALS__?.invoke("language", { locale }).catch(() => {});

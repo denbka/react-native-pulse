@@ -191,7 +191,10 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         .center()
         .background_color(Color(14, 16, 19, 255))
         .on_navigation(move |url| is_inspector(url, port))
-        .on_page_load(|window, event| {
+        .on_page_load(move |window, event| {
+            if smoke {
+                eprintln!("Smoke: page {:?}", event.event());
+            }
             if matches!(event.event(), tauri::webview::PageLoadEvent::Started) {
                 window.state::<hermes::Debugger>().disconnect();
                 window.state::<pulse_rn::Preview>().cancel();
@@ -216,8 +219,12 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         window = window
             .initialization_script(include_str!("../smoke.js"))
             .on_document_title_changed(|window, title| {
+                if title.starts_with("Smoke failed: ") {
+                    eprintln!("{title}");
+                    window.app_handle().exit(1);
+                }
                 if title.starts_with("Smoke: ") {
-                    println!("{title}");
+                    eprintln!("{title}");
                 }
                 if title == "Pulse RN smoke passed" {
                     println!("{title}");
@@ -225,8 +232,9 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
                 }
             });
         let handle = app.handle().clone();
+        eprintln!("Smoke: starting webview");
         thread::spawn(move || {
-            thread::sleep(std::time::Duration::from_secs(30));
+            thread::sleep(std::time::Duration::from_secs(45));
             eprintln!("Timed out waiting for the inspector webview");
             handle.exit(1);
         });

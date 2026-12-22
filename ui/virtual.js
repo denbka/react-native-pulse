@@ -64,7 +64,7 @@ function createVirtualTable() {
           }
           start = -1;
           // Background WebKit can pause animation frames during keyboard navigation.
-          if (document.hidden && focusIndex != null) paint();
+          if (focusIndex != null) paint();
           else schedule();
         })
         .catch((err) => {
