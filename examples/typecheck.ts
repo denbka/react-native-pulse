@@ -47,6 +47,11 @@ export function checkAdapters(pulse = start()) {
       previewEntries: () => ({ theme: "sample" }),
     },
   );
+  const storage = { getItem: async (key: string) => key };
+  pulse.persist({ key: "cart", storage });
+  pulse.persist({ name: "session", storage });
+  pulse.persist(storage, { name: "Preferences", keys: ["theme", "version"] });
+  pulse.persist({}, { keys: async () => ["theme"], read: (key) => key });
   pulse.inspectStorage("Display", () => ({ theme: "sample" }));
   pulse.storage({}, { area: "secure", name: "TestStore" });
 }

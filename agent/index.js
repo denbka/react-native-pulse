@@ -6,6 +6,7 @@ const errors = require("./errors");
 const storage = require("./storage");
 const stores = require("./stores");
 const previews = require("./preview");
+const persistence = require("./persist");
 const { copyValue, text } = require("./serialize");
 
 let current;
@@ -383,6 +384,11 @@ function start(local = {}) {
     },
     use(plugin) {
       return register(plugin(api));
+    },
+    persist(store, config = {}) {
+      if (stopped || !preview.enabled) return () => {};
+      const reader = persistence(store, config);
+      return register(preview.persist(label(reader.name), reader));
     },
     inspectStorage(name, read) {
       if (stopped) return () => {};

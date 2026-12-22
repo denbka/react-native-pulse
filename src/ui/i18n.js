@@ -2,6 +2,13 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Show values": ["Показать значения", "Werte anzeigen"],
+  "Hide values": ["Скрыть значения", "Werte ausblenden"],
+  "All stores": ["Все хранилища", "Alle Speicher"],
+  "Search all keys": ["Искать по всем ключам", "Alle Schlüssel durchsuchen"],
+  Keys: ["Ключи", "Schlüssel"],
+  "Expand entries": ["Развернуть записи", "Einträge aufklappen"],
+  "Collapse entries": ["Свернуть записи", "Einträge zuklappen"],
   Back: ["Назад", "Zurück"],
   "All entries": ["Все записи", "Alle Einträge"],
   "Starting at": ["С позиции", "Ab Position"],
@@ -341,10 +348,10 @@ const translations = {
     "Передайте клиент и выполните запрос или мутацию, чтобы увидеть статус.",
     "Übergib den Query-Client. Starte eine Abfrage oder Mutation und prüfe ihren Status.",
   ],
-  "Choose the line for your library. The live tree can read existing values. History omits values by default.":
+  "Choose one line per store. Inspect existing keys and values without recording operations.":
     [
-      "Выберите строку для своей библиотеки. В дереве можно увидеть ранее записанные значения. В историю они по умолчанию не попадают.",
-      "Wähle die Zeile für deine Bibliothek. Der Live-Baum kann vorhandene Werte lesen. Der Verlauf enthält standardmäßig keine Werte.",
+      "Выберите одну строку для каждого хранилища. Посмотрите ключи и значения без записи операций в историю.",
+      "Wähle eine Zeile pro Speicher. Prüfe vorhandene Schlüssel und Werte, ohne Vorgänge aufzuzeichnen.",
     ],
   "Provide only the fields you need, without wrapping operations or listing all keys.":
     [

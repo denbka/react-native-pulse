@@ -79,6 +79,24 @@ const previewPanel = (() => {
     const { source, path, offset } = a.target;
     return `<div class="liveLocation"><button type="button" class="link" data-live="back">${tr("Back")}</button>${a.stack.length > 1 ? `<button type="button" class="link" data-live="root">${tr("All entries")}</button>` : ""}<code>${[source, ...path].map(esc).join(" › ")}${offset ? " · " + tr("Starting at") + " " + (offset + 1) : ""}</code></div>`;
   }
+  function libraryTools(a, plain) {
+    if (!a.sources?.length) return "";
+    const select =
+      a.sources.length > 1
+        ? `<select data-live-store aria-label="${tr("Current library entries")}"><option value="">${tr("All stores")}</option>${a.sources.map((name, i) => `<option value="${i}" ${a.target?.source === name ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`
+        : "";
+    const mask = plain
+      ? `<button type="button" class="link" data-live="mask" aria-pressed="${!!a.hideValues}">${a.hideValues ? tr("Show values") : tr("Hide values")}</button>`
+      : "";
+    return select || mask
+      ? `<div class="liveLibraries">${select}${mask}</div>`
+      : "";
+  }
+  function keySearch(a, name) {
+    const index = a.sources.indexOf(name);
+    if (index < 0) return "";
+    return `<form class="liveKeys" data-find="${index}"><input type="text" maxlength="256" placeholder="${tr("Search all keys")}" aria-label="${tr("Search all keys")} · ${esc(name)}" value="${esc(a.target?.keyFilter || "")}"><button type="submit" class="link">${tr("Filter")}</button></form>`;
+  }
   function paint() {
     const a = active;
     if (!a) return;
@@ -91,11 +109,18 @@ const previewPanel = (() => {
         s.name === selectedSource ||
         s.name.startsWith(selectedSource + " · "),
     );
+    if (storage && !a.target && a.data)
+      a.sources = a.data.stores.map((s) => s.name);
+    const plain = new Set(
+      stores
+        .filter((s) => a.view === "storage" && s.persist)
+        .map((s) => s.name),
+    );
     let limited = a.data?.limited;
     const old = node.querySelector(".liveTree")?.scrollTop || 0;
     const prior = document.activeElement;
     const query = a.query.toLowerCase();
-    const searching = !storage && query && !a.data?.legacy;
+    const searching = query && !a.data?.legacy;
     const collapsed = searching ? a.searchCollapsed : a.collapsed;
     const revealed = new Map();
     const pages = [];
@@ -103,7 +128,12 @@ const previewPanel = (() => {
       if (a.data?.legacy || !(entry?.deferred || entry?.next)) return "";
       const [source, ...keys] = path;
       const index =
-        pages.push({ source, path: keys, offset: entry.next || 0 }) - 1;
+        pages.push({
+          source,
+          path: keys,
+          offset: entry.next || 0,
+          ...(a.target?.keyFilter ? { keyFilter: a.target.keyFilter } : {}),
+        }) - 1;
       if (entry.deferred)
         return `<button type="button" class="branch" style="--level:${depth}" data-page="${index}"><span>${esc(path.at(-1))}</span><code>${tr("Open value")}</code></button>`;
       const jump =
@@ -120,7 +150,7 @@ const previewPanel = (() => {
         id = JSON.stringify(path);
       const restricted = !storage && entry.restricted === true;
       const leaf = restricted || Object.hasOwn(entry, "value");
-      const masked = storage && leaf;
+      const masked = storage && leaf && (!plain.has(path[0]) || a.hideValues);
       const shown =
         masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
       const open = a.data.legacy ? a.expanded.has(id) : !collapsed.has(id);
@@ -164,7 +194,8 @@ const previewPanel = (() => {
         const root = s.root;
         const path = [s.name, ...(a.target?.path || [])];
         if (root?.limited) limited = true;
-        const slices = !storage && s.redux && root?.children;
+        const persistent = plain.has(s.name) && !a.target?.path.length;
+        const slices = ((!storage && s.redux) || persistent) && root?.children;
         const branches = slices
           ? slices
               .filter(([, v]) => !v.restricted && v.children?.length)
@@ -173,7 +204,7 @@ const previewPanel = (() => {
         if (slices && !a.initialized.has(s.name)) {
           // A large store opens as a list, so an early branch cannot hide
           // the remaining slice names below many screens of nested fields.
-          if (slices.length >= 12)
+          if (!persistent && slices.length >= 12)
             for (const id of branches) a.collapsed.add(id);
           a.initialized.add(s.name);
         }
@@ -189,15 +220,23 @@ const previewPanel = (() => {
           if (branches.length && !query) {
             const expand = branches.every((id) => a.collapsed.has(id));
             const index = sliceGroups.push({ branches, expand }) - 1;
-            toggle = `<button type="button" class="link" data-slices="${index}">${expand ? tr("Expand slices") : tr("Collapse slices")}</button>`;
+            const action = persistent
+              ? expand
+                ? tr("Expand entries")
+                : tr("Collapse entries")
+              : expand
+                ? tr("Expand slices")
+                : tr("Collapse slices");
+            toggle = `<button type="button" class="link" data-slices="${index}">${action}</button>`;
           }
-          heading = `<div class="sliceHeader">${heading}<small>${tr("Slices")} · ${count}</small>${toggle}</div>`;
+          heading = `<div class="sliceHeader">${heading}<small>${persistent ? tr("Keys") : tr("Slices")} · ${persistent && !query ? (root.size ?? count) : count}</small>${toggle}${persistent ? keySearch(a, s.name) : ""}</div>`;
         }
-        const missing = a.query
-          ? tr("No matches")
-          : storage
-            ? tr("Waiting for a read or write through this library.")
-            : tr("No visible entries");
+        const missing =
+          a.query || a.target?.keyFilter
+            ? tr("No matches")
+            : storage && !persistent
+              ? tr("Waiting for a read or write through this library.")
+              : tr("No visible entries");
         return `<section>${heading}${root?.children ? page(root, path) : ""}${s.unavailable ? empty(tr("Unavailable")) : fields?.join("") || (root?.children ? empty(missing) : tree(root, path))}</section>`;
       })
       .join("");
@@ -223,13 +262,13 @@ const previewPanel = (() => {
     a.sliceGroups = sliceGroups;
     node.innerHTML = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
      ${a.id ? `<button class="link" data-live="refresh" ${a.busy ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
-    </div>${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
+    </div>${storage ? libraryTools(a, plain.size) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
       node.querySelector(".liveTree").scrollTop = a.restore ?? old;
       a.restore = undefined;
       if (prior?.type === "search" && !prior.isConnected) {
-        const field = node.querySelector("input");
+        const field = node.querySelector(`input[type="search"]`);
         field.focus({ preventScroll: true });
         field.setSelectionRange(prior.selectionStart, prior.selectionEnd);
       } else if (prior?.dataset.slices != null) {
@@ -329,11 +368,34 @@ const previewPanel = (() => {
           paint();
         }
       };
+      node.onchange = (e) => {
+        if (
+          e.target.dataset.liveStore == null ||
+          !active ||
+          active.node !== node ||
+          !allowed()
+        )
+          return;
+        if (!e.target.value) return navigate(active, null, true);
+        const source = active.sources[e.target.value];
+        if (source) navigate(active, { source, path: [], offset: 0 });
+      };
       node.onsubmit = (e) => {
         e.preventDefault();
         if (!active || active.node !== node || !allowed()) return;
-        const target = active.pages[e.target.dataset.index];
         const field = e.target.querySelector("input");
+        if (e.target.dataset.find != null) {
+          const source = active.sources[e.target.dataset.find];
+          if (source)
+            navigate(active, {
+              source,
+              path: [],
+              offset: 0,
+              keyFilter: field.value,
+            });
+          return;
+        }
+        const target = active.pages[e.target.dataset.index];
         if (!target || !field?.checkValidity()) return;
         navigate(active, {
           source: target.source,
@@ -353,6 +415,11 @@ const previewPanel = (() => {
           return;
         const a = active;
         if (b.dataset.live === "refresh") return refresh();
+        if (b.dataset.live === "mask") {
+          a.hideValues = !a.hideValues;
+          a.revealed.clear();
+          return paint();
+        }
         if (b.dataset.live === "back" || b.dataset.live === "root")
           return navigate(a, null, b.dataset.live === "root");
         if (b.dataset.page != null) {
@@ -385,8 +452,7 @@ const previewPanel = (() => {
             else refresh();
           }
         } else if (b.dataset.branch) {
-          const set =
-            a.view === "state" && a.query ? a.searchCollapsed : a.collapsed;
+          const set = a.query ? a.searchCollapsed : a.collapsed;
           if (!set.delete(b.dataset.branch)) set.add(b.dataset.branch);
         }
         paint();
@@ -402,7 +468,9 @@ const previewPanel = (() => {
     if (!allowed() || a.id !== currentDevice().id) return mount();
     if (
       !a.busy &&
-      !a.node.querySelector(".liveMore input:focus") &&
+      !a.node.querySelector(
+        ".liveMore input:focus, .liveKeys input:focus, [data-live-store]:focus",
+      ) &&
       !a.data?.off &&
       polling &&
       Date.now() - a.updated > 1500 &&

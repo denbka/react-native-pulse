@@ -36,9 +36,9 @@
   },
   {
     "id": "storage",
-    "name": "AsyncStorage & MMKV",
-    "description": "Choose the line for your library. The live tree can read existing values. History omits values by default.",
-    "example": "pulse?.storage(AsyncStorage, {name:'Cache'})\npulse?.storage(mmkv, {name:'Settings'})",
+    "name": "MMKV, Redux Persist & AsyncStorage",
+    "description": "Choose one line per store. Inspect existing keys and values without recording operations.",
+    "example": "pulse?.persist(mmkv)\npulse?.persist(persistConfig)\npulse?.persist(AsyncStorage, {name:'Cache'})\npulse?.persist(storage, {keys:['theme', 'lang']})",
     "target": "storage"
   },
   {

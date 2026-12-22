@@ -1,5 +1,12 @@
 "use strict";
 const { body, text } = require("./serialize");
+// Inspector reads bypass our instrumentation, including when a live reader
+// is attached after an operation observer.
+const originals = new WeakMap();
+exports.method = (store, key) => {
+  const fn = store[key];
+  if (typeof fn === "function") return (originals.get(fn) || fn).bind(store);
+};
 const operations = [
   "getItem",
   "getItemAsync",
@@ -205,6 +212,7 @@ exports.watch = function watch(store, opts, emit, now, proxy = false, record) {
         throw e;
       }
     }
+    originals.set(observed, originals.get(original) || original);
     wrappers.set(method, observed);
     if (!proxy)
       try {

@@ -1,4 +1,13 @@
 export type Cleanup = () => void;
+export type PersistOptions = {
+  /** Optional label for this instance in the Storage panel. */
+  name?: string;
+  /** Supply known keys or a fresh list when the adapter cannot enumerate. */
+  keys?:
+    readonly string[] | (() => Iterable<string> | Promise<Iterable<string>>);
+  /** Optional reader for a custom storage API. May return a promise. */
+  read?: (key: string) => unknown;
+};
 export type StorageOptions = {
   name?: string;
   /** secure chooses Keychain on iOS and Keystore on Android. */
@@ -100,6 +109,8 @@ export type Agent = {
   /** Report a measured UI-thread callback rate separately from JS frames. */
   uiFps(value: number): void;
   metric(plugin: string, name: string, value: number, unit?: string): void;
+  /** Inspect ordinary MMKV, Redux Persist, Zustand persist or key/value storage without wrapping operations. */
+  persist(store: object, options?: PersistOptions): Cleanup;
   storage(store: object, options?: StorageOptions): Cleanup;
   /** Register a read-only projection without wrapping or enumerating the store. */
   inspectStorage(

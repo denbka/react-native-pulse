@@ -11,6 +11,7 @@
     "delivery.js",
     "errors.js",
     "network.js",
+    "persist.js",
     "preview.js",
     "tree.js",
     "recorders.js",

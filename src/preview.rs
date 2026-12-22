@@ -34,11 +34,18 @@ pub struct PreviewTarget {
     pub path: Vec<String>,
     #[serde(default)]
     pub offset: u32,
+    #[serde(
+        rename = "keyFilter",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub key_filter: String,
 }
 
 impl PreviewTarget {
     fn valid(&self) -> bool {
-        self.path.len() <= 128
+        self.key_filter.encode_utf16().count() <= 256
+            && self.path.len() <= 128
             && self.source.len() + self.path.iter().map(String::len).sum::<usize>() <= 16 * 1024
     }
 }
@@ -267,6 +274,7 @@ mod tests {
             source: "Redux".into(),
             path: vec!["a.b".into(), "項目".into()],
             offset: 1024,
+            key_filter: String::new(),
         };
         let worker = targeted(&bridge, "state", vec![], Some(target.clone()));
         let mut heartbeat = json!({});
@@ -296,6 +304,24 @@ mod tests {
             json!({"source":"Preferences","offset":-1})
         )
         .is_err());
+    }
+
+    #[test]
+    fn storage_key_filter_stays_on_the_live_ticket() {
+        let target: PreviewTarget =
+            serde_json::from_value(json!({"source":"Preferences","keyFilter":"tag.λ"})).unwrap();
+        let bridge = Preview::default();
+        let worker = targeted(&bridge, "storage", vec![], Some(target));
+        let mut event = json!({});
+        bridge.attach("phone", Protocol::Full, &mut event);
+        assert_eq!(event["preview"]["target"]["keyFilter"], "tag.λ");
+        bridge.cancel();
+        assert!(worker.join().unwrap().is_err());
+        assert!(!serde_json::from_value::<PreviewTarget>(
+            json!({"source":"Test","keyFilter":"🪐".repeat(129)})
+        )
+        .unwrap()
+        .valid());
     }
 
     #[test]

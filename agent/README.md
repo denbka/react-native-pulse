@@ -90,9 +90,31 @@ If you just need the current tree, open **Recording → State**, turn off **Acti
 
 When your app uses `statePaths`, you can separately allow the names of the other Redux slices. Add `reduxSliceNames: true` to the same `start` call. For example, `start({ reduxSliceNames: true, statePaths: ['Redux.ui.theme'] })` shares the theme and lists the other slice names with **Values hidden by the app**. Choose this only for non-sensitive root keys. A custom `allowStatePath` predicate and desktop filters can still narrow the list. An empty app list keeps all readers off. No option is needed for an unrestricted store.
 
+### Connect MMKV and persistence adapters
+
+Choose the line for your storage. Use the same development build for the SDK and the desktop. Register each ordinary storage instance once. One shared MMKV covers all Redux Persist keys, custom prefixes and ordinary entries in that instance.
+
+```ts
+const detach = pulse?.persist(mmkv)
+pulse?.persist(otherMMKV, { name: 'Preferences' })
+pulse?.persist(persistConfig)
+pulse?.persist(useCart.persist.getOptions())
+pulse?.persist(AsyncStorage, { name: 'Cache' })
+pulse?.persist(storage, { keys: ['theme', 'locale'] })
+pulse?.persist(cache, {
+  name: 'Cart',
+  keys: () => cache.listKeys(),
+  read: key => cache.read(key),
+})
+```
+
+Open **Storage**. Choose an instance and use **Search all keys** to filter before reading up to 128 values per page. Values are visible by default. **Hide values** masks them on screen. The search below the tree covers visible keys and values on this page. `persist` never wraps methods or adds events to Timeline. Call `detach?.()` to unregister.
+
+A Redux Persist config uses `storage`, `key` and `keyPrefix` (default `persist:`). A Zustand persist config uses `storage` and `name`. Adapters may return promises. If the store cannot list its keys, pass a config or `keys`. For a custom encoding, supply `read`. Use a secure adapter for protected storage.
+
 ### Inspect storage values
 
-**Storage** expands JSON objects and arrays inside stored strings. Click the stars to reveal one value. Click it again to hide it. Values hide when they change or the window loses focus.
+**Storage** expands JSON objects and arrays inside stored strings. For `storage` and `observeStorage`, click the stars to reveal one value. Click it again to hide it. Values hide when they change or the window loses focus.
 
 ```ts
 const settings = pulse?.observeStorage(SecureStore, {

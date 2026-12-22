@@ -1929,6 +1929,28 @@ pre {
   font-size: 13px;
   color: var(--soft);
 }
+.liveLibraries,
+.liveKeys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.liveLibraries {
+  margin: 0 20px 10px;
+}
+.liveLibraries select {
+  max-width: min(100%, 360px);
+}
+.liveLibraries button,
+.sliceHeader .liveKeys {
+  margin-left: auto;
+}
+.liveKeys input {
+  width: min(230px, 100%);
+  padding: 5px 8px;
+  font-size: 12px;
+}
 .liveLocation {
   margin: 0 20px 10px;
   display: flex;

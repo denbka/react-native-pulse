@@ -313,6 +313,60 @@
         hidden();
         if (find(".liveTree").innerHTML.includes("sienna"))
           throw Error("Replacement value exposed");
+        stage("checking existing values, key filters and multiple stores");
+        const storageData = ({ target }) => {
+          const store = (name, key, value) => ({
+            name,
+            persist: true,
+            root: { kind: "Object", size: 1, children: [[key, { value }]] },
+          });
+          const a = store("MMKV", "persist:demo", "first-demo");
+          const b = store("MMKV · More", "tag.example", "second-demo");
+          if (!target) return { stores: [a, b] };
+          if (target.source === b.name) return { targeted: true, stores: [b] };
+          if (target.source !== a.name || target.keyFilter !== "test.250")
+            throw Error("Storage filtering request");
+          return {
+            targeted: true,
+            stores: [store(a.name, "test.250", "filtered-demo")],
+          };
+        };
+        find('[data-live="refresh"]').click();
+        await liveTree(area, storageData);
+        if (
+          !find(".liveTree").textContent.includes("first-demo") ||
+          !find(".liveTree").textContent.includes("second-demo")
+        )
+          throw Error("Persisted values missing");
+        find('[data-live="mask"]').click();
+        if (find(".liveTree").innerHTML.includes("-demo"))
+          throw Error("Storage mask failed");
+        find('[data-live="mask"]').click();
+        const keys = find(".liveTree .liveKeys");
+        keys.querySelector("input").value = "test.250";
+        keys.querySelector("button").click();
+        await liveTree(area, storageData);
+        if (
+          !find(".liveTree").textContent.includes("filtered-demo") ||
+          find(".liveTree").textContent.includes("second-demo")
+        )
+          throw Error("Key filter crossed libraries");
+        const choose = (value) => {
+          const field = find("[data-live-store]");
+          field.value = value;
+          field.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        choose("1");
+        await liveTree(area, storageData);
+        if (
+          find(".liveTree").textContent.includes("filtered-demo") ||
+          !find(".liveTree").textContent.includes("second-demo")
+        )
+          throw Error("Library filter ignored");
+        choose("");
+        await liveTree(area, storageData);
+        if (find(".liveTree").querySelectorAll("section").length !== 2)
+          throw Error("Could not clear storage filter");
       }
     }
     for (const area of ["state", "storage"]) {

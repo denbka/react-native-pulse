@@ -62,6 +62,12 @@ module.exports = function previews(
       liveEntries(store, opts),
     );
   }
+  function persist(base, reader) {
+    let name = base;
+    for (let i = 2; sources.has("storage/" + name); i++)
+      name = base + " · " + i;
+    return add("storage", name, reader);
+  }
   async function send({ area, ticket, target }) {
     if (
       !enabled ||
@@ -96,9 +102,13 @@ module.exports = function previews(
       }
       let timer;
       const item = { name: source.name };
+      const active = () =>
+        !isStopped() && serial === current && !!source.reader;
       try {
-        const result = source.reader.read();
-        const value =
+        const result = source.reader.persist
+          ? source.reader.read(target, active)
+          : source.reader.read();
+        const response =
           result instanceof Promise
             ? await Promise.race([
                 result,
@@ -109,6 +119,10 @@ module.exports = function previews(
             : result;
         if (isStopped() || serial !== current) return;
         if (!source.reader) continue;
+        const page = source.reader.persist && response;
+        const value = page ? page.value : response;
+        const listing = page && !target?.path.length;
+        if (page) item.persist = true;
         if (
           source.reader.adapter === "redux" &&
           !target?.path.length &&
@@ -122,12 +136,21 @@ module.exports = function previews(
             name: source.name,
             storage: area !== "state",
             budget,
-            target,
+            target: listing ? null : target,
             allow: area === "state" && options.allowStatePath,
             redux: item.redux && options,
           }),
         );
         if (!item.root) continue;
+        if (listing) {
+          item.root.size = page.total;
+          const next =
+            page.start + (item.root.next ?? item.root.children.length);
+          if (next < page.total && next > page.start) {
+            item.root.next = next;
+            budget.limited = true;
+          }
+        }
       } catch {
         item.unavailable = true;
       } finally {
@@ -160,6 +183,7 @@ module.exports = function previews(
     version,
     state,
     storage,
+    persist,
     send,
     changed() {
       current++;

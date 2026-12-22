@@ -35,6 +35,9 @@ function share(parent, remaining, fn) {
 function validTarget(target) {
   return (
     typeof target?.source === "string" &&
+    (target.keyFilter == null ||
+      (typeof target.keyFilter === "string" &&
+        target.keyFilter.length <= 256)) &&
     Array.isArray(target.path) &&
     target.path.length <= 128 &&
     target.path.every((k) => typeof k === "string") &&
