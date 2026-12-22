@@ -12,7 +12,7 @@ const serve = require("./serve");
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-async function standalone(t) {
+async function standalone(t, options = {}) {
   const dir = await mkdtemp(join(tmpdir(), "pulse-slices-"));
   const server = await serve(dir);
   t.after(async () => {
@@ -41,8 +41,7 @@ async function standalone(t) {
     network: false,
     errors: false,
     samples: false,
-    statePaths: ["Redux.cart.count"],
-    reduxSliceNames: true,
+    ...options,
   });
   t.after(() => agent.stop());
   await turn();
@@ -110,7 +109,10 @@ async function mount(language, data) {
 }
 
 test("standalone Redux and State agree on available names, search and recording filters in all locales", async (t) => {
-  const { agent, read } = await standalone(t);
+  const { agent, read } = await standalone(t, {
+    statePaths: ["Redux.cart.count"],
+    reduxSliceNames: true,
+  });
   const state = {
     cart: { count: 73, contact: "not shared" },
     ...Object.fromEntries(
@@ -170,4 +172,54 @@ test("standalone Redux and State agree on available names, search and recording 
     ["cart", "added"],
   );
   assert.doesNotMatch(JSON.stringify(next), /not shared/);
+});
+
+test("every unrestricted Redux slice has content and a desktop branch filter follows nested changes", async (t) => {
+  const { agent, read } = await standalone(t);
+  const state = Object.fromEntries(
+    Array.from({ length: 33 }, (_, i) => [
+      "item" + i,
+      {
+        id: i,
+        rows: [{ label: "field-" + i, price: 0, available: false }],
+        extra: null,
+      },
+    ]),
+  );
+  const store = configureStore({
+    reducer: (s = state) => s,
+    middleware: (get) => get().concat(agent.redux),
+  });
+  const result = await read();
+  const entries = result.stores[0].root.children;
+  assert.equal(entries.length, 33);
+  for (const [i, [, node]] of entries.entries()) {
+    assert.equal(node.restricted, undefined);
+    assert.equal(node.children[0][1].value, i);
+    assert.match(JSON.stringify(node), new RegExp("field-" + i + '"'));
+  }
+  for (const locale of ["en", "ru", "de"]) {
+    const panel = await mount(locale, result);
+    panel.click({ slices: "0" });
+    assert.equal((panel.html().match(/field-\d+/g) || []).length, 33);
+    assert.doesNotMatch(panel.html(), /data-restricted/);
+  }
+  const exact = await read(["Redux.item32.rows.#.label"]);
+  const branch = async () =>
+    (await read(["Redux.item32.**"])).stores[0].root.children;
+  assert.match(JSON.stringify(exact), /field-32/);
+  assert.doesNotMatch(JSON.stringify(exact), /price|available|item31/);
+  assert.deepEqual(await branch(), [entries[32]]);
+  const rows = await read(["Redux.item32.rows.#.**"]);
+  assert.match(JSON.stringify(rows), /price/);
+  assert.doesNotMatch(JSON.stringify(rows), /extra|item31/);
+  store.replaceReducer(() => ({
+    ...state,
+    item32: { rows: [{ label: "next", info: { ok: true } }] },
+    dynamic: { test: 4 },
+  }));
+  assert.match(JSON.stringify(await branch()), /next.*info.*true/);
+  const reset = await read([]);
+  assert.equal(reset.stores[0].root.children.length, 34);
+  assert.equal(reset.stores[0].root.children.at(-1)[1].children[0][1].value, 4);
 });

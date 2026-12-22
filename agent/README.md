@@ -44,7 +44,7 @@ Click **Light** next to the live device to open **Recording**. Choose a preset, 
 | Inspect | Light plus renders, request and response bodies, state change values and JS delays |
 | Profile | Inspect plus component costs and reference changes |
 
-WebSocket is opt-in in every preset. Enable it before opening a new socket. To narrow a recording, enter comma-separated names (`App, *Screen, Cart*`), URL fragments to skip (case insensitive) or live state paths (`Redux.ui.theme, Cart.items.#.name`). A path matches a leaf. Use `*` for one segment and `#` for a numeric index. Restricting paths turns off state values in Timeline. Empty desktop filters keep the app's own limits.
+WebSocket is opt-in in every preset. Enable it before opening a new socket. To narrow a recording, enter comma-separated names (`App, *Screen, Cart*`), URL fragments to skip (case insensitive) or live state paths (`Redux.ui.theme, Cart.items.#.name`). Leave state paths empty to see all available values, including nested fields. Select a whole branch with `Redux.cart.**` or an individual leaf with `Redux.cart.total`. Use `*` for one segment and `#` for a numeric index. Restricting paths turns off state values in Timeline. Empty desktop filters keep the app's own limits.
 
 Recording control requires a matching agent and desktop, `__DEV__ === true` and HTTP on `127.0.0.1` or `localhost`. With older versions use `start({ mode: 'light' })` and reload after edits. To keep control in the app, set `desktop: false`. App options supply initial values. Explicit capture switches set to `false`, a required `httpOnly: true` and app filters stay in force. Only the app can allow fetch mocks with `allowMocks: true`.
 

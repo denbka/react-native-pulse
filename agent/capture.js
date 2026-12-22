@@ -65,23 +65,30 @@ function matches(name, pattern) {
     : name === pattern;
 }
 
-function pathRule(paths) {
+function pathRule(paths, desktop = false) {
   if (paths == null) return;
   const rules = Array.isArray(paths)
     ? paths.map((s) => s.split("."))
     : Object.entries(paths).flatMap(([prefix, keys]) =>
         keys.map((key) => [...prefix.split("."), key]),
       );
+  // Existing app rules always treat ** as a literal key.
+  const choices = rules.map((parts) => {
+    const subtree =
+      desktop && parts.length > 1 && parts[parts.length - 1] === "**";
+    return { parts: subtree ? parts.slice(0, -1) : parts, subtree };
+  });
   return (path, leaf) =>
-    rules.some(
-      (parts) =>
-        (leaf ? path.length === parts.length : path.length <= parts.length) &&
-        path.every(
-          (s, i) =>
-            parts[i] === "*" ||
-            (parts[i] === "#" ? /^\d+$/.test(s) : parts[i] === s),
-        ),
-    );
+    choices.some(({ parts, subtree }) => {
+      if (leaf && path.length < parts.length) return false;
+      if (!subtree && path.length > parts.length) return false;
+      return path.every(
+        (s, i) =>
+          (subtree && i >= parts.length) ||
+          parts[i] === "*" ||
+          (parts[i] === "#" ? /^\d+$/.test(s) : parts[i] === s),
+      );
+    });
 }
 
 function restrictions(options) {
@@ -119,7 +126,7 @@ function resolve(options, profile) {
     config.stateValues = false;
   const appPath = pathRule(options.statePaths);
   const selectedPath = source.statePaths.length
-    ? pathRule(source.statePaths)
+    ? pathRule(source.statePaths, true)
     : null;
   if (appPath || selectedPath)
     config.allowStore = (name) =>

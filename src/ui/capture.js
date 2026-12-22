@@ -71,7 +71,7 @@ const capturePanel = (() => {
       ${field("components", tr("Component names"), "App, *Screen, Cart*")}
       ${field("excludeUrls", tr("Skip URLs containing"), "/analytics, /metrics")}
       ${field("statePaths", tr("Live state paths"), "Redux.ui.theme, Cart.items.#.name")}
-      <small>${tr("Use * at the ends of names. In paths, * matches one segment and # a numeric index. Paths disable values in Timeline.")}</small>
+      <small>${tr("Use * at either end of a name. Redux.cart.** selects a whole slice. In paths, * matches one segment and # a numeric index. Paths disable values in Timeline.")}</small>
     </details>`;
   }
   function message(info, status) {

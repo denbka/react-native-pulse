@@ -760,3 +760,26 @@ test("Zustand compares only while recording and avoids walking unchanged objects
     ],
   );
 });
+
+test("desktop subtree paths preserve local restrictions, literal app keys and scalar parents", async (t) => {
+  const { agent, apply, read } = await connect(t, {
+    statePaths: ["Redux.ui.theme", "Redux.settings.**", "Redux.sub.only.value"],
+  });
+  agent.redux({
+    getState: () => ({
+      ui: { theme: "mint", secret: "denied" },
+      settings: { "**": "literal", other: "denied" },
+      sub: { only: "denied" },
+    }),
+  });
+  await apply({ ...preset("inspect"), statePaths: ["Redux.**"] });
+  const result = JSON.stringify(await read("state"));
+  assert.match(result, /mint/);
+  assert.match(result, /literal/);
+  assert.doesNotMatch(result, /denied/);
+  await apply({
+    ...preset("light"),
+    statePaths: ["Redux.ui.theme.unknown.**"],
+  });
+  assert.doesNotMatch(JSON.stringify(await read("state")), /mint|literal/);
+});

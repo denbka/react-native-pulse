@@ -439,10 +439,10 @@ const translations = {
     "Пути в текущем состоянии",
     "Pfade im aktuellen Zustand",
   ],
-  "Use * at the ends of names. In paths, * matches one segment and # a numeric index. Paths disable values in Timeline.":
+  "Use * at either end of a name. Redux.cart.** selects a whole slice. In paths, * matches one segment and # a numeric index. Paths disable values in Timeline.":
     [
-      "В начале или конце имени можно поставить *. В пути * заменяет один сегмент, а # — числовой индекс. При выборе путей значения состояния в ленте не сохраняются.",
-      "Bei Namen ist * am Anfang und Ende möglich. In Pfaden steht * für ein Segment und # für einen numerischen Index. Pfadfilter deaktivieren Zustandswerte in der Zeitachse.",
+      "В начале или конце имени можно поставить *. Redux.cart.** выбирает весь слайс. В пути * заменяет один сегмент, а # — числовой индекс. При выборе путей значения состояния в ленте не сохраняются.",
+      "Bei Namen ist * am Anfang und Ende möglich. Redux.cart.** wählt den ganzen Slice aus. In Pfaden steht * für ein Segment und # für einen numerischen Index. Pfadfilter deaktivieren Zustandswerte in der Zeitachse.",
     ],
   "Requests and timing": ["Запросы и замеры", "Anfragen und Messwerte"],
   "Bodies, renders and state": [
