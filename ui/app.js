@@ -62,7 +62,7 @@ const esc = (s) =>
 const fmt = (x, n = 1) =>
   x == null
     ? "—"
-    : Number(x.toFixed(n)).toLocaleString("en-US", {
+    : Number(x.toFixed(n)).toLocaleString(locale, {
         maximumFractionDigits: n,
       });
 const clock = (ms) =>
@@ -71,33 +71,34 @@ const clock = (ms) =>
   String(Math.floor(ms / 1000) % 60).padStart(2, "0");
 const timestamp = (ms) => clock(ms) + "." + String(ms % 1000).padStart(3, "0");
 const date = (ms) =>
-  new Date(ms).toLocaleString("en-GB", {
+  new Date(ms).toLocaleString(locale === "en" ? "en-GB" : locale, {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
-const titles = {
-  health: "Memory & FPS",
-  insights: "Insights",
-  timeline: "Timeline",
-  profile: "Profiler",
+const translatedTitles = () => ({
+  health: tr("Memory & FPS"),
+  insights: tr("Insights"),
+  timeline: tr("Timeline"),
+  profile: tr("Profiler"),
   keychain: "Keychain",
   keystore: "Keystore",
-  overview: "Overview",
-  sessions: "Sessions",
-  screens: "Screens",
-  renders: "Re-renders",
-  network: "Network",
-  state: "State",
-  storage: "Storage",
+  overview: tr("Overview"),
+  sessions: tr("Sessions"),
+  screens: tr("Screens"),
+  renders: tr("Re-renders"),
+  network: tr("Network"),
+  state: tr("State"),
+  storage: tr("Storage"),
   socket: "WebSocket",
-  errors: "Errors",
-  plugins: "Plugins",
-};
+  errors: tr("Errors"),
+  plugins: tr("Plugins"),
+});
+const titles = translatedTitles();
 const nativeDebugger = window.__TAURI_INTERNALS__?.invoke;
-if (nativeDebugger) titles.debugger = "Debugger";
+if (nativeDebugger) titles.debugger = tr("Debugger");
 const sections = {
   Workspace: ["overview", "insights", "sessions"],
   Inspector: [
@@ -177,7 +178,8 @@ const source = () => meta()?.source;
 const uri = (path) => api + path;
 async function get(path, params) {
   const res = await fetch(uri(path), params);
-  if (!res.ok) throw new Error((await res.json()).error || "Request failed");
+  if (!res.ok)
+    throw new Error((await res.json()).error || tr("Request failed"));
   return res.json();
 }
 function toast(message) {
@@ -200,7 +202,7 @@ async function copyText(text) {
     ($("#dialog[open]") || document.body).append(input);
     try {
       input.select();
-      if (!document.execCommand("copy")) throw new Error("Copy failed");
+      if (!document.execCommand("copy")) throw new Error(tr("Copy failed"));
     } finally {
       input.remove();
       focus?.focus({ preventScroll: true });
@@ -212,7 +214,7 @@ function settings() {
   const toggle = (key) =>
     `<button type="button" class="screenSwitch" role="switch" aria-checked="${visible(key)}" data-screen-toggle="${key}">${icon(key, 16)}${titles[key]}<span aria-hidden="true"></span></button>`;
   const group = (name) =>
-    `<section><h3>${name}</h3>${sections[name]
+    `<section><h3>${tr(name)}</h3>${sections[name]
       .map(
         (key) =>
           toggle(key) +
@@ -222,18 +224,47 @@ function settings() {
       )
       .join("")}</section>`;
   dialog(
-    "Settings",
+    tr("Settings"),
     `<div class="screenSettings">
-      <div class="settingsTitle"><h2>Visible screens</h2><button class="link" data-action="show-all">Show all</button></div>
-      <p>Choose which screens to show on this device. Recording continues for hidden screens.</p>
+      <label class="localePicker">${tr("Language")} <select id="language">${Object.entries(
+        languages,
+      )
+        .map(
+          ([id, name]) =>
+            `<option value="${id}" ${id === preference ? "selected" : ""}>${tr(name)}</option>`,
+        )
+        .join("")}</select></label>
+      <div class="settingsTitle"><h2>${tr("Visible screens")}</h2><button class="link" data-action="show-all">${tr("Show all")}</button></div>
+      <p>${tr("Choose which screens to show on this device. Recording continues for hidden screens.")}</p>
       <div class="settingsGroups"><div>${group("Workspace")}${group("Developer")}</div>${group("Inspector")}</div>
-      <div class="settingsFooter"><small role="status"></small><button class="primary" data-action="close">Done</button></div>
+      <div class="settingsFooter"><small role="status"></small><button class="primary" data-action="close">${tr("Done")}</button></div>
     </div>`,
     true,
   );
   syncSwitches();
 }
 
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "language") return;
+  useLanguage(e.target.value);
+  Object.assign(titles, translatedTitles());
+  if (nativeDebugger) titles.debugger = tr("Debugger");
+  Object.assign(waitingFor, translatedHints());
+  try {
+    localStorage.setItem(languageKey, preference);
+  } catch {}
+  if (view === "debugger") {
+    shell();
+    if ($(".dbg-work")?.hidden) {
+      leaveDebugger?.();
+      leaveDebugger = null;
+      load(true).catch(failure);
+    }
+  } else if (renderedView === view) render();
+  else shell();
+  settings();
+  $("#language").focus({ preventScroll: true });
+});
 function syncSwitches() {
   const count = pages.filter(visible).length;
   for (const button of document.querySelectorAll("[data-screen-toggle]")) {
@@ -246,8 +277,8 @@ function syncSwitches() {
   $(".screenSettings [data-action=show-all]").disabled = !hiddenScreens.size;
   $(".settingsFooter small").textContent =
     count === 1
-      ? "Keep at least one screen visible."
-      : `${count} of ${pages.length} sidebar screens visible`;
+      ? tr("Keep at least one screen visible.")
+      : tr("{0} of {1} sidebar screens visible", count, pages.length);
 }
 
 function changeScreens(key) {
@@ -257,7 +288,9 @@ function changeScreens(key) {
   try {
     localStorage.setItem(preferenceKey, JSON.stringify([...hiddenScreens]));
   } catch {
-    $(".settingsFooter small").textContent = "Changes will last until reload.";
+    $(".settingsFooter small").textContent = tr(
+      "Changes will last until reload.",
+    );
   }
   if (!visible(view)) return navigate(homeScreen(), true);
   if (view !== renderedView) shell();
@@ -268,85 +301,95 @@ function shell() {
   const nav = (key) =>
     `<button data-nav="${key}" class="nav ${view === key || (key === "storage" && ["keychain", "keystore"].includes(view)) ? "on" : ""}">${icon(key)}${titles[key]}${key === "errors" && selected()?.counts.error ? `<span class="count">${selected().counts.error}</span>` : ""}</button>`;
   $("#rail").innerHTML =
-    `<div class="brand"><img src="/logo.svg" width="34" height="34" alt=""><div class="brandName">Pulse <b>RN</b><small class="appVersion">v${esc(document.documentElement.dataset.version)}</small></div><button class="icon" data-action="settings" title="Settings" aria-label="Settings">${icon("settings")}</button></div>
+    `<div class="brand"><img src="/logo.svg" width="34" height="34" alt=""><div class="brandName">Pulse <b>RN</b><small class="appVersion">v${esc(document.documentElement.dataset.version)}</small></div><button class="icon" data-action="settings" title="${tr("Settings")}" aria-label="${tr("Settings")}">${icon("settings")}</button></div>
     ${Object.entries(sections)
       .map(([name, keys]) => {
         const links = keys.filter(visible).map(nav).join("");
-        return links ? `<div class="navlabel">${name}</div>${links}` : "";
+        return links ? `<div class="navlabel">${tr(name)}</div>${links}` : "";
       })
       .join("")}
-    <div class="below"><button class="nav" data-action="help">${icon("help")}Quick start</button>
-    <button class="server" data-action="copyhost"><i class="light ${online ? "" : "off"}"></i><span>${online ? "Server online" : "Disconnected"}<small>${esc(location.host)}</small></span>${icon("copy", 14)}</button></div>`;
+    <div class="below"><button class="nav" data-action="help">${icon("help")}${tr("Quick start")}</button>
+    <button class="server" data-action="copyhost"><i class="light ${online ? "" : "off"}"></i><span>${online ? tr("Server online") : tr("Disconnected")}<small>${esc(location.host)}</small></span>${icon("copy", 14)}</button></div>`;
   $("#top").innerHTML =
-    `<button class="icon" data-action="menu" aria-label="Toggle sidebar">${icon("panel")}</button>
-    <span class="divider"></span><span class="crumb">Workspace ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
+    `<button class="icon" data-action="menu" aria-label="${tr("Toggle sidebar")}">${icon("panel")}</button>
+    <span class="divider"></span><span class="crumb">${tr("Workspace")} ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
     ${deviceButton()}${connectionStatus()}
-    ${report || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>` : ""}`;
+    ${report || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}${tr("Connect app")}</button>` : ""}`;
 }
 
 function connectionStatus() {
   const d = currentDevice();
   const live = online && d?.active;
   const state = !online
-    ? "Server offline"
+    ? tr("Server offline")
     : live
-      ? "Connected"
-      : "Disconnected";
-  const indicator = `<span class="deviceState ${live ? "connected" : ""}" role="status" title="${live ? esc(d.build) : "No agent traffic from this device"}"><i></i>${state}</span>`;
+      ? tr("Connected")
+      : tr("Disconnected");
+  const indicator = `<span class="deviceState ${live ? "connected" : ""}" role="status" title="${live ? esc(d.build) : tr("No agent traffic from this device")}"><i></i>${state}</span>`;
   if (view === "debugger") return indicator;
   if (!autoSelect)
     return (
       indicator +
-      `<button class="connection archived" data-action="follow" title="Return to the selected device">History · Follow live</button>`
+      `<button class="connection archived" data-action="follow" title="${tr("Return to the selected device")}">${tr("History · Follow live")}</button>`
     );
   return (
     indicator +
     (report && live
-      ? `<button class="connection" data-action="pause" aria-label="${polling ? "Pause updates" : "Resume updates"}" title="${polling ? "Pause updates" : "Resume updates"}">${polling ? "Ⅱ" : "Paused · Resume"}</button>`
+      ? `<button class="connection" data-action="pause" aria-label="${polling ? tr("Pause updates") : tr("Resume updates")}" title="${polling ? tr("Pause updates") : tr("Resume updates")}">${polling ? "Ⅱ" : tr("Paused · Resume")}</button>`
       : "")
   );
 }
 
-const waitingFor = {
-  overview:
+const translatedHints = () => ({
+  overview: tr(
     "Your session will show startup, memory, frame rate and screen timings.",
-  sessions: "Your recordings will appear here when the first event arrives.",
-  insights: "Pulse RN will look for performance issues in recorded events.",
-  timeline: "See requests, renders and state changes in the order they happen.",
-  health:
+  ),
+  sessions: tr(
+    "Your recordings will appear here when the first event arrives.",
+  ),
+  insights: tr("Pulse RN will look for performance issues in recorded events."),
+  timeline: tr(
+    "See requests, renders and state changes in the order they happen.",
+  ),
+  health: tr(
     "Keep the app in the foreground to collect frame rate and available memory samples.",
-  screens:
+  ),
+  screens: tr(
     "Add the agent’s screenListeners to your navigator and open a screen.",
-  renders:
+  ),
+  renders: tr(
     "Use Inspect or Profile mode and interact with a component to see its updates.",
+  ),
   network: "Make an HTTP request in the app to see its timing and status.",
-  socket: "Enable sockets in the agent and open a WebSocket connection.",
-  state: "Connect a state manager to the agent and trigger a state change.",
-  storage:
+  socket: tr("Enable sockets in the agent and open a WebSocket connection."),
+  state: tr("Connect a state manager to the agent and trigger a state change."),
+  storage: tr(
     "Connect a storage library to the agent and perform a read or write.",
-  keychain: "Observe Keychain operations or request a metadata snapshot.",
-  keystore: "Observe Keystore operations or request a metadata snapshot.",
-  errors: "Errors captured by the agent will appear here.",
-  profile: "Select a recording to import a CPU profile.",
-  plugins: "Connect the agent to start collecting plugin metrics.",
-};
+  ),
+  keychain: tr("Observe Keychain operations or request a metadata snapshot."),
+  keystore: tr("Observe Keystore operations or request a metadata snapshot."),
+  errors: tr("Errors captured by the agent will appear here."),
+  profile: tr("Select a recording to import a CPU profile."),
+  plugins: tr("Connect the agent to start collecting plugin metrics."),
+});
+const waitingFor = translatedHints();
 
 function waitingPage() {
   return (
     pageTitle(titles[view]) +
     `<section class="waiting">
     <div class="connectionArt" aria-hidden="true">${icon("screens", 30)}${icon("health", 38)}${icon("panel", 32)}</div>
-    <h2>${currentDevice()?.active ? "Waiting for events" : "No app connected"}</h2>
-    <p>${currentDevice()?.active ? "The agent is connected." : currentDevice() ? `Waiting for ${esc(currentDevice().device)}. Select another device above or reopen the app.` : "Start the Pulse RN agent in your development build."} ${waitingFor[view]}</p>
-    <button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>
-    ${visible("sessions") ? `<button class="link" data-nav="sessions">Open saved sessions ${icon("arrow", 14)}</button>` : ""}
+    <h2>${currentDevice()?.active ? tr("Waiting for events") : tr("No app connected")}</h2>
+    <p>${currentDevice()?.active ? tr("The agent is connected.") : currentDevice() ? tr("Waiting for {0}. Select another device above or reopen the app.", esc(currentDevice().device)) : tr("Start the Pulse RN agent in your development build.")} ${waitingFor[view]}</p>
+    <button class="primary" data-action="help">${icon("plug", 16)}${tr("Connect app")}</button>
+    ${visible("sessions") ? `<button class="link" data-nav="sessions">${tr("Open saved sessions")} ${icon("arrow", 14)}</button>` : ""}
   </section>`
   );
 }
 
 function deviceButton() {
   const d = currentDevice();
-  return `<button class="recording" data-action="pick" title="Select a device" aria-label="Select a device">${icon("screens", 16)}<span>${d ? esc(deviceName(d)) : "Devices"}</span>${icon("down", 14)}</button>`;
+  return `<button class="recording" data-action="pick" title="${tr("Select a device")}" aria-label="${tr("Select a device")}">${icon("screens", 16)}<span>${d ? esc(deviceName(d)) : tr("Devices")}</span>${icon("down", 14)}</button>`;
 }
 function deviceName(d) {
   const duplicates = devices.filter((item) => item.device === d.device);
@@ -365,27 +408,27 @@ function kpis() {
     [
       "startup",
       selected().startup_kind === "Agent to first RAF"
-        ? "First JS frame"
-        : "Startup time",
+        ? tr("First JS frame")
+        : tr("Startup time"),
       "launch",
       "ms",
       0,
     ],
     [
       "memory",
-      rn ? "JS heap" : native ? "Process PSS" : "Avg. memory",
+      rn ? tr("JS heap") : native ? tr("Process PSS") : tr("Avg. memory"),
       "memory",
       "MiB",
       1,
     ],
     [
       "fps",
-      native ? "UI frame rate" : rn ? "JS frame rate" : "Avg. FPS",
+      native ? tr("UI frame rate") : rn ? tr("JS frame rate") : tr("Avg. FPS"),
       "fps",
       "FPS",
       1,
     ],
-    ["screen", "Screen open", "bolt", "ms", 0],
+    ["screen", tr("Screen open"), "bolt", "ms", 0],
   ];
   return `<div class="kpis">${metrics
     .map(([key, title, ic, unit, digits]) => {
@@ -396,7 +439,7 @@ function kpis() {
 }
 function chartPanel() {
   return `<section class="chart panel">
-    <div class="panelHead"><h2>Performance over time</h2><div class="seg">${["memory", "fps"].map((k) => `<button data-chart="${k}" class="${chart === k ? "active" : ""}">${k === "memory" ? "Memory" : "FPS"}</button>`).join("")}</div></div>
+    <div class="panelHead"><h2>${tr("Performance over time")}</h2><div class="seg">${["memory", "fps"].map((k) => `<button data-chart="${k}" class="${chart === k ? "active" : ""}">${k === "memory" ? tr("Memory") : "FPS"}</button>`).join("")}</div></div>
     <div id="plot"></div></section>`;
 }
 
@@ -407,7 +450,9 @@ function draw() {
   const points = selected().samples.filter((p) => p[key] != null);
   if (!points.length) {
     el.innerHTML = empty(
-      "No " + (key === 1 ? "memory" : "FPS") + " samples in this session",
+      key === 1
+        ? tr("No memory samples in this session")
+        : tr("No FPS samples in this session"),
     );
     return;
   }
@@ -475,7 +520,7 @@ function draw() {
       lo && t - points[lo - 1][0] < points[lo][0] - t
         ? points[lo - 1]
         : points[lo];
-    tip.innerHTML = `<small>${clock(point[0])}</small><div>${chart === "memory" ? "Memory" : "Frame rate"} <b>${fmt(point[key])} ${key === 1 ? "MiB" : "FPS"}</b></div>`;
+    tip.innerHTML = `<small>${clock(point[0])}</small><div>${chart === "memory" ? tr("Memory") : tr("Frame rate")} <b>${fmt(point[key])} ${key === 1 ? "MiB" : "FPS"}</b></div>`;
     tip.style.cssText = `display:block;left:${Math.max(0, Math.min(pos + 14 > width - 200 ? pos - 210 : pos + 14, width - 190))}px`;
   };
   el.onpointerleave = () => {
@@ -495,9 +540,9 @@ function inspectTable(mode, brief = false) {
   ]) => `<tr data-${render ? "component" : "screen"}="${esc(name)}" tabindex="0">
     <td><div class="rowname">${icon(render ? "code" : "screens", 15)}<strong>${esc(name)}</strong></div></td>
     <td>${render ? row.updates : row.count}</td>
-    <td>${fmt(render ? row.timing.mean : row.mean, 2)} ms</td>
-    ${brief ? "" : `<td>${fmt(render ? row.timing.p95 : row.p95, 2)} ms</td>${render ? `<td>${row.mounts}</td><td>${fmt(row.timing.total, 2)} ms</td>` : ""}`}</tr>`;
-  const header = `<th>${render ? "Component" : "Screen"}</th><th>${render ? "Updates" : "Opens"}</th><th>Mean</th>${brief ? "" : "<th>p95</th>" + (render ? "<th>Mounts</th><th>Total</th>" : "")}`;
+    <td>${fmt(render ? row.timing.mean : row.mean, 2)} ${tr("ms")}</td>
+    ${brief ? "" : `<td>${fmt(render ? row.timing.p95 : row.p95, 2)} ${tr("ms")}</td>${render ? `<td>${row.mounts}</td><td>${fmt(row.timing.total, 2)} ${tr("ms")}</td>` : ""}`}</tr>`;
+  const header = `<th>${render ? tr("Component") : tr("Screen")}</th><th>${render ? tr("Updates") : tr("Opens")}</th><th>${tr("Mean")}</th>${brief ? "" : "<th>p95</th>" + (render ? `<th>${tr("Mounts")}</th><th>${tr("Total")}</th>` : "")}`;
   const rows = matches.length
     ? resultTable(
         matches,
@@ -508,29 +553,29 @@ function inspectTable(mode, brief = false) {
           : ["auto", "80px", "110px", "110px"],
         titles[mode],
       )
-    : empty(!brief && filter ? "No matches" : waitingFor[mode]);
-  return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${titles[mode]}</h2><button class="link" data-nav="${mode}">View all ${icon("arrow", 14)}</button>` : `<h2>${titles[mode]}</h2><span class="muted">${items.length} ${render ? "components" : "screens"}</span>`}</div>
+    : empty(!brief && filter ? tr("No matches") : waitingFor[mode]);
+  return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${titles[mode]}</h2><button class="link" data-nav="${mode}">${tr("View all")} ${icon("arrow", 14)}</button>` : `<h2>${titles[mode]}</h2><span class="muted">${tr(render ? "{0} components" : "{0} screens", items.length)}</span>`}</div>
   <div class="results">${rows}</div></section>`;
 }
 
 const code = (s) =>
-  `<div class="code"><pre>${esc(s)}</pre><button class="icon" data-action="copy" aria-label="Copy snippet">${icon("copy", 16)}</button></div>`;
+  `<div class="code"><pre>${esc(s)}</pre><button class="icon" data-action="copy" aria-label="${tr("Copy snippet")}">${icon("copy", 16)}</button></div>`;
 function plugins() {
   const examples = inspector
     .catalog()
     .map((p) => [p.name, p.description, p.example]);
   return (
-    pageTitle("Plugins") +
-    `<section class="panel tableBox"><div class="panelHead"><h2>Plugin metrics</h2></div>
+    pageTitle(tr("Plugins")) +
+    `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Plugin metrics")}</h2></div>
     ${
       selected().metrics.length
         ? resultTable(
             selected().metrics,
             (m) =>
               `<tr><td>${esc(m.plugin)}</td><td>${esc(m.name)}</td><td>${m.stats.count}</td><td>${fmt(m.stats.mean)} ${esc(m.unit)}</td><td>${fmt(m.stats.p95)} ${esc(m.unit)}</td></tr>`,
-            "<th>Plugin</th><th>Metric</th><th>Samples</th><th>Mean</th><th>p95</th>",
+            `<th>${tr("Plugin")}</th><th>${tr("Metric")}</th><th>${tr("Samples")}</th><th>${tr("Mean")}</th><th>p95</th>`,
             ["22%", "auto", "100px", "130px", "130px"],
-            "Plugin metrics",
+            tr("Plugin metrics"),
             (m) =>
               [
                 m.plugin,
@@ -541,11 +586,11 @@ function plugins() {
                 m.unit,
               ].join(" "),
           )
-        : empty("No custom metrics in this session.")
+        : empty(tr("No custom metrics in this session."))
     }</section>
-    <section class="panel prose"><h2>Local WebAssembly analyzer</h2><p>Runs in a temporary worker with four numeric metrics. No host imports. Select frame-ms.wasm to compute milliseconds per frame.</p><div class="chips"><label class="outline">Run .wasm<input type="file" id="wasm" accept=".wasm" hidden></label><span id="wasmResult"></span></div></section>
+    <section class="panel prose"><h2>${tr("Local WebAssembly analyzer")}</h2><p>${tr("Runs in a temporary worker with four numeric metrics. No host imports. Select frame-ms.wasm to compute milliseconds per frame.")}</p><div class="chips"><label class="outline">${tr("Run .wasm")}<input type="file" id="wasm" accept=".wasm" hidden></label><span id="wasmResult"></span></div></section>
     <div class="two integrations">${examples.map(([name, desc, s]) => `<section class="panel prose"><h2>${name}</h2><p>${desc}</p>${code(s)}</section>`).join("")}</div>
-    <section class="panel prose"><h2>Local HTTP API · v1</h2><p>External tools can read the same JSON as this inspector. Send batches to POST /api/v1/events using a unique session ID. See README.md for the event schema.</p>
+    <section class="panel prose"><h2>${tr("Local HTTP API · v1")}</h2><p>${tr("External tools can read the same JSON as this inspector. Send batches to POST /api/v1/events using a unique session ID. See README.md for the event schema.")}</p>
     ${code(`curl ${location.origin}/api/v1/sessions\ncurl ${location.origin}/api/v1/summary/${sessionId}\ncurl ${location.origin}/api/v1/events/${sessionId}/render`)}</section>`
   );
 }
@@ -558,8 +603,8 @@ function resultTable(items, row, header, columns, label, searchText) {
 }
 
 function filterBar(label, include = "", omit = "", primary = false) {
-  return `<label>${icon("search", 14)}<input type="search" ${primary ? 'id="search"' : ""} data-filter="include" aria-label="Filter ${esc(label)}" maxlength="256" placeholder="Filter ${esc(label)}…" value="${esc(include)}"></label>
- <label>${icon("close", 14)}<input type="search" ${primary ? 'id="exclude"' : ""} data-filter="exclude" aria-label="Hide matching ${esc(label)}" maxlength="256" placeholder="Hide matching…" value="${esc(omit)}"></label>`;
+  return `<label>${icon("search", 14)}<input type="search" ${primary ? 'id="search"' : ""} data-filter="include" aria-label="${tr("Filter")} ${esc(label)}" maxlength="256" placeholder="${tr("Filter")} ${esc(label)}…" value="${esc(include)}"></label>
+ <label>${icon("close", 14)}<input type="search" ${primary ? 'id="exclude"' : ""} data-filter="exclude" aria-label="${tr("Hide matching")} ${esc(label)}" maxlength="256" placeholder="${tr("Hide matching…")}" value="${esc(omit)}"></label>`;
 }
 function mountTable() {
   virtualTable.dispose();
@@ -619,7 +664,7 @@ function mountTable() {
           virtualTable.mount(container, { ...backing, items, total: count });
         else {
           virtualTable.dispose();
-          container.innerHTML = empty("No matches");
+          container.innerHTML = empty(tr("No matches"));
         }
       } else {
         for (const row of rows) {
@@ -648,12 +693,11 @@ function mountTable() {
 
 function sessionsPage() {
   const row = (s) => `<tr>
-  <td><button class="link" data-select="${s.id}">${esc(s.build)} ${s.active ? "· Live" : ""} ${icon("right", 14)}</button></td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${date(s.created)}</td><td><button class="icon" aria-label="Delete session" data-remove="${s.id}">${icon("trash", 15)}</button></td></tr>`;
-  const header =
-    "<th>Build</th><th>Device</th><th>Source</th><th>Recorded</th><th></th>";
+  <td><button class="link" data-select="${s.id}">${esc(s.build)} ${s.active ? tr("· Live") : ""} ${icon("right", 14)}</button></td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${date(s.created)}</td><td><button class="icon" aria-label="${tr("Delete session")}" data-remove="${s.id}">${icon("trash", 15)}</button></td></tr>`;
+  const header = `<th>${tr("Build")}</th><th>${tr("Device")}</th><th>${tr("Source")}</th><th>${tr("Recorded")}</th><th></th>`;
   return (
-    pageTitle("Sessions") +
-    `<section class="panel tableBox sessiontable">${resultTable(sessions, row, header, ["auto", "24%", "130px", "180px", "64px"], "Sessions")}</section>`
+    pageTitle(tr("Sessions")) +
+    `<section class="panel tableBox sessiontable">${resultTable(sessions, row, header, ["auto", "24%", "130px", "180px", "64px"], tr("Sessions"))}</section>`
   );
 }
 
@@ -690,8 +734,10 @@ function mountLogs() {
   if (!root || !page) return;
   const groups = $("#groups");
   if (groups) {
-    groups.querySelector("summary").textContent =
-      `${page.groups.length} distinct errors · grouped by message`;
+    groups.querySelector("summary").textContent = tr(
+      "{0} distinct errors · grouped by message",
+      page.groups.length,
+    );
     const show = () => {
       groups.querySelector("div").innerHTML = groups.open
         ? page.groups
@@ -705,14 +751,16 @@ function mountLogs() {
     groups.ontoggle = show;
     show();
   }
-  $("#matches").textContent =
-    `${page.total.toLocaleString()} ${page.total === 1 ? "event" : "events"}`;
+  $("#matches").textContent = tr(
+    page.total === 1 ? "{0} event" : "{0} events",
+    page.total.toLocaleString(locale),
+  );
   if (!page.total) {
     virtualTable.dispose();
     root.classList.remove("virtual");
     root.innerHTML = empty(
       filter || exclude || inspector.filterBy()
-        ? "No matches"
+        ? tr("No matches")
         : waitingFor[view],
     );
     return;
@@ -750,9 +798,9 @@ function mountLogs() {
                   : view === "state"
                     ? e.plugin
                     : e.name;
-      return `<tr tabindex="0" data-event="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag">${esc(badge)}</span></td>
+      return `<tr tabindex="0" data-event="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag">${esc(["errors", "timeline", "socket"].includes(view) ? tr(badge) : badge)}</span></td>
       <td class="stretch"><strong>${esc(inspector.eventName(e))}</strong>${view === "network" ? `<div class="waterfall"><i style="left:${(100 * Math.max(e.at - e.ms, 0)) / windowSize}%;width:${(100 * e.ms) / windowSize}%"></i></div>` : ""}</td>
-      ${view === "network" ? `<td><span class="delta ${e.status >= 400 || !e.status ? "bad" : "good"}">${e.status || "Failed"}</span></td><td>${fmt(e.ms)} ms</td>` : ""}
+      ${view === "network" ? `<td><span class="delta ${e.status >= 400 || !e.status ? "bad" : "good"}">${e.status || tr("Failed")}</span></td><td>${fmt(e.ms)} ${tr("ms")}</td>` : ""}
       ${view === "timeline" ? `<td>${e.ms == null ? "—" : fmt(e.ms, 2) + " ms"}</td>` : ""}<td>${icon("right", 15)}</td></tr>`;
     },
   });
@@ -778,10 +826,10 @@ function render() {
   }
   const notices = [
     selected().evicted
-      ? "Older events have expired. Metrics reflect the retained history."
+      ? tr("Older events have expired. Metrics reflect the retained history.")
       : null,
     selected().dropped
-      ? "The agent dropped events. This report is incomplete."
+      ? tr("The agent dropped events. This report is incomplete.")
       : null,
   ].filter(Boolean);
   const warning = notices.length
@@ -796,7 +844,7 @@ function render() {
     html =
       pageTitle(
         titles[view],
-        `<button class="outline" data-action="export">${icon("export", 16)}Export report</button>`,
+        `<button class="outline" data-action="export">${icon("export", 16)}${tr("Export report")}</button>`,
       ) + warning;
     if (view === "overview")
       html +=
@@ -809,7 +857,7 @@ function render() {
     else
       html +=
         inspectTable(view) +
-        `<p class="note">${view === "renders" ? "Select a component to see individual commits and likely triggers. Times include children and exclude mounts." : "Times show mean opening duration. Select a screen for sample counts and p95."}</p>`;
+        `<p class="note">${view === "renders" ? tr("Select a component to see individual commits and likely triggers. Times include children and exclude mounts.") : tr("Times show mean opening duration. Select a screen for sample counts and p95.")}</p>`;
   }
   $("#main").innerHTML = html;
   mountTable();
@@ -827,7 +875,7 @@ function render() {
 function dialog(title, content, wide = false) {
   const el = $("#dialog");
   el.className = wide ? "wide" : "";
-  el.innerHTML = `<div class="dhead"><h2>${esc(title)}</h2><button class="icon" data-action="close" aria-label="Close">${icon("close")}</button></div><div class="dcontent">${content}</div>`;
+  el.innerHTML = `<div class="dhead"><h2>${esc(title)}</h2><button class="icon" data-action="close" aria-label="${tr("Close")}">${icon("close")}</button></div><div class="dcontent">${content}</div>`;
   if (!el.open) el.showModal();
   el.scrollTop = 0;
 }
@@ -840,18 +888,20 @@ function deviceOptions() {
           i,
         ) => `<button class="option ${d.key === deviceKey ? "chosen" : ""}" data-device="${esc(d.key)}">
  <div><b>${esc(deviceName(d))}</b><small>${esc(d.build)}</small></div>
- <span class="deviceState ${d.active ? "connected" : ""}"><i></i>${d.active ? "Connected" : "Disconnected"}</span></button>`,
+ <span class="deviceState ${d.active ? "connected" : ""}"><i></i>${d.active ? tr("Connected") : tr("Disconnected")}</span></button>`,
       )
       .join("") ||
     empty(
-      "No devices detected. Start your development app with the Pulse agent.",
+      tr(
+        "No devices detected. Start your development app with the Pulse agent.",
+      ),
     )
   );
 }
 function showDevices() {
   dialog(
-    "Select a device",
-    `<div id="devices">${deviceOptions()}</div>${visible("sessions") ? '<button class="link" data-nav="sessions">Open saved sessions</button>' : ""}`,
+    tr("Select a device"),
+    `<div id="devices">${deviceOptions()}</div>${visible("sessions") ? `<button class="link" data-nav="sessions">${tr("Open saved sessions")}</button>` : ""}`,
   );
 }
 function chooseDevice(key) {
@@ -865,22 +915,21 @@ function chooseDevice(key) {
   }
   report = undefined;
   sessionId = undefined;
-  $("#main").innerHTML = empty("Connecting…");
+  $("#main").innerHTML = empty(tr("Connecting…"));
   return navigate(view === "sessions" ? homeScreen() : view);
 }
 
 function networkPart(e, key) {
   const request = key === "request";
-  const label = request ? "Request" : "Response";
+
   const part = e[key] || {};
   const headers =
     part.headers && Object.keys(part.headers).length
       ? code(JSON.stringify(part.headers, null, 2))
-      : `<p>${!request && !e.status ? "No HTTP response received." : "No headers recorded."}</p>`;
+      : `<p>${!request && !e.status ? tr("No HTTP response received.") : tr("No headers recorded.")}</p>`;
   let content;
   if (part.bodyState === "disabled")
-    content =
-      "<p>Body capture is off. Start the agent with bodies: true and repeat the request.</p>";
+    content = `<p>${tr("Body capture is off. Start the agent with bodies: true and repeat the request.")}</p>`;
   else if (part.body != null && part.body !== "")
     content = code(
       typeof part.body === "string"
@@ -888,17 +937,18 @@ function networkPart(e, key) {
         : JSON.stringify(part.body, null, 2),
     );
   else if (!request && !e.status)
-    content = "<p>The transport failed before receiving a response.</p>";
+    content = `<p>${tr("The transport failed before receiving a response.")}</p>`;
   else if (
     !request &&
     (e.method === "HEAD" || [204, 205, 304].includes(e.status))
   )
-    content = "<p>This response has no body.</p>";
-  else content = `<p>No ${label.toLowerCase()} body recorded.</p>`;
-  return `<h3>${label} headers</h3>${headers}<h3>${label} body</h3>${content}`;
+    content = `<p>${tr("This response has no body.")}</p>`;
+  else
+    content = `<p>${request ? tr("No request body recorded.") : tr("No response body recorded.")}</p>`;
+  return `<h3>${request ? tr("Request headers") : tr("Response headers")}</h3>${headers}<h3>${request ? tr("Request body") : tr("Response body")}</h3>${content}`;
 }
 function networkDetails(e, linked = false) {
-  return `${inspector.networkTools(e)}<p>${esc(e.method)} · ${e.status || "Failed"} · ${fmt(e.ms, 2)} ms</p>${code(e.url)}${!linked && e.response?.failure ? `<h3>Transport error</h3>${code(e.response.failure)}` : ""}${(linked ? ["response", "request"] : ["request", "response"]).map((key) => networkPart(e, key)).join("")}`;
+  return `${inspector.networkTools(e)}<p>${esc(e.method)} · ${e.status || tr("Failed")} · ${fmt(e.ms, 2)} ${tr("ms")}</p>${code(e.url)}${!linked && e.response?.failure ? `<h3>${tr("Transport error")}</h3>${code(e.response.failure)}` : ""}${(linked ? ["response", "request"] : ["request", "response"]).map((key) => networkPart(e, key)).join("")}`;
 }
 function failureDescription(request) {
   const response = request.response;
@@ -922,24 +972,24 @@ function failureDescription(request) {
   );
   if (reason) return reason.slice(0, 2048);
   return request.status
-    ? `The server returned HTTP ${request.status}.`
-    : "The request failed before an HTTP response arrived.";
+    ? tr("The server returned HTTP {0}.", request.status)
+    : tr("The request failed before an HTTP response arrived.");
 }
 function errorDetails(e) {
   const description = e.network ? failureDescription(e.network) : e.message;
   const message =
     description && description !== e.name
       ? code(description)
-      : "<p>The agent did not record a separate message for this event.</p>";
+      : `<p>${tr("The agent did not record a separate message for this event.")}</p>`;
   const stack = e.stack
-    ? `<h3>Stack trace</h3>${code(e.stack)}`
+    ? `<h3>${tr("Stack trace")}</h3>${code(e.stack)}`
     : e.network
       ? ""
-      : "<p>No stack trace recorded.</p>";
+      : `<p>${tr("No stack trace recorded.")}</p>`;
   const linked = e.network
-    ? `<h3>Related request</h3>${networkDetails(e.network, true)}`
+    ? `<h3>${tr("Related request")}</h3>${networkDetails(e.network, true)}`
     : "";
-  return `<h3>Message</h3>${message}${stack}${linked}`;
+  return `<h3>${tr("Message")}</h3>${message}${stack}${linked}`;
 }
 function showEvent(e) {
   if (e.type === "storage" || e.type === "socket")
@@ -951,7 +1001,7 @@ function showEvent(e) {
         ? `<h3>${esc(e.name)}</h3>${code(JSON.stringify(e.changes, null, 2))}`
         : errorDetails(e);
   dialog(
-    (e.plugin || e.name || "Network request") + " · " + timestamp(e.at),
+    (e.plugin || e.name || tr("Network request")) + " · " + timestamp(e.at),
     details,
     true,
   );
@@ -961,7 +1011,7 @@ function showScreen(name) {
   const row = selected().screens[name];
   dialog(
     name,
-    `<p>${row.count} opens · Avg ${fmt(row.mean)} ms · p95 ${fmt(row.p95)} ms</p>`,
+    `<p>${tr("Opens")} ${row.count} · ${tr("Mean")} ${fmt(row.mean)} ${tr("ms")} · p95 ${fmt(row.p95)} ${tr("ms")}</p>`,
   );
 }
 
@@ -977,17 +1027,17 @@ async function component(name) {
     name,
     `${
       c
-        ? `<p>${c.mounts} mount${c.mounts === 1 ? "" : "s"} · ${c.updates} update${c.updates === 1 ? "" : "s"} · ${fmt(c.timing.total, 2)} ms total · ${fmt(c.timing.p95, 2)} ms p95</p>
+        ? `<p>${tr("Mounts")} ${c.mounts} · ${tr("Updates")} ${c.updates} · ${fmt(c.timing.total, 2)} ${tr("ms total")} · ${fmt(c.timing.p95, 2)} ${tr("ms")} p95</p>
     <div class="chips">${Object.entries(c.reasons)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
       .map(([k, v]) => `<span class="tag">${esc(k)} × ${v}</span>`)
       .join("")}</div>
-    <p>Likely triggers from React DevTools. Select a row for preceding events. Timing alone does not establish cause.</p>
+    <p>${tr("Likely triggers from React DevTools. Select a row for preceding events. Timing alone does not establish cause.")}</p>
     <div id="commits"></div>
-    <div class="tableFilters" id="commitFilters">${filterBar("commits")}<select aria-label="Render phase"><option value="">All phases</option><option>mount</option><option>update</option></select><small></small></div>
+    <div class="tableFilters" id="commitFilters">${filterBar("commits")}<select aria-label="${tr("Render phase")}"><option value="">${tr("All phases")}</option><option value="mount">${tr("mount")}</option><option value="update">${tr("update")}</option></select><small></small></div>
     <div id="changes"></div>`
-        : empty("Component absent from this session")
+        : empty(tr("Component absent from this session"))
     }`,
     true,
   );
@@ -1018,21 +1068,21 @@ async function component(name) {
       )
         return;
       $("#changes").replaceChildren();
-      tools.querySelector("small").textContent = page.total + " renders";
+      tools.querySelector("small").textContent = tr("{0} renders", page.total);
       if (!page.total) {
         renderTable.dispose();
-        root.innerHTML = empty("No matches");
+        root.innerHTML = empty(tr("No matches"));
         return;
       }
       renderTable.mount(root, {
-        label: "Render commits",
+        label: tr("Render commits"),
         total: page.total,
         columns: ["109px", "115px", "121px", "78px", "89px", "auto"],
         first: page.events,
         loadPage: (offset, signal) =>
           get(`${url}&anchor=${page.anchor}&offset=${offset}`, { signal }),
         row: (e) =>
-          `<tr tabindex="0" data-at="${e.at}" data-commit-id="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td>Commit #${e.commit}</td><td>Instance #${e.instance}</td><td>${esc(e.phase)}</td><td>${fmt(e.ms, 2)} ms</td><td>${esc(e.reasons.join(", ") || "—")}</td></tr>`,
+          `<tr tabindex="0" data-at="${e.at}" data-commit-id="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td>${tr("Commit #")}${e.commit}</td><td>${tr("Instance #")}${e.instance}</td><td>${esc(tr(e.phase))}</td><td>${fmt(e.ms, 2)} ${tr("ms")}</td><td>${esc(e.reasons.join(", ") || "—")}</td></tr>`,
       });
     } catch (error) {
       if (!controller.signal.aborted) toast(error.message);
@@ -1056,24 +1106,24 @@ async function component(name) {
 function help(mode = "light", install = "npm") {
   const local = install === "standalone";
   dialog(
-    "Connect your app",
-    `${visible("debugger") ? '<p>For breakpoints and stepping, open <button class="outline" data-nav="debugger">Debugger</button> with a Hermes development build running in Metro. You can skip the agent setup below.</p>' : ""}
-    <div class="seg"><button data-install="npm" class="${local ? "" : "active"}">npm</button><button data-install="standalone" class="${local ? "active" : ""}">Standalone</button></div>
-    <p>Run one setup command in your React Native project. Start the agent only once.</p>
+    tr("Connect your app"),
+    `${visible("debugger") ? `<p>${tr("For breakpoints and stepping, open")} <button class="outline" data-nav="debugger">${tr("Debugger")}</button> ${tr("with a Hermes development build running in Metro. You can skip the agent setup below.")}</p>` : ""}
+    <div class="seg"><button data-install="npm" class="${local ? "" : "active"}">npm</button><button data-install="standalone" class="${local ? "active" : ""}">${tr("Standalone")}</button></div>
+    <p>${tr("Run one setup command in your React Native project. Start the agent only once.")}</p>
     ${code(local ? "curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts" : "npm install -D @madreir/react-native-pulse")}
-    <h3>1 · Connect the development device</h3>
-    <p>iOS Simulator uses the local server directly. For Android, run</p>
+    <h3>${tr("1 · Connect the development device")}</h3>
+    <p>${tr("iOS Simulator uses the local server directly. For Android, run")}</p>
     ${code("adb reverse tcp:" + location.port + " tcp:" + location.port)}
-    <h3>2 · Select a capture mode</h3>
+    <h3>${tr("2 · Select a capture mode")}</h3>
     <div class="seg">${["light", "inspect", "profile"].map((k) => `<button data-mode="${k}" class="${mode === k ? "active" : ""}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>
-    <p>${mode === "light" ? "Startup, FPS, JS heap, errors and HTTP metadata. No render inspection or request bodies by default." : mode === "inspect" ? "Adds component renders, JS delays, request bodies and state values." : "Adds reference comparisons and estimated self time. Restrict profileComponent to your target."}</p>
+    <p>${mode === "light" ? tr("Startup, FPS, JS heap, errors and HTTP metadata. No render inspection or request bodies by default.") : mode === "inspect" ? tr("Adds component renders, JS delays, request bodies and state values.") : tr("Adds reference comparisons and estimated self time. Restrict profileComponent to your target.")}</p>
     ${code(`const pulse = __DEV__\n  ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start({\n    mode: '${mode}', build: 'v1.0.0'${mode === "profile" ? ",\n    profileComponent: name => name.startsWith('Product')" : ""}${location.port === "7391" ? "" : ",\n    endpoint: '" + location.origin + "'"}\n  })\n  : undefined`)}
-    <p>Reload the app and select its device above. For devices with the same name, give each a different stable deviceId. Find previous recordings in Sessions. The server stores local development data in SQLite.</p>
-    <h3>3 · Add screen timings</h3>
-    <p>For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.</p>
+    <p>${tr("Reload the app and select its device above. For devices with the same name, give each a different stable deviceId. Find previous recordings in Sessions. The server stores local development data in SQLite.")}</p>
+    <h3>${tr("3 · Add screen timings")}</h3>
+    <p>${tr("For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.")}</p>
     ${code("<Stack.Navigator screenListeners={pulse?.screenListeners}>")}
-    <p>Request bodies and state may contain private information. Use test data or disable capture with bodies: false and stateValues: false.</p>
-    ${visible("plugins") ? `<button class="outline" data-nav="plugins">${icon("plugins", 16)}Explore plugins</button>` : ""}`,
+    <p>${tr("Request bodies and state may contain private information. Use test data or disable capture with bodies: false and stateValues: false.")}</p>
+    ${visible("plugins") ? `<button class="outline" data-nav="plugins">${icon("plugins", 16)}${tr("Explore plugins")}</button>` : ""}`,
     true,
   );
 }
@@ -1112,7 +1162,7 @@ async function load(fresh = false) {
       if (leaveDebugger) return;
       shell();
       const root = $("#main");
-      root.innerHTML = empty("Opening debugger…");
+      root.innerHTML = empty(tr("Opening debugger…"));
       const { mount } = await import("./debugger.js");
       if (n === generation)
         leaveDebugger = mount(root, nativeDebugger, currentDevice()?.device);
@@ -1144,7 +1194,7 @@ async function load(fresh = false) {
       sessionId = undefined;
       report = undefined;
       virtualTable.dispose();
-      if (next) $("#main").innerHTML = empty("Loading device…");
+      if (next) $("#main").innerHTML = empty(tr("Loading device…"));
     }
     if (!next) {
       if (
@@ -1180,7 +1230,7 @@ async function load(fresh = false) {
       ) {
         $("#top").insertAdjacentHTML(
           "beforeend",
-          '<button class="link" id="jumpLive" data-action="latest">Latest ↓</button>',
+          `<button class="link" id="jumpLive" data-action="latest">${tr("Latest ↓")}</button>`,
         );
       }
       return;
@@ -1247,7 +1297,7 @@ function failure(err) {
     logPage = undefined;
     cancelSearch();
     virtualTable.dispose();
-    $("#main").innerHTML = empty("Inspector offline. Retrying…");
+    $("#main").innerHTML = empty(tr("Inspector offline. Retrying…"));
   }
   shell();
 }
@@ -1311,8 +1361,8 @@ async function click(e) {
   }
   if (d.remove)
     return dialog(
-      "Delete session?",
-      `<p>Delete all events for ${esc(sessions.find((s) => s.id === d.remove).build)} from this database?</p><button class="outline" data-delete="${d.remove}">Delete session</button>`,
+      tr("Delete session?"),
+      `<p>${tr("Delete all events for {0} from this database?", esc(sessions.find((s) => s.id === d.remove).build))}</p><button class="outline" data-delete="${d.remove}">${tr("Delete session")}</button>`,
     );
   if (d.delete) {
     await get("/sessions/" + d.delete, { method: "DELETE" });
@@ -1368,7 +1418,7 @@ async function click(e) {
           ? location.origin
           : button.previousElementSibling.textContent,
       );
-      toast("Copied to clipboard");
+      toast(tr("Copied to clipboard"));
       break;
     case "export": {
       const a = document.createElement("a");
@@ -1448,13 +1498,13 @@ async function nearby(row) {
             : e.type === "error"
               ? e.message
               : e.name + " · " + fmt(e.ms) + " ms";
-      return `<details><summary>${at - e.at} ms earlier · ${esc(e.type)} · ${esc(label)}</summary>${code(JSON.stringify(e.changes || e, null, 2))}</details>`;
+      return `<details><summary>${tr("Earlier")} ${at - e.at} ${tr("ms")} · ${esc(e.type)} · ${esc(label)}</summary>${code(JSON.stringify(e.changes || e, null, 2))}</details>`;
     })
     .join("");
   const target = $("#changes");
-  target.innerHTML = `<h3>Commit #${event.commit} · Instance #${event.instance}</h3>
+  target.innerHTML = `<h3>${tr("Commit #")}${event.commit} · ${tr("Instance #")}${event.instance}</h3>
   ${code(event.reasons.join("\n") || event.phase)}
   ${event.detail ? code(JSON.stringify(event.detail, null, 2)) : ""}
-  <h3>Previous 500 ms</h3>${content || "<p>No recorded state, network, error or screen events.</p>"}`;
+  <h3>${tr("Previous 500 ms")}</h3>${content || `<p>${tr("No recorded state, network, error or screen events.")}</p>`}`;
   target.scrollIntoView({ block: "nearest" });
 }

@@ -30,6 +30,10 @@ Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **
 
 The inspector starts with empty views. Select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The 0.5.4 agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
+## Language
+
+Open **Inspector → Settings → Language** to follow the system or choose English, Russian or German. Pulse saves this setting locally. Captured requests, logs, source code and variable names keep their original text.
+
 ## Key features
 
 - **Choose visible screens** in **Inspector → Settings** or use the sliders next to the Pulse RN logo. Hide entire views or individual Keychain and Keystore tabs. Settings are saved on this device. Hiding a screen leaves recording unchanged. Use **Show all** to restore the default layout.

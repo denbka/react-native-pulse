@@ -28,24 +28,25 @@ const glyphs = {
 };
 const svg = (key) =>
   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[key]}"/></svg>`;
-const steps = [
-  ["over", "Step over", "F10"],
-  ["into", "Step into", "F11"],
-  ["out", "Step out", "⇧ F11"],
-];
-const layout = `
+function layout() {
+  const steps = [
+    ["over", tr("Step over"), "F10"],
+    ["into", tr("Step into"), "F11"],
+    ["out", tr("Step out"), "⇧ F11"],
+  ];
+  return `
 <div class="dbg-connect">
-  <form id="dbg-discover"><label>Metro <input aria-label="Metro port" type="number" min="1024" max="65535" required value="8081"></label>
-    <button class="outline" aria-label="Refresh targets" title="Refresh targets">${svg("reload")}</button></form>
-  <select id="dbg-devices" aria-label="Device"></select>
-  <button id="dbg-connect" class="primary" disabled>Attach</button>
+  <form id="dbg-discover"><label>Metro <input aria-label="${tr("Metro port")}" type="number" min="1024" max="65535" required value="8081"></label>
+    <button class="outline" aria-label="${tr("Refresh targets")}" title="${tr("Refresh targets")}">${svg("reload")}</button></form>
+  <select id="dbg-devices" aria-label="${tr("Device")}"></select>
+  <button id="dbg-connect" class="primary" disabled>${tr("Attach")}</button>
 </div>
 <div class="dbg-alert" role="status" hidden></div>
 <section class="dbg-start">
   <div class="dbg-symbol">${svg("play")}</div>
-  <h1>Debug with Hermes</h1>
-  <p>Start a development build with Metro, then select your device above. No Pulse agent required.</p>
-  <div class="dbg-hints"><span><b>01</b>Open a source file</span><span><b>02</b>Click a line number</span><span><b>03</b>Inspect the paused app</span></div>
+  <h1>${tr("Debug with Hermes")}</h1>
+  <p>${tr("Start a development build with Metro, then select your device above. No Pulse agent required.")}</p>
+  <div class="dbg-hints"><span><b>01</b>${tr("Open a source file")}</span><span><b>02</b>${tr("Click a line number")}</span><span><b>03</b>${tr("Inspect the paused app")}</span></div>
 </section>
 <section class="dbg-work" hidden>
   <div class="dbg-bar">
@@ -53,32 +54,33 @@ const layout = `
     <button data-control="toggle"></button>
     ${steps.map(([action, label, key]) => `<button data-control="${action}" title="${label} (${key})" aria-label="${label}">${svg(action)} <span>${label}</span></button>`).join("")}
     <span class="space"></span>
-    <select id="dbg-exceptions" aria-label="Pause on exceptions">
-      <option value="none">Ignore exceptions</option><option value="uncaught">Pause on uncaught</option><option value="all">Pause on all throws</option>
+    <select id="dbg-exceptions" aria-label="${tr("Pause on exceptions")}">
+      <option value="none">${tr("Ignore exceptions")}</option><option value="uncaught">${tr("Pause on uncaught")}</option><option value="all">${tr("Pause on all throws")}</option>
     </select>
   </div>
   <div class="dbg-grid">
     <div class="dbg-files">
-      <header>Sources <span id="dbg-count"></span></header>
-      <input id="dbg-filter" type="search" aria-label="Filter sources" placeholder="Find file  ·  ⌘ / Ctrl P" autocomplete="off">
+      <header>${tr("Sources")} <span id="dbg-count"></span></header>
+      <input id="dbg-filter" type="search" aria-label="${tr("Filter sources")}" placeholder="${tr("Find file  ·  ⌘ / Ctrl P")}" autocomplete="off">
       <div id="dbg-tree"></div>
-      <header>Breakpoints<button id="dbg-clear" title="Remove all breakpoints">Clear</button></header>
+      <header>${tr("Breakpoints")}<button id="dbg-clear" title="${tr("Remove all breakpoints")}">${tr("Clear")}</button></header>
       <div id="dbg-breaks"></div>
     </div>
     <div class="dbg-center">
-      <header><span id="dbg-path"></span><input id="dbg-goto" inputmode="numeric" placeholder="Line" aria-label="Go to line"></header>
-      <div id="dbg-code" tabindex="0" aria-label="Source code"><div></div></div>
-      <footer id="dbg-info">Click a line number to toggle a breakpoint</footer>
+      <header><span id="dbg-path"></span><input id="dbg-goto" inputmode="numeric" placeholder="${tr("Line")}" aria-label="${tr("Go to line")}"></header>
+      <div id="dbg-code" tabindex="0" aria-label="${tr("Source code")}"><div></div></div>
+      <footer id="dbg-info">${tr("Click a line number to toggle a breakpoint")}</footer>
     </div>
     <div class="dbg-inspect">
-      <header>Call stack</header><div id="dbg-stack"></div>
-      <header>Variables</header><div id="dbg-scopes"></div>
-      <form id="dbg-eval"><input aria-label="Evaluate in selected frame" placeholder="Evaluate in frame…" title="Runs JavaScript in the paused app. Expressions can change app state." autocomplete="off" disabled>
-        <button title="Evaluate in selected frame" disabled>↵</button></form>
+      <header>${tr("Call stack")}</header><div id="dbg-stack"></div>
+      <header>${tr("Variables")}</header><div id="dbg-scopes"></div>
+      <form id="dbg-eval"><input aria-label="${tr("Evaluate in selected frame")}" placeholder="${tr("Evaluate in frame…")}" title="${tr("Runs JavaScript in the paused app. Expressions can change app state.")}" autocomplete="off" disabled>
+        <button title="${tr("Evaluate in selected frame")}" disabled>↵</button></form>
       <div id="dbg-result"></div>
     </div>
   </div>
 </section>`;
+}
 
 const rowHeight = 22;
 export function mount(root, invoke, preferredDevice) {
@@ -90,7 +92,7 @@ export function mount(root, invoke, preferredDevice) {
     document.head.append(link);
   }
   root.classList.add("debugging");
-  root.innerHTML = layout;
+  root.innerHTML = layout();
   const $ = (s) => root.querySelector(s),
     port = $("#dbg-discover input"),
     devices = $("#dbg-devices"),
@@ -145,7 +147,11 @@ export function mount(root, invoke, preferredDevice) {
       $("#dbg-discover button").disabled =
         busy || attached;
     attach.disabled = busy || (!attached && !devices.value);
-    attach.textContent = busy ? "Connecting…" : attached ? "Detach" : "Attach";
+    attach.textContent = busy
+      ? tr("Connecting…")
+      : attached
+        ? tr("Detach")
+        : tr("Attach");
     attach.className = attached ? "outline" : "primary";
     $(".dbg-start").hidden = attached;
     $(".dbg-work").hidden = !attached;
@@ -155,7 +161,7 @@ export function mount(root, invoke, preferredDevice) {
     const n = ++discovery;
     const p = port.valueAsNumber;
     message();
-    devices.innerHTML = "<option value=''>Looking for devices…</option>";
+    devices.innerHTML = `<option value=''>${tr("Looking for devices…")}</option>`;
     attach.disabled = true;
     try {
       const list = await invoke("hermes", {
@@ -170,18 +176,25 @@ export function mount(root, invoke, preferredDevice) {
             (t) =>
               `<option value="${html(t.id)}">${html([t.device, t.app || t.title].filter(Boolean).join(" · ") || t.id)}</option>`,
           )
-          .join("") || "<option value=''>No devices</option>";
+          .join("") || `<option value=''>${tr("No devices")}</option>`;
       const preferred = list.find((t) => t.device === preferredDevice);
       if (preferred) devices.value = preferred.id;
       if (!list.length)
         message(
-          "Metro is running. Open a Hermes development build, then refresh.",
+          tr(
+            "Metro is running. Open a Hermes development build, then refresh.",
+          ),
         );
     } catch (error) {
       if (n !== discovery || !alive) return;
-      devices.innerHTML = "<option value=''>No connection</option>";
+      devices.innerHTML = `<option value=''>${tr("No connection")}</option>`;
       message(
-        `No Metro targets on port ${p}. Check the port, start Metro and refresh. ${error}`,
+        tr(
+          "No Metro targets on port {0}. Check the port, start Metro and refresh.",
+          p,
+        ) +
+          " " +
+          error,
       );
     }
     connection(false);
@@ -199,8 +212,10 @@ export function mount(root, invoke, preferredDevice) {
     filter.value = "";
     code.firstElementChild.replaceChildren();
     code.firstElementChild.style.height = "0";
-    $("#dbg-path").textContent = "Waiting for scripts…";
-    $("#dbg-info").textContent = "Click a line number to toggle a breakpoint";
+    $("#dbg-path").textContent = tr("Waiting for scripts…");
+    $("#dbg-info").textContent = tr(
+      "Click a line number to toggle a breakpoint",
+    );
     for (const point of points.values()) point.id = null;
     clearPause();
     showFiles();
@@ -256,14 +271,14 @@ export function mount(root, invoke, preferredDevice) {
   function controls() {
     const toggle = $('[data-control="toggle"]');
     toggle.innerHTML =
-      svg(paused ? "play" : "pause") + (paused ? "Resume" : "Pause");
-    toggle.title = (paused ? "Resume" : "Pause") + " (F8)";
+      svg(paused ? "play" : "pause") + (paused ? tr("Resume") : tr("Pause"));
+    toggle.title = (paused ? tr("Resume") : tr("Pause")) + " (F8)";
     $("#dbg-status").className = paused ? "paused" : "";
     $("#dbg-status").textContent = paused
-      ? "Paused"
+      ? tr("Paused")
       : connected
-        ? "Running"
-        : "Attaching…";
+        ? tr("Running")
+        : tr("Attaching…");
     $("#dbg-status").title = reason;
     for (const b of root.querySelectorAll("[data-control]"))
       b.disabled = !ready || (!paused && b !== toggle);
@@ -277,8 +292,8 @@ export function mount(root, invoke, preferredDevice) {
     selected = 0;
     reason = "";
     paused = false;
-    stack.innerHTML = muted("Running");
-    scopes.innerHTML = muted("Pause to inspect variables.");
+    stack.innerHTML = muted(tr("Running"));
+    scopes.innerHTML = muted(tr("Pause to inspect variables."));
     result.replaceChildren();
     controls();
     paint();
@@ -374,13 +389,15 @@ export function mount(root, invoke, preferredDevice) {
           const parts = path.split("/");
           const name = parts.pop();
           const folder = parts.slice(-2).join("/");
-          return `<button data-file="${files.indexOf(f)}" class="${current === f ? "chosen" : ""}" title="${html(f.path)}">${svg("file")}<span>${html(name || path)}<small>${html(f.generated ? "Generated" : folder || "Project")}</small></span></button>`;
+          return `<button data-file="${files.indexOf(f)}" class="${current === f ? "chosen" : ""}" title="${html(f.path)}">${svg("file")}<span>${html(name || path)}<small>${html(f.generated ? tr("Generated") : folder || tr("Project"))}</small></span></button>`;
         })
         .join("") +
         (matches.length > visible.length
-          ? muted("Filter for more files")
+          ? muted(tr("Filter for more files"))
           : "") ||
-      muted(files.length ? "No matching sources" : "Waiting for scripts…");
+      muted(
+        files.length ? tr("No matching sources") : tr("Waiting for scripts…"),
+      );
   }
   async function readSource(f) {
     if (f.generated) {
@@ -388,7 +405,7 @@ export function mount(root, invoke, preferredDevice) {
         scriptId: f.script,
       });
       if (!scriptSource)
-        throw Error("Hermes did not return this script’s source.");
+        throw Error(tr("Hermes did not return this script’s source."));
       return { text: scriptSource };
     }
     return client.native("source", { script: f.script, index: f.index });
@@ -403,7 +420,7 @@ export function mount(root, invoke, preferredDevice) {
       $("#dbg-path").textContent = base(f.path);
       $("#dbg-path").title = f.path;
       showFiles();
-      code.firstElementChild.innerHTML = muted("Loading source…");
+      code.firstElementChild.innerHTML = muted(tr("Loading source…"));
       code.firstElementChild.style.height = "auto";
       try {
         const data = await readSource(f);
@@ -444,11 +461,11 @@ export function mount(root, invoke, preferredDevice) {
         i === activeLine ? "executing" : i === cursor ? "cursor" : "",
       ].join(" ");
       const canSet = !!breakpointLocation(current, source, i);
-      markup += `<div class="dbg-line ${cl}" style="top:${i * rowHeight}px"><button data-break="${i}" aria-label="${point ? "Remove" : "Set"} breakpoint on line ${i + 1}" aria-pressed="${!!point}" ${canSet ? "" : "disabled"}>${i + 1}</button><span data-line="${i}">${highlight(rows[i])}</span></div>`;
+      markup += `<div class="dbg-line ${cl}" style="top:${i * rowHeight}px"><button data-break="${i}" aria-label="${point ? tr("Remove") : tr("Set")} ${tr("breakpoint on line")} ${i + 1}" aria-pressed="${!!point}" ${canSet ? "" : "disabled"}>${i + 1}</button><span data-line="${i}">${highlight(rows[i])}</span></div>`;
     }
     code.firstElementChild.innerHTML = markup;
     $("#dbg-info").textContent =
-      `Ln ${cursor + 1} / ${rows.length}  ·  ${current.generated ? "Generated" : "Original"}  ·  F9 toggle breakpoint`;
+      `Ln ${cursor + 1} / ${rows.length}  ·  ${current.generated ? tr("Generated") : tr("Original")}  ·  ${tr("F9 toggle breakpoint")}`;
   }
   function highlight(line) {
     const parts = trim(line, 3000).split(
@@ -471,9 +488,9 @@ export function mount(root, invoke, preferredDevice) {
       [...points.values()]
         .map(
           ({ file, line, id }, i) =>
-            `<div><button data-locate="${i}" class="${id ? "bound" : ""}" title="${html(file.path)}">${html(base(file.path))}:${line + 1}</button><button data-remove-point="${i}" aria-label="Remove breakpoint">×</button></div>`,
+            `<div><button data-locate="${i}" class="${id ? "bound" : ""}" title="${html(file.path)}">${html(base(file.path))}:${line + 1}</button><button data-remove-point="${i}" aria-label="${tr("Remove breakpoint")}">×</button></div>`,
         )
-        .join("") || muted("Click a line number");
+        .join("") || muted(tr("Click a line number"));
     paint();
   }
   async function bind(point, data) {
@@ -483,7 +500,9 @@ export function mount(root, invoke, preferredDevice) {
     const location = breakpointLocation(file, data, line);
     if (!location)
       throw Error(
-        "No mapped statement on this line. Choose a line with executable code.",
+        tr(
+          "No mapped statement on this line. Choose a line with executable code.",
+        ),
       );
     const { breakpointId, actualLocation } = await h.call(
       "Debugger.setBreakpoint",
@@ -501,7 +520,7 @@ export function mount(root, invoke, preferredDevice) {
         : await h.native("resolve", { locations: [actualLocation] });
       if (active(h, v))
         message(
-          `Hermes moved this breakpoint to ${mapped ? "source line " + (mapped.line + 1) : "generated line " + (actualLocation.lineNumber + 1)}.`,
+          `${tr("Hermes moved this breakpoint to")} ${mapped ? tr("source line") + " " + (mapped.line + 1) : tr("generated line") + " " + (actualLocation.lineNumber + 1)}.`,
         );
     }
     if (active(h, v)) showBreaks();
@@ -571,7 +590,7 @@ export function mount(root, invoke, preferredDevice) {
     scopes.replaceChildren();
     result.replaceChildren();
     if (!frame) {
-      stack.innerHTML = muted(reason || "No JavaScript frames");
+      stack.innerHTML = muted(reason || tr("No JavaScript frames"));
       return;
     }
     const text =
@@ -634,7 +653,7 @@ export function mount(root, invoke, preferredDevice) {
         )
           return;
         const content = document.createElement("div");
-        content.textContent = "Loading…";
+        content.textContent = tr("Loading…");
         el.append(content);
         try {
           const reply = await client.call("Runtime.getProperties", {
@@ -644,7 +663,7 @@ export function mount(root, invoke, preferredDevice) {
           if (!alive || epoch !== frameEpoch || !el.isConnected) return;
           content.replaceChildren();
           const props = reply.result || [];
-          if (!props.length) content.textContent = "No own properties";
+          if (!props.length) content.textContent = tr("No own properties");
           let pos = 0;
           const page = () => {
             for (const p of props.slice(pos, pos + 100))
@@ -652,7 +671,7 @@ export function mount(root, invoke, preferredDevice) {
             pos += 100;
             if (pos < props.length) {
               const more = document.createElement("button");
-              more.textContent = `Show more (${props.length - pos})`;
+              more.textContent = `${tr("Show more")} (${props.length - pos})`;
               more.onclick = () => {
                 more.remove();
                 page();
@@ -682,7 +701,7 @@ export function mount(root, invoke, preferredDevice) {
     if (epoch !== frameEpoch || !alive) return;
     result.replaceChildren(
       variable(
-        reply.exceptionDetails ? "Error" : "→",
+        reply.exceptionDetails ? tr("Error") : "→",
         reply.result || reply.exceptionDetails?.exception,
         epoch,
       ),

@@ -445,6 +445,10 @@ impl ServerState {
                         .replace("__PULSE_VERSION__", env!("CARGO_PKG_VERSION"));
                     return respond(req, 200, "text/html; charset=utf-8", html.into_bytes());
                 }
+                "/i18n.js" => Some((
+                    "text/javascript; charset=utf-8",
+                    include_bytes!("../ui/i18n.js"),
+                )),
                 "/virtual.js" => Some((
                     "text/javascript; charset=utf-8",
                     include_bytes!("../ui/virtual.js"),

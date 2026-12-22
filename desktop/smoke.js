@@ -44,6 +44,19 @@ window.addEventListener("DOMContentLoaded", () => {
     clearInterval(wait);
     stage("checking settings");
     find("#rail [data-action=settings]").click();
+    const originalLanguage = find("#language").value;
+    for (const [language, label] of [
+      ["ru", "Ошибки"],
+      ["de", "Fehler"],
+      ["en", "Errors"],
+      [originalLanguage, null],
+    ]) {
+      const field = find("#language");
+      field.value = language;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      if (label && !find("#rail [data-nav=errors]").textContent.includes(label))
+        return;
+    }
     const toggle = (key) => find(`[data-screen-toggle="${key}"]`);
     toggle("network").click();
     toggle("storage").click();

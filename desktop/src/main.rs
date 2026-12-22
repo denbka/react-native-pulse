@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod hermes;
+mod language;
 mod update;
 
 use pulse_rn::{configured_port, Inspector};
@@ -77,6 +78,7 @@ fn menu(app: &App, db: &Path, smoke: bool) -> tauri::Result<()> {
         update::attach(app, &inspector)?;
     }
     menu.insert(&inspector, 1)?;
+    app.manage(inspector);
     app.set_menu(menu)?;
     let db = db.to_owned();
     app.on_menu_event(move |app, event| {
@@ -156,7 +158,8 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
             .local(false)
             .window("main")
             .remote(url.to_string())
-            .permission("allow-hermes"),
+            .permission("allow-hermes")
+            .permission("allow-language"),
     )?;
     thread::Builder::new()
         .name("pulse-collector".into())
@@ -181,9 +184,9 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
             }
             DownloadEvent::Finished { success, .. } => {
                 let _ = webview.eval(if success {
-                    "toast('Export saved to Downloads')"
+                    "toast(tr('Export saved to Downloads'))"
                 } else {
-                    "toast('Could not save export')"
+                    "toast(tr('Could not save export'))"
                 });
                 true
             }
@@ -231,7 +234,7 @@ fn main() {
         .is_some_and(|arg| arg == "--smoke-test");
     tauri::Builder::default()
         .manage(hermes::Debugger::default())
-        .invoke_handler(tauri::generate_handler![hermes::hermes])
+        .invoke_handler(tauri::generate_handler![hermes::hermes, language::language])
         .setup(move |app| {
             if let Err(error) = start(app, smoke) {
                 if smoke { return Err(error); }

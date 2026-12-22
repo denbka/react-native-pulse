@@ -30,11 +30,11 @@ const inspector = (() => {
     const items = data.findings;
     return (
       metrics([
-        ["High priority", items.filter((x) => x.level === "high").length],
-        ["Review", items.filter((x) => x.level === "medium").length],
-        ["Distinct errors", data.errors.length],
+        [tr("High priority"), items.filter((x) => x.level === "high").length],
+        [tr("Review"), items.filter((x) => x.level === "medium").length],
+        [tr("Distinct errors"), data.errors.length],
       ]) +
-      `<section class="panel tableBox"><div class="panelHead"><h2>Automatic findings</h2><small>Current session</small></div>${items.map((x, i) => `<article class="finding"><span class="delta ${x.level === "high" ? "bad" : "amber"}">${esc(x.level)}</span><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p><small>${esc(x.action)}</small></div><div>${visible(x.view) ? `<button class="link" data-nav="${x.view}">${titles[x.view]} ${icon("right", 13)}</button>` : ""}${x.at == null || !visible("timeline") ? "" : `<button class="link mono" data-jump="${x.at}">${timestamp(x.at)}</button>`}</div></article>`).join("") || empty("No thresholds exceeded in retained events.")}</section><p class="note">These checks highlight patterns worth investigating. The report uses only retained events.</p>`
+      `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Automatic findings")}</h2><small>${tr("Current session")}</small></div>${items.map((x, i) => `<article class="finding"><span class="delta ${x.level === "high" ? "bad" : "amber"}">${esc(tr(x.level))}</span><div><strong>${esc(findingText(x.title))}</strong><p>${esc(findingText(x.evidence))}</p><small>${esc(tr(x.action))}</small></div><div>${visible(x.view) ? `<button class="link" data-nav="${x.view}">${titles[x.view]} ${icon("right", 13)}</button>` : ""}${x.at == null || !visible("timeline") ? "" : `<button class="link mono" data-jump="${x.at}">${timestamp(x.at)}</button>`}</div></article>`).join("") || empty(tr("No thresholds exceeded in retained events."))}</section><p class="note">${tr("These checks highlight patterns worth investigating. The report uses only retained events.")}</p>`
     );
   }
   function description(e) {
@@ -52,7 +52,9 @@ const inspector = (() => {
       case "sample":
         return fmt(e.fps) + " FPS · " + fmt(e.memory) + " MiB";
       case "storage":
-        return e.name + " / " + e.operation + " · " + (e.ok ? "OK" : "Failed");
+        return (
+          e.name + " / " + e.operation + " · " + (e.ok ? "OK" : tr("Failed"))
+        );
       case "state":
         return e.plugin + " / " + e.name;
       case "metric":
@@ -70,10 +72,10 @@ const inspector = (() => {
     }
   }
   function rangeControls() {
-    return `<form class="tools" id="range"><select aria-label="Event type" id="kind">${["", "startup", "sample", "render", "screen", "network", "state", "storage", "socket", "error", "keychain", "keystore", "metric", "dropped"].map((kind) => `<option value="${kind}" ${range.kind === kind ? "selected" : ""}>${kind || "All events"}</option>`).join("")}</select>
-   <label>From <input id="from" type="number" min="0" max="1000000000" value="${range.from}"></label>
-   <label>To <input id="to" type="number" min="0" max="1000000000" placeholder="End" value="${range.to}"> ms</label>
-   <button class="outline">Apply</button><button type="button" class="link" data-inspect="reset">Reset</button></form>`;
+    return `<form class="tools" id="range"><select aria-label="${tr("Event type")}" id="kind">${["", "startup", "sample", "render", "screen", "network", "state", "storage", "socket", "error", "keychain", "keystore", "metric", "dropped"].map((kind) => `<option value="${kind}" ${range.kind === kind ? "selected" : ""}>${tr(kind || "All events")}</option>`).join("")}</select>
+   <label>${tr("From")} <input id="from" type="number" min="0" max="1000000000" value="${range.from}"></label>
+   <label>${tr("To")} <input id="to" type="number" min="0" max="1000000000" placeholder="${tr("End")}" value="${range.to}"> ${tr("ms")}</label>
+   <button class="outline">${tr("Apply")}</button><button type="button" class="link" data-inspect="reset">${tr("Reset")}</button></form>`;
   }
   function health() {
     const mem = selected()
@@ -85,16 +87,16 @@ const inspector = (() => {
     return (
       metrics([
         [
-          android ? "Peak process PSS" : "Peak sampled memory",
+          android ? tr("Peak process PSS") : tr("Peak sampled memory"),
           mem.length ? fmt(Math.max(...mem)) + " MiB" : "—",
         ],
-        [android ? "UI frames/s" : "JS frames/s", fmt(selected().fps)],
+        [android ? tr("UI frames/s") : tr("JS frames/s"), fmt(selected().fps)],
         [
-          android ? "Missed deadlines" : "Delays ≥ 50 ms",
+          android ? tr("Missed deadlines") : tr("Delays ≥ 50 ms"),
           android ? (list.length ? total : "—") : list.length,
         ],
       ]) +
-      `<section class="panel tableBox"><div class="panelHead"><h2>Memory & resource checkpoints</h2></div>${
+      `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Memory & resource checkpoints")}</h2></div>${
         data.trends
           .map(
             (
@@ -110,10 +112,12 @@ const inspector = (() => {
           )
           .join("") ||
         empty(
-          "Use pulse.checkpoint('After close') on each pass through a flow.",
+          tr(
+            "Use pulse.checkpoint('After close') on each pass through a flow.",
+          ),
         )
       }</section>` +
-      `<section class="panel tableBox"><div class="panelHead"><h2>${android ? "HWUI missed deadlines" : "JS event loop delays"}</h2></div>${
+      `<section class="panel tableBox"><div class="panelHead"><h2>${android ? tr("HWUI missed deadlines") : tr("JS event loop delays")}</h2></div>${
         list.length
           ? `<div class="overflow"><table><tbody>${list
               .slice(-100)
@@ -123,9 +127,9 @@ const inspector = (() => {
                   `<tr tabindex="0" data-jump="${time}"><td class="mono">${timestamp(time)}</td><td><span class="length" style="width:${Math.min(value, 180)}px"></span></td><td>${fmt(value)} ${android ? "frames" : "ms"}</td><td>${icon("right", 14)}</td></tr>`,
               )
               .join("")}</tbody></table></div>`
-          : empty("No samples of this type in the session.")
+          : empty(tr("No samples of this type in the session."))
       }</section>
-      <p class="note">${android ? "Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace." : "A delayed timer may also reflect suspension or debugger activity. Rising checkpoints are a retention signal, not proof of a leak."}</p>`
+      <p class="note">${android ? tr("Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.") : tr("A delayed timer may also reflect suspension or debugger activity. Rising checkpoints are a retention signal, not proof of a leak.")}</p>`
     );
   }
   let networkFilter = "",
@@ -155,7 +159,7 @@ const inspector = (() => {
         " · " +
         fmt(e.ms, 2) +
         " ms" +
-        (e.ok ? "" : " · failed")
+        (e.ok ? "" : " · " + tr("failed"))
       );
     if (e.type === "network") {
       const b = e.request?.body || e;
@@ -172,25 +176,25 @@ const inspector = (() => {
   }
   function logFilters(mode) {
     if (mode === "network")
-      return `<select id="httpFilter" aria-label="HTTP filter">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(k || "All responses")}</option>`).join("")}</select>`;
+      return `<select id="httpFilter" aria-label="${tr("HTTP filter")}">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(tr(k || "All responses"))}</option>`).join("")}</select>`;
     if (mode === "state") return libraryFilter(data.libraries);
     if (mode === "storage")
       return libraryFilter(data.storage.map((x) => x.store));
     if (mode === "timeline") return rangeControls();
     if (mode === "errors")
-      return `<div class="sources" aria-label="Visible error sources">${["Network", "Local JS", "Redux", "Console", "Promise", "Native"].map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${k}</label>`).join("")}</div>`;
+      return `<div class="sources" aria-label="${tr("Visible error sources")}">${["Network", "Local JS", "Redux", "Console", "Promise", "Native"].map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${tr(k)}</label>`).join("")}</div>`;
     if (mode === "socket")
-      return `<select id="direction" aria-label="Direction">${["", "open", "in", "out", "close"].map((k) => `<option value="${k}" ${direction === k ? "selected" : ""}>${k || "All directions"}</option>`).join("")}</select>`;
+      return `<select id="direction" aria-label="${tr("Direction")}">${["", "open", "in", "out", "close"].map((k) => `<option value="${k}" ${direction === k ? "selected" : ""}>${tr(k || "All directions")}</option>`).join("")}</select>`;
     return "";
   }
   function logTools(mode) {
     if (mode === "network") {
-      return `<section class="panel"><div class="tools"><button class="link" data-inspect="har">${icon("export", 14)}HAR · all requests</button><button class="link" data-inspect="endpoints">Top endpoints</button>
-      ${source() === "rn" ? '<button class="link" data-inspect="clearMock">Remove mock</button>' : ""}</div>
+      return `<section class="panel"><div class="tools"><button class="link" data-inspect="har">${icon("export", 14)}${tr("HAR · all requests")}</button><button class="link" data-inspect="endpoints">${tr("Top endpoints")}</button>
+      ${source() === "rn" ? `<button class="link" data-inspect="clearMock">${tr("Remove mock")}</button>` : ""}</div>
 </section>`;
     }
     if (mode === "state")
-      return `<section class="panel"><details class="fold" open><summary>Action → subsequent component updates</summary><p>Closest preceding action within 150 ms. Timing suggests a relationship, not causation.</p>
+      return `<section class="panel"><details class="fold" open><summary>${tr("Action → subsequent component updates")}</summary><p>${tr("Closest preceding action within 150 ms. Timing suggests a relationship, not causation.")}</p>
     ${
       data.edges
         .filter(
@@ -202,21 +206,21 @@ const inspector = (() => {
           (e) =>
             `<button class="edge" data-component="${esc(e.name)}"><span>${esc(e.action)}</span>${icon("arrow", 14)}<span>${esc(e.name)}</span><b>× ${e.count}</b></button>`,
         )
-        .join("") || empty("No updates in the correlation window.")
+        .join("") || empty(tr("No updates in the correlation window."))
     }</details></section>`;
     if (mode === "errors")
       return '<section class="panel"><details class="fold" id="groups"><summary></summary><div></div></details></section>';
     if (mode === "storage")
       return (
         storeTabs() +
-        `<section class="panel"><details class="fold" open><summary>Operations by store</summary>${
+        `<section class="panel"><details class="fold" open><summary>${tr("Operations by store")}</summary>${
           data.storage
             .filter(
               (x) => !providers.get(view) || x.store === providers.get(view),
             )
             .map(
               (x) =>
-                `<p>${esc(x.store)} · ${esc(x.operation)} × ${x.count} · ${fmt(x.total)} ms total</p>`,
+                `<p>${esc(x.store)} · ${esc(x.operation)} × ${x.count} · ${fmt(x.total)} ${tr("ms total")}</p>`,
             )
             .join("") ||
           code("pulse?.storage(AsyncStorage, {name: 'AsyncStorage'})")
@@ -232,8 +236,8 @@ const inspector = (() => {
   const encode = (v) => (typeof v === "string" ? v : JSON.stringify(v ?? null));
   function networkTools(e) {
     activeRequest = e;
-    return `<div class="chips"><button class="outline" data-inspect="curl">Copy cURL</button>
-    ${source() === "rn" ? '<button class="outline" data-inspect="mock">Mock fetch</button>' : ""}</div>`;
+    return `<div class="chips"><button class="outline" data-inspect="curl">${tr("Copy cURL")}</button>
+    ${source() === "rn" ? `<button class="outline" data-inspect="mock">${tr("Mock fetch")}</button>` : ""}</div>`;
   }
   const quote = (s) => "'" + String(s).replaceAll("'", "'\\''") + "'";
   async function har() {
@@ -311,7 +315,7 @@ const inspector = (() => {
       body: JSON.stringify(value),
     });
     $("#dialog").close();
-    toast("Rule queued · requires allowMocks and a new batch");
+    toast(tr("Rule queued · requires allowMocks and a new batch"));
   }
   async function networkAction(action) {
     const e = activeRequest;
@@ -321,13 +325,13 @@ const inspector = (() => {
       const endpoints = await get("/endpoints/" + id);
       if (id === sessionId && view === "network")
         dialog(
-          "Top endpoints",
+          tr("Top endpoints"),
           endpoints
             .map(
               (x) =>
-                `<p class="wrap">${esc(x.method)} ${esc(x.url)} · ${x.count} calls · ${fmt(x.mean)} ms avg</p>`,
+                `<p class="wrap">${esc(x.method)} ${esc(x.url)} · ${x.count} calls · ${fmt(x.mean)} ${tr("ms avg")}</p>`,
             )
-            .join("") || empty("No requests yet."),
+            .join("") || empty(tr("No requests yet.")),
           true,
         );
       return;
@@ -342,15 +346,15 @@ const inspector = (() => {
       args.push("--", quote(e.url));
       await copyText(args.join(" "));
       $("#dialog").close();
-      toast("Copied · review before replaying");
+      toast(tr("Copied · review before replaying"));
       return;
     }
     if (action === "clearMock") return setRule(null);
     if (action === "mock") {
       return dialog(
-        "Mock fetch",
-        `<p>Exact method and URL, one rule per session. Requires allowMocks: true. Status 0 simulates offline. Use test data only.</p>
-      <p>${esc(e.method)} ${esc(e.url)}</p><form class="tools" id="mockForm"><label>Status <input required id="mockStatus" type="number" value="503" min="0" max="599"></label><label>Delay, ms <input id="mockDelay" type="number" value="0" min="0" max="30000"></label><label>JSON <textarea id="mockJson">{"error":"Unavailable"}</textarea></label><button class="primary">Set mock</button></form>`,
+        tr("Mock fetch"),
+        `<p>${tr("Exact method and URL, one rule per session. Requires allowMocks: true. Status 0 simulates offline. Use test data only.")}</p>
+      <p>${esc(e.method)} ${esc(e.url)}</p><form class="tools" id="mockForm"><label>${tr("Status")} <input required id="mockStatus" type="number" value="503" min="0" max="599"></label><label>${tr("Delay, ms")} <input id="mockDelay" type="number" value="0" min="0" max="30000"></label><label>JSON <textarea id="mockJson">{"error":"Unavailable"}</textarea></label><button class="primary">${tr("Set mock")}</button></form>`,
       );
     }
   }
@@ -383,7 +387,7 @@ const inspector = (() => {
         body: JSON.parse($("#mockJson").value),
       }).catch((e) => $("#mockJson").setCustomValidity(e.message));
     } catch {
-      $("#mockJson").setCustomValidity("Invalid JSON");
+      $("#mockJson").setCustomValidity(tr("Invalid JSON"));
       $("#mockJson").reportValidity();
     }
   });
@@ -395,7 +399,7 @@ const inspector = (() => {
     const labels = [
       ...new Set([...names, providers.get(view)].filter(Boolean)),
     ];
-    return `<select id="library" aria-label="Library"><option value="">All libraries</option>${labels.map((name) => `<option value="${esc(name)}" ${name === providers.get(view) ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
+    return `<select id="library" aria-label="${tr("Library")}"><option value="">${tr("All libraries")}</option>${labels.map((name) => `<option value="${esc(name)}" ${name === providers.get(view) ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
   }
   document.addEventListener("change", (e) => {
     if (e.target.id === "library") {
@@ -412,7 +416,7 @@ const inspector = (() => {
       .filter(visible)
       .map(
         (k) =>
-          `<button data-nav="${k}" class="${view === k ? "active" : ""}">${k === "storage" ? "Operations" : titles[k]}</button>`,
+          `<button data-nav="${k}" class="${view === k ? "active" : ""}">${k === "storage" ? tr("Operations") : titles[k]}</button>`,
       )
       .join(
         "",
@@ -440,46 +444,50 @@ const inspector = (() => {
         .map(
           (
             s,
-          ) => `<section class="panel tableBox"><div class="panelHead"><h2>${esc(s.source)} · ${s.available ? s.count + (s.count === 1 ? " entry" : " entries") : "Unavailable"}</h2><small>${timestamp(s.at)}</small></div>
-      ${s.rows.length ? `<div class="overflow"><table><thead><tr><th>Label</th><th>Kind</th><th>Protection</th><th>Algorithm</th><th>Bits</th><th>User auth</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}</td><td>${esc(r.protection || "—")}</td><td>${esc(r.algorithm || "—")}</td><td>${r.bits ?? "—"}</td><td>${r.auth == null ? "—" : r.auth ? "Required" : "No"}</td></tr>`).join("")}</tbody></table></div>` : empty(s.available ? "No visible entries" : "Metadata provider unavailable or locked")}</section>`,
+          ) => `<section class="panel tableBox"><div class="panelHead"><h2>${esc(s.source)} · ${s.available ? tr("{0} entries", s.count) : tr("Unavailable")}</h2><small>${timestamp(s.at)}</small></div>
+      ${s.rows.length ? `<div class="overflow"><table><thead><tr><th>${tr("Label")}</th><th>${tr("Kind")}</th><th>${tr("Protection")}</th><th>${tr("Algorithm")}</th><th>${tr("Bits")}</th><th>${tr("User auth")}</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}</td><td>${esc(r.protection || "—")}</td><td>${esc(r.algorithm || "—")}</td><td>${r.bits ?? "—"}</td><td>${r.auth == null ? "—" : r.auth ? tr("Required") : tr("No")}</td></tr>`).join("")}</tbody></table></div>` : empty(s.available ? tr("No visible entries") : tr("Metadata provider unavailable or locked"))}</section>`,
         )
         .join("") +
-      `<section class="panel tableBox"><div class="panelHead"><h2>Library activity</h2><small>${operations.length} operations</small></div>
+      `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Library activity")}</h2><small>${operations.length} ${tr("operations")}</small></div>
         ${
           operations.length
             ? resultTable(
                 operations,
                 (op) =>
-                  `<tr ${visible("timeline") ? `tabindex="0" data-jump="${op.at}"` : ""}><td class="mono">${timestamp(op.at)}</td><td>${provider(op.name)}</td><td>${esc(op.operation)}</td><td><span class="delta ${op.ok ? "good" : "bad"}">${op.ok ? "OK" : "Failed"}</span></td><td>${fmt(op.ms, 2)} ms</td></tr>`,
-                "<th>Completed</th><th>Library</th><th>Operation</th><th>Result</th><th>Duration</th>",
+                  `<tr ${visible("timeline") ? `tabindex="0" data-jump="${op.at}"` : ""}><td class="mono">${timestamp(op.at)}</td><td>${provider(op.name)}</td><td>${esc(op.operation)}</td><td><span class="delta ${op.ok ? "good" : "bad"}">${op.ok ? "OK" : tr("Failed")}</span></td><td>${fmt(op.ms, 2)} ${tr("ms")}</td></tr>`,
+                `<th>${tr("Completed")}</th><th>${tr("Library")}</th><th>${tr("Operation")}</th><th>${tr("Result")}</th><th>${tr("Duration")}</th>`,
                 ["120px", "auto", "22%", "90px", "104px"],
-                "Library activity",
+                tr("Library activity"),
                 (op) =>
                   [
                     timestamp(op.at),
                     op.name,
                     op.operation,
-                    op.ok ? "OK" : "Failed",
+                    op.ok ? "OK" : tr("Failed"),
                     fmt(op.ms, 2),
                   ].join(" "),
               )
             : empty(
-                "Use pulse.observeStorage with this area to see library operations.",
+                tr(
+                  "Use pulse.observeStorage with this area to see library operations.",
+                ),
               )
         }</section>` +
-      `<section class="panel prose"><h2>Read-only metadata</h2><p>Latest snapshot per provider, up to 100 labels. Library labels identify observed calls, not historical ownership. Names hidden by default. No passwords, tokens or private key data.</p>${code(view === "keychain" ? "await pulse?.keychain(Keychain, {name: 'App services'})" : "await require('pulse-rn-secure-metadata').snapshot(pulse)")}</section>`
+      `<section class="panel prose"><h2>${tr("Read-only metadata")}</h2><p>${tr("Latest snapshot per provider, up to 100 labels. Library labels identify observed calls, not historical ownership. Names hidden by default. No passwords, tokens or private key data.")}</p>${code(view === "keychain" ? "await pulse?.keychain(Keychain, {name: 'App services'})" : "await require('pulse-rn-secure-metadata').snapshot(pulse)")}</section>`
     );
   }
   let zoom = null;
   function profile() {
-    const files = `<p>Import a Hermes or CDP CPU profile to replace this session’s graph.${visible("errors") ? " Native crash reports appear in Errors at the specified time or at the end of the session." : ""}</p>
-      <div class="tools"><label class="outline">Import CPU profile<input type="file" id="cpu" hidden></label>${visible("errors") ? '<label class="outline">Import crash report<input type="file" id="crash" hidden></label><label>Crash time, ms <input type="number" id="crashTime" min="0" placeholder="End"></label>' : ""}</div>`;
-    const controls = `<section class="panel prose"><h2>Hermes & native reports</h2>${files}</section>`;
+    const files = `<p>${tr("Import a Hermes or CDP CPU profile to replace this session’s graph.")}${visible("errors") ? tr(" Native crash reports appear in Errors at the specified time or at the end of the session.") : ""}</p>
+      <div class="tools"><label class="outline">${tr("Import CPU profile")}<input type="file" id="cpu" hidden></label>${visible("errors") ? `<label class="outline">${tr("Import crash report")}<input type="file" id="crash" hidden></label><label>${tr("Crash time, ms")} <input type="number" id="crashTime" min="0" placeholder="${tr("End")}"></label>` : ""}</div>`;
+    const controls = `<section class="panel prose"><h2>${tr("Hermes & native reports")}</h2>${files}</section>`;
     if (!data.frames)
       return (
         controls +
         empty(
-          "Upload .cpuprofile or a Hermes sampling JSON. Maximum size 16 MiB.",
+          tr(
+            "Upload .cpuprofile or a Hermes sampling JSON. Maximum size 16 MiB.",
+          ),
         )
       );
     const children = new Map();
@@ -503,7 +511,7 @@ const inspector = (() => {
     if (root) drawNode(root, 0, 0, 100);
     else
       drawNode(
-        { name: "All samples", id: null, samples: data.samples, own: 0 },
+        { name: tr("All samples"), id: null, samples: data.samples, own: 0 },
         0,
         0,
         100,
@@ -511,8 +519,8 @@ const inspector = (() => {
     const top = [...data.frames].sort((a, b) => b.own - a.own).slice(0, 40);
     return (
       controls +
-      `<section class="panel tableBox"><div class="panelHead"><h2>Flamegraph · ${fmt(data.samples)} samples</h2><button class="link" data-zoom="null">Reset zoom</button></div><div class="flame"><div style="height:${(max + 1) * 32}px">${html}</div></div><p class="note">Select a frame to zoom. Width represents sample count. Percentages refer to the full profile.</p></section>
-    <section class="panel tableBox"><div class="panelHead"><h2>Hot frames</h2></div><div class="overflow"><table><thead><tr><th>Frame</th><th>Inclusive</th><th>Self</th><th>Self %</th></tr></thead><tbody>${top.map((f) => `<tr tabindex="0" data-zoom="${f.id}"><td>${esc(f.name)}</td><td>${f.samples}</td><td>${f.own}</td><td>${fmt((f.own / data.samples) * 100)}%</td></tr>`).join("")}</tbody></table></div></section>`
+      `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Flamegraph ·")} ${fmt(data.samples)} ${tr("samples")}</h2><button class="link" data-zoom="null">${tr("Reset zoom")}</button></div><div class="flame"><div style="height:${(max + 1) * 32}px">${html}</div></div><p class="note">${tr("Select a frame to zoom. Width represents sample count. Percentages refer to the full profile.")}</p></section>
+    <section class="panel tableBox"><div class="panelHead"><h2>${tr("Hot frames")}</h2></div><div class="overflow"><table><thead><tr><th>${tr("Frame")}</th><th>${tr("Inclusive")}</th><th>${tr("Self")}</th><th>${tr("Self %")}</th></tr></thead><tbody>${top.map((f) => `<tr tabindex="0" data-zoom="${f.id}"><td>${esc(f.name)}</td><td>${f.samples}</td><td>${f.own}</td><td>${fmt((f.own / data.samples) * 100)}%</td></tr>`).join("")}</tbody></table></div></section>`
     );
   }
   document.addEventListener("change", async (e) => {
@@ -546,7 +554,7 @@ const inspector = (() => {
       out = $("#wasmResult");
     if (!file) return;
     if (file.size > 65536) {
-      out.textContent = "Maximum module size 64 KiB";
+      out.textContent = tr("Maximum module size 64 KiB");
       return;
     }
     const worker = new Worker("/worker.js");
@@ -555,10 +563,10 @@ const inspector = (() => {
       worker.terminate();
       out.textContent = value;
     };
-    const timer = setTimeout(() => finish("Execution timed out"), 1500);
+    const timer = setTimeout(() => finish(tr("Execution timed out")), 1500);
     worker.onmessage = (e) =>
-      finish(e.data.error || "Result · " + fmt(e.data.result, 3));
-    worker.onerror = () => finish("Analyzer failed");
+      finish(e.data.error || tr("Result") + " · " + fmt(e.data.result, 3));
+    worker.onerror = () => finish(tr("Analyzer failed"));
     const s = selected();
     worker.postMessage({
       bytes: await file.arrayBuffer(),
@@ -602,7 +610,7 @@ const inspector = (() => {
     e.preventDefault();
     const from = Number($("#from").value),
       to = $("#to").value;
-    if (to !== "" && +to < from) return toast("End must follow start");
+    if (to !== "" && +to < from) return toast(tr("End must follow start"));
     range = { from, to, kind: $("#kind").value };
     load(true).catch((e) => toast(e.message));
   });

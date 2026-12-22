@@ -51,7 +51,7 @@ function createVirtualTable() {
             table.setAttribute("aria-rowcount", total);
             if (!total) {
               dispose();
-              root.innerHTML = empty("Entries expired. Refresh the list.");
+              root.innerHTML = empty(tr("Entries expired. Refresh the list."));
               return;
             }
           }
@@ -107,7 +107,7 @@ function createVirtualTable() {
         const item = items ? items[i] : cache.get(offset)?.[i - offset];
         const html = item
           ? row(item, i)
-          : `<tr class="loadingRow"><td colspan="${columns.length}">Loading…</td></tr>`;
+          : `<tr class="loadingRow"><td colspan="${columns.length}">${tr("Loading…")}</td></tr>`;
         rows.push(html.replace("<tr", `<tr aria-rowindex="${i + 1}"`));
       }
       table.style.transform = `translateY(${start * height}px)`;

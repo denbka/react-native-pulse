@@ -1,0 +1,837 @@
+"use strict";
+// The English UI text is the fallback. Translations are static, never applied
+// to captured payloads, user identifiers, source files or stack traces.
+const translations = {
+  "Maximum module size 64 KiB": [
+    "Максимальный размер модуля 64 КиБ",
+    "Maximale Modulgröße 64 KiB",
+  ],
+  "Memory & FPS": ["Память и FPS", "Speicher & FPS"],
+  Insights: ["Подсказки", "Hinweise"],
+  Timeline: ["События", "Zeitachse"],
+  Profiler: ["Профилировщик", "Profiler"],
+  Overview: ["Обзор", "Übersicht"],
+  Sessions: ["Сессии", "Sitzungen"],
+  Screens: ["Экраны", "Ansichten"],
+  "Re-renders": ["Ререндеры", "Renderings"],
+  Network: ["Сеть", "Netzwerk"],
+  State: ["Состояние", "Zustand"],
+  Storage: ["Хранилища", "Datenspeicher"],
+  Errors: ["Ошибки", "Fehler"],
+  Plugins: ["Плагины", "Plugins"],
+  Debugger: ["Отладчик", "Debugger"],
+  "Request failed": ["Ошибка запроса", "Anfrage fehlgeschlagen"],
+  "Copy failed": ["Не удалось скопировать", "Kopieren fehlgeschlagen"],
+  Settings: ["Настройки", "Einstellungen"],
+  "Visible screens": ["Видимые экраны", "Sichtbare Ansichten"],
+  "Show all": ["Показать все", "Alle anzeigen"],
+  "Choose which screens to show on this device. Recording continues for hidden screens.":
+    [
+      "Выберите экраны для этого устройства. Запись продолжится и для скрытых экранов.",
+      "Wähle die sichtbaren Ansichten. Die Aufzeichnung läuft auch für ausgeblendete Ansichten weiter.",
+    ],
+  Workspace: ["Область работы", "Arbeitsbereich"],
+  Developer: ["Разработка", "Entwicklung"],
+  Inspector: ["Инспектор", "Inspektor"],
+  Done: ["Готово", "Fertig"],
+  "Keep at least one screen visible.": [
+    "Оставьте хотя бы один экран.",
+    "Mindestens eine Ansicht muss sichtbar bleiben.",
+  ],
+  "Changes will last until reload.": [
+    "Изменения действуют до перезагрузки.",
+    "Änderungen gelten bis zum Neuladen.",
+  ],
+  "Quick start": ["Быстрый старт", "Schnellstart"],
+  "Server online": ["Сервер доступен", "Server online"],
+  Disconnected: ["Нет связи", "Getrennt"],
+  "Toggle sidebar": ["Переключить боковую панель", "Seitenleiste umschalten"],
+  "Connect app": ["Подключить", "App verbinden"],
+  "Server offline": ["Сервер недоступен", "Server offline"],
+  Connected: ["Подключено", "Verbunden"],
+  "No agent traffic from this device": [
+    "Нет сигналов от агента на этом устройстве",
+    "Kein Signal vom Agenten auf diesem Gerät",
+  ],
+  "Return to the selected device": [
+    "Вернуться к выбранному устройству",
+    "Zum gewählten Gerät zurückkehren",
+  ],
+  "History · Follow live": ["Архив · К эфиру", "Verlauf · Zur Live-Ansicht"],
+  "Pause updates": ["Остановить обновление", "Aktualisierung pausieren"],
+  "Resume updates": ["Продолжить обновление", "Aktualisierung fortsetzen"],
+  "Paused · Resume": ["Пауза · Продолжить", "Pause · Fortsetzen"],
+  "Your session will show startup, memory, frame rate and screen timings.": [
+    "Здесь появятся время запуска, память, частота кадров и время открытия экранов.",
+    "Hier erscheinen Startzeit, Speicherverbrauch, Bildrate und Ladezeiten.",
+  ],
+  "Your recordings will appear here when the first event arrives.": [
+    "Записи появятся после первого события.",
+    "Nach dem ersten Ereignis erscheinen deine Aufnahmen hier.",
+  ],
+  "Pulse RN will look for performance issues in recorded events.": [
+    "Pulse RN проверит события на признаки проблем с производительностью.",
+    "Pulse RN untersucht die Ereignisse auf Leistungsprobleme.",
+  ],
+  "See requests, renders and state changes in the order they happen.": [
+    "Здесь будут запросы, рендеры и изменения состояния в порядке их возникновения.",
+    "Hier siehst du Anfragen, Renderings und Zustandsänderungen in zeitlicher Reihenfolge.",
+  ],
+  "Keep the app in the foreground to collect frame rate and available memory samples.":
+    [
+      "Оставьте приложение открытым для сбора частоты кадров и доступных замеров памяти.",
+      "Lass die App im Vordergrund, um Bildrate und verfügbare Speicherwerte zu erfassen.",
+    ],
+  "Add the agent’s screenListeners to your navigator and open a screen.": [
+    "Добавьте screenListeners агента в навигатор и откройте экран.",
+    "Ergänze die screenListeners des Agenten im Navigator und öffne eine Ansicht.",
+  ],
+  "Use Inspect or Profile mode and interact with a component to see its updates.":
+    [
+      "Выберите режим Inspect или Profile и вызовите обновление компонента.",
+      "Wähle Inspect oder Profile und löse ein Komponenten-Update aus.",
+    ],
+  "Enable sockets in the agent and open a WebSocket connection.": [
+    "Включите sockets в агенте и откройте соединение WebSocket.",
+    "Aktiviere sockets im Agenten und öffne eine WebSocket-Verbindung.",
+  ],
+  "Connect a state manager to the agent and trigger a state change.": [
+    "Подключите менеджер состояния к агенту и измените данные.",
+    "Verbinde die Zustandsverwaltung mit dem Agenten und ändere den Zustand.",
+  ],
+  "Connect a storage library to the agent and perform a read or write.": [
+    "Подключите библиотеку хранения к агенту и прочитайте или запишите данные.",
+    "Verbinde eine Speicherbibliothek und lies oder schreibe Daten.",
+  ],
+  "Observe Keychain operations or request a metadata snapshot.": [
+    "Отслеживайте операции Keychain или запросите снимок метаданных.",
+    "Beobachte Keychain-Aufrufe oder fordere Metadaten an.",
+  ],
+  "Observe Keystore operations or request a metadata snapshot.": [
+    "Отслеживайте операции Keystore или запросите снимок метаданных.",
+    "Beobachte Keystore-Aufrufe oder fordere Metadaten an.",
+  ],
+  "Errors captured by the agent will appear here.": [
+    "Здесь появятся ошибки, которые зафиксирует агент.",
+    "Hier erscheinen die erfassten Fehler.",
+  ],
+  "Select a recording to import a CPU profile.": [
+    "Выберите запись для импорта профиля CPU.",
+    "Wähle zum Import eines CPU-Profils eine Aufnahme.",
+  ],
+  "Connect the agent to start collecting plugin metrics.": [
+    "Подключите агент, чтобы собирать метрики плагинов.",
+    "Verbinde den Agenten, um Plugin-Messwerte zu erfassen.",
+  ],
+  "Waiting for events": ["Ждём события", "Warte auf Ereignisse"],
+  "No app connected": ["Приложение не подключено", "Keine App verbunden"],
+  "The agent is connected.": ["Агент подключён.", "Der Agent ist verbunden."],
+  "Start the Pulse RN agent in your development build.": [
+    "Запустите агент Pulse RN в отладочной сборке.",
+    "Starte den Pulse RN-Agenten im Entwicklungsbuild.",
+  ],
+  "Open saved sessions": [
+    "Открыть сохранённые сессии",
+    "Gespeicherte Sitzungen öffnen",
+  ],
+  "Select a device": ["Выбрать устройство", "Gerät auswählen"],
+  Devices: ["Устройства", "Geräte"],
+  "First JS frame": ["Первый кадр JS", "Erstes JS-Bild"],
+  "Startup time": ["Время запуска", "Startzeit"],
+  "JS heap": ["Куча JS", "JS-Heap"],
+  "Process PSS": ["PSS процесса", "Prozess-PSS"],
+  "Avg. memory": ["Средняя память", "Ø Speicher"],
+  "UI frame rate": ["Частота кадров UI", "UI-Bildrate"],
+  "JS frame rate": ["Частота кадров JS", "JS-Bildrate"],
+  "Avg. FPS": ["Средний FPS", "Ø FPS"],
+  "Screen open": ["Открытие экрана", "Ladezeit"],
+  "Performance over time": ["Динамика показателей", "Leistungsverlauf"],
+  Memory: ["Память", "Speicher"],
+  "Frame rate": ["Частота кадров", "Bildrate"],
+  ms: ["мс", "ms"],
+  Component: ["Компонент", "Komponente"],
+  Screen: ["Экран", "Ansicht"],
+  Updates: ["Обновления", "Updates"],
+  Opens: ["Открытия", "Aufrufe"],
+  Mean: ["Среднее", "Mittel"],
+  Mounts: ["Монтажи", "Mounts"],
+  Total: ["Всего", "Gesamt"],
+  "No matches": ["Нет совпадений", "Keine Treffer"],
+  "View all": ["Показать все", "Alle anzeigen"],
+  "Copy snippet": ["Скопировать", "Kopieren"],
+  "Plugin metrics": ["Метрики плагинов", "Plugin-Messwerte"],
+  Plugin: ["Плагин", "Plugin"],
+  Metric: ["Метрика", "Messwert"],
+  Samples: ["Замеры", "Messungen"],
+  "No custom metrics in this session.": [
+    "В этой сессии нет пользовательских метрик.",
+    "Keine eigenen Messwerte in dieser Sitzung.",
+  ],
+  "Local WebAssembly analyzer": [
+    "Локальный анализатор WebAssembly",
+    "Lokale WebAssembly-Analyse",
+  ],
+  "Runs in a temporary worker with four numeric metrics. No host imports. Select frame-ms.wasm to compute milliseconds per frame.":
+    [
+      "Запускается в отдельном воркере с четырьмя числовыми метриками без импорта функций хоста. Выберите frame-ms.wasm для расчёта времени кадра.",
+      "Läuft in einem separaten Worker mit vier Messwerten ohne Host-Importe. Wähle frame-ms.wasm, um die Zeit pro Bild zu berechnen.",
+    ],
+  "Run .wasm": ["Запустить .wasm", ".wasm ausführen"],
+  "Local HTTP API · v1": ["Локальный HTTP API · v1", "Lokale HTTP-API · v1"],
+  "External tools can read the same JSON as this inspector. Send batches to POST /api/v1/events using a unique session ID. See README.md for the event schema.":
+    [
+      "Внешние инструменты могут читать тот же JSON, что и инспектор. Отправляйте события пачками через POST /api/v1/events с уникальным ID сессии. Схема событий есть в README.md.",
+      "Externe Tools können dieselben JSON-Daten lesen. Sende Ereignisse mit einer eindeutigen Sitzungs-ID an POST /api/v1/events. Das Schema steht in README.md.",
+    ],
+  "Hide matching…": ["Скрыть совпадения…", "Treffer ausblenden…"],
+  "· Live": ["· В эфире", "· Live"],
+  "Delete session": ["Удалить сессию", "Sitzung löschen"],
+  Build: ["Сборка", "Build"],
+  Device: ["Устройство", "Gerät"],
+  Source: ["Источник", "Quelle"],
+  Recorded: ["Записано", "Aufnahme"],
+  Failed: ["Сбой", "Fehler"],
+  "Older events have expired. Metrics reflect the retained history.": [
+    "Старые события удалены. Расчёты учитывают сохранённую историю.",
+    "Ältere Ereignisse sind abgelaufen. Die Messwerte beziehen sich auf die gespeicherten Daten.",
+  ],
+  "The agent dropped events. This report is incomplete.": [
+    "Агент пропустил часть событий. Отчёт неполный.",
+    "Der Agent hat Ereignisse verworfen. Der Bericht ist unvollständig.",
+  ],
+  "Export report": ["Экспорт отчёта", "Bericht exportieren"],
+  "Select a component to see individual commits and likely triggers. Times include children and exclude mounts.":
+    [
+      "Выберите компонент для просмотра коммитов и вероятных причин обновлений. Время включает дочерние компоненты. Первичный рендер исключён.",
+      "Wähle eine Komponente für Commits und mögliche Auslöser. Die Zeit umfasst Kinder und schließt Mounts aus.",
+    ],
+  "Times show mean opening duration. Select a screen for sample counts and p95.":
+    [
+      "Показано среднее время открытия. Выберите экран для просмотра числа замеров и p95.",
+      "Angezeigt wird die mittlere Ladezeit. Wähle eine Ansicht für Anzahl und p95.",
+    ],
+  Close: ["Закрыть", "Schließen"],
+  "No devices detected. Start your development app with the Pulse agent.": [
+    "Устройств пока нет. Запустите отладочную сборку с агентом Pulse.",
+    "Keine Geräte erkannt. Starte die Entwicklungs-App mit dem Pulse-Agenten.",
+  ],
+  "Connecting…": ["Подключение…", "Verbinden…"],
+  Request: ["Запрос", "Anfrage"],
+  Response: ["Ответ", "Antwort"],
+  "No HTTP response received.": [
+    "HTTP-ответ не получен.",
+    "Keine HTTP-Antwort erhalten.",
+  ],
+  "No headers recorded.": ["Заголовки не записаны.", "Keine Header erfasst."],
+  "Body capture is off. Start the agent with bodies: true and repeat the request.":
+    [
+      "Запись тел выключена. Включите bodies: true в агенте и повторите запрос.",
+      "Inhaltserfassung ist aus. Starte den Agenten mit bodies: true und wiederhole die Anfrage.",
+    ],
+  "The transport failed before receiving a response.": [
+    "Соединение прервалось до получения ответа.",
+    "Die Verbindung brach vor der Antwort ab.",
+  ],
+  "This response has no body.": [
+    "У этого ответа нет тела.",
+    "Diese Antwort enthält keinen Inhalt.",
+  ],
+  No: ["Нет", "Nein"],
+  "Transport error": ["Ошибка соединения", "Verbindungsfehler"],
+  "The request failed before an HTTP response arrived.": [
+    "Запрос завершился до получения HTTP-ответа.",
+    "Die Anfrage scheiterte vor der HTTP-Antwort.",
+  ],
+  "The agent did not record a separate message for this event.": [
+    "Агент не записал отдельное сообщение для этого события.",
+    "Der Agent hat keine eigene Meldung für dieses Ereignis erfasst.",
+  ],
+  "Stack trace": ["Стек вызовов", "Stacktrace"],
+  "No stack trace recorded.": [
+    "Стек вызовов не записан.",
+    "Kein Stacktrace erfasst.",
+  ],
+  "Related request": ["Связанный запрос", "Zugehörige Anfrage"],
+  Message: ["Сообщение", "Meldung"],
+  "Network request": ["Сетевой запрос", "Netzwerkanfrage"],
+  "Likely triggers from React DevTools. Select a row for preceding events. Timing alone does not establish cause.":
+    [
+      "Вероятные причины по данным React DevTools. Выберите строку, чтобы увидеть предыдущие события. Совпадение по времени не доказывает связь.",
+      "Mögliche Auslöser aus React DevTools. Wähle eine Zeile für vorherige Ereignisse. Zeitliche Nähe allein belegt keine Ursache.",
+    ],
+  "Render phase": ["Фаза рендера", "Rendering-Phase"],
+  "All phases": ["Все фазы", "Alle Phasen"],
+  "Component absent from this session": [
+    "Компонента нет в этой сессии",
+    "Komponente fehlt in dieser Sitzung",
+  ],
+  "Render commits": ["Коммиты рендера", "Rendering-Commits"],
+  "Commit #": ["Коммит №", "Commit #"],
+  "Instance #": ["Экземпляр №", "Instanz #"],
+  "Connect your app": ["Подключение приложения", "App verbinden"],
+  "For breakpoints and stepping, open": [
+    "Для точек останова и пошаговой отладки откройте раздел",
+    "Für Haltepunkte und Einzelschritte öffne den",
+  ],
+  "with a Hermes development build running in Metro. You can skip the agent setup below.":
+    [
+      "с отладочной сборкой Hermes в Metro. Агент для этого не нужен.",
+      "mit einem Hermes-Entwicklungsbuild in Metro. Dafür ist kein Agent erforderlich.",
+    ],
+  Standalone: ["Без npm", "Ohne npm"],
+  "Run one setup command in your React Native project. Start the agent only once.":
+    [
+      "Выполните одну команду в проекте React Native. Запускайте агент только один раз.",
+      "Führe einen Befehl im React-Native-Projekt aus. Starte den Agenten nur einmal.",
+    ],
+  "1 · Connect the development device": [
+    "1 · Подключите устройство",
+    "1 · Gerät verbinden",
+  ],
+  "iOS Simulator uses the local server directly. For Android, run": [
+    "Для iOS Simulator доступен локальный сервер. Для Android выполните",
+    "Der iOS-Simulator erreicht den lokalen Server direkt. Für Android nutze",
+  ],
+  "2 · Select a capture mode": [
+    "2 · Выберите режим записи",
+    "2 · Aufnahmemodus wählen",
+  ],
+  "Startup, FPS, JS heap, errors and HTTP metadata. No render inspection or request bodies by default.":
+    [
+      "Запуск, FPS, куча JS, ошибки и метаданные HTTP. По умолчанию рендеры и тела запросов отключены.",
+      "Startzeit, FPS, JS-Heap, Fehler und HTTP-Metadaten. Renderings und Inhalte sind standardmäßig aus.",
+    ],
+  "Adds component renders, JS delays, request bodies and state values.": [
+    "Добавляет рендеры, задержки JS, тела запросов и значения состояния.",
+    "Ergänzt Renderings, JS-Verzögerungen, Anfrageinhalte und Zustandswerte.",
+  ],
+  "Adds reference comparisons and estimated self time. Restrict profileComponent to your target.":
+    [
+      "Добавляет сравнение ссылок и оценку собственного времени. Ограничьте выбор через profileComponent.",
+      "Ergänzt Referenzvergleiche und geschätzte Eigenzeit. Grenze die Auswahl mit profileComponent ein.",
+    ],
+  "Reload the app and select its device above. For devices with the same name, give each a different stable deviceId. Find previous recordings in Sessions. The server stores local development data in SQLite.":
+    [
+      "Перезапустите приложение и выберите устройство сверху. Для одноимённых устройств задайте разные постоянные deviceId. Прошлые записи доступны в разделе «Сессии».",
+      "Starte die App neu und wähle oben das Gerät. Vergib bei gleichem Namen jeweils eine eigene feste deviceId. Bisherige Aufnahmen findest du unter Sitzungen.",
+    ],
+  "3 · Add screen timings": [
+    "3 · Добавьте время открытия экранов",
+    "3 · Ladezeiten erfassen",
+  ],
+  "For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.":
+    [
+      "Для стеков React Navigation передайте screenListeners агента навигатору. Для своего таймера используйте startScreen(name).",
+      "Übergib bei React Navigation die screenListeners an den Navigator. Nutze startScreen(name) für eigene Messungen.",
+    ],
+  "Request bodies and state may contain private information. Use test data or disable capture with bodies: false and stateValues: false.":
+    [
+      "Тела запросов и состояние могут содержать личные данные. Используйте тестовые данные или отключите сбор через bodies: false и stateValues: false.",
+      "Inhalte und Zustände können private Daten enthalten. Nutze Testdaten oder deaktiviere die Erfassung mit bodies: false und stateValues: false.",
+    ],
+  "Explore plugins": ["Открыть плагины", "Plugins ansehen"],
+  "Opening debugger…": ["Открываем отладчик…", "Debugger öffnen…"],
+  "Loading device…": ["Загружаем устройство…", "Gerät laden…"],
+  "Latest ↓": ["К новым ↓", "Aktuell ↓"],
+  "Inspector offline. Retrying…": [
+    "Нет связи с инспектором. Повторяем…",
+    "Inspektor offline. Neuer Versuch…",
+  ],
+  "Delete session?": ["Удалить сессию?", "Sitzung löschen?"],
+  "Copied to clipboard": ["Скопировано", "In Zwischenablage kopiert"],
+  "Previous 500 ms": ["Предыдущие 500 мс", "Vorherige 500 ms"],
+  "No recorded state, network, error or screen events.": [
+    "Нет событий состояния, сети, ошибок или экранов.",
+    "Keine Zustands-, Netzwerk-, Fehler- oder Ansichtsereignisse.",
+  ],
+  "High priority": ["Высокий приоритет", "Hohe Priorität"],
+  Review: ["Проверить", "Prüfen"],
+  "Distinct errors": ["Разные ошибки", "Fehlergruppen"],
+  "Automatic findings": ["Результаты анализа", "Automatische Analyse"],
+  "Current session": ["Текущая сессия", "Aktuelle Sitzung"],
+  "No thresholds exceeded in retained events.": [
+    "В сохранённых событиях пороги не превышены.",
+    "Keine Grenzwerte überschritten.",
+  ],
+  "These checks highlight patterns worth investigating. The report uses only retained events.":
+    [
+      "Подсказки указывают, что стоит проверить. Отчёт учитывает только сохранённые события.",
+      "Die Hinweise zeigen mögliche Probleme. Der Bericht nutzt die gespeicherten Ereignisse.",
+    ],
+  "Event type": ["Тип события", "Ereignistyp"],
+  "All events": ["Все события", "Alle Ereignisse"],
+  From: ["От", "Von"],
+  End: ["Конец", "Ende"],
+  To: ["До", "Bis"],
+  Apply: ["Применить", "Anwenden"],
+  Reset: ["Сбросить", "Zurücksetzen"],
+  "Peak process PSS": ["Пик PSS процесса", "Max. Prozess-PSS"],
+  "Peak sampled memory": ["Пик памяти", "Max. Speicher"],
+  "UI frames/s": ["Кадры UI/с", "UI-Bilder/s"],
+  "JS frames/s": ["Кадры JS/с", "JS-Bilder/s"],
+  "Missed deadlines": ["Пропуски кадров", "Frist verpasst"],
+  "Delays ≥ 50 ms": ["Задержки ≥ 50 мс", "Verzögerung ≥ 50 ms"],
+  "Memory & resource checkpoints": [
+    "Контрольные точки памяти и ресурсов",
+    "Messpunkte für Speicher und Ressourcen",
+  ],
+  "Use pulse.checkpoint('After close') on each pass through a flow.": [
+    "При каждом проходе вызывайте pulse.checkpoint('After close').",
+    "Rufe bei jedem Durchlauf pulse.checkpoint('After close') auf.",
+  ],
+  "HWUI missed deadlines": ["Пропуски кадров HWUI", "Verpasste HWUI-Fristen"],
+  "JS event loop delays": [
+    "Задержки цикла событий JS",
+    "Verzögerung der JS-Ereignisschleife",
+  ],
+  "No samples of this type in the session.": [
+    "В сессии нет таких замеров.",
+    "Keine Messwerte dieses Typs.",
+  ],
+  "Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.":
+    [
+      "Данные кадров из Android gfxinfo. Для анализа нужно поле FrameDeadline в трассировке устройства.",
+      "Bilddaten aus Android gfxinfo. Die Analyse erfordert FrameDeadline im Geräteprotokoll.",
+    ],
+  "A delayed timer may also reflect suspension or debugger activity. Rising checkpoints are a retention signal, not proof of a leak.":
+    [
+      "На таймер могут влиять паузы и отладчик. Рост значений стоит проверить, но он сам по себе не доказывает утечку.",
+      "Pausen oder der Debugger können Timer verzögern. Steigende Werte sind ein Hinweis, aber kein Beleg für ein Speicherleck.",
+    ],
+  "HTTP filter": ["Фильтр HTTP", "HTTP-Filter"],
+  "All responses": ["Все ответы", "Alle Antworten"],
+  "Visible error sources": ["Источники ошибок", "Fehlerquellen"],
+  "Local JS": ["Локальные JS", "Lokales JS"],
+  Console: ["Консоль", "Konsole"],
+  Native: ["Нативные", "Nativ"],
+  Direction: ["Направление", "Richtung"],
+  "All directions": ["Оба направления", "Alle Richtungen"],
+  "HAR · all requests": ["HAR · все запросы", "HAR · alle Anfragen"],
+  "Top endpoints": ["Частые запросы", "Häufige Anfragen"],
+  "Remove mock": ["Убрать подмену", "Mock entfernen"],
+  "Action → subsequent component updates": [
+    "Действие → обновления компонентов",
+    "Aktion → nachfolgende Updates",
+  ],
+  "Closest preceding action within 150 ms. Timing suggests a relationship, not causation.":
+    [
+      "Ближайшее действие за предыдущие 150 мс. Связь нужно проверить отдельно.",
+      "Letzte Aktion innerhalb von 150 ms. Zeitliche Nähe allein belegt keine Ursache.",
+    ],
+  "No updates in the correlation window.": [
+    "В этом интервале обновлений нет.",
+    "Keine Updates im Zeitfenster.",
+  ],
+  "Operations by store": ["Операции по хранилищам", "Vorgänge je Speicher"],
+  "ms total": ["мс всего", "ms gesamt"],
+  "Copy cURL": ["Скопировать cURL", "cURL kopieren"],
+  "Mock fetch": ["Подменить fetch", "Fetch simulieren"],
+  "Rule queued · requires allowMocks and a new batch": [
+    "Правило ожидает новой отправки событий и allowMocks",
+    "Regel wartet auf allowMocks und die nächste Übertragung",
+  ],
+  "ms avg": ["мс в среднем", "ms im Mittel"],
+  "No requests yet.": ["Запросов пока нет.", "Noch keine Anfragen."],
+  "Copied · review before replaying": [
+    "Скопировано · проверьте перед запуском",
+    "Kopiert · vor der Ausführung prüfen",
+  ],
+  "Exact method and URL, one rule per session. Requires allowMocks: true. Status 0 simulates offline. Use test data only.":
+    [
+      "Точные метод и URL, одно правило на сессию. Требуется allowMocks: true. Статус 0 имитирует отсутствие сети. Используйте тестовые данные.",
+      "Exakte Methode und URL, eine Regel pro Sitzung. Erfordert allowMocks: true. Status 0 simuliert fehlendes Netz. Nutze Testdaten.",
+    ],
+  Status: ["Статус", "Status"],
+  "Delay, ms": ["Задержка, мс", "Verzögerung, ms"],
+  "Set mock": ["Применить", "Mock setzen"],
+  "Invalid JSON": ["Некорректный JSON", "Ungültiges JSON"],
+  Library: ["Библиотека", "Bibliothek"],
+  "All libraries": ["Все библиотеки", "Alle Bibliotheken"],
+  Operations: ["Операции", "Vorgänge"],
+  Unavailable: ["Недоступно", "Nicht verfügbar"],
+  Label: ["Метка", "Bezeichnung"],
+  Kind: ["Тип", "Typ"],
+  Protection: ["Защита", "Schutz"],
+  Algorithm: ["Алгоритм", "Algorithmus"],
+  Bits: ["Биты", "Bits"],
+  "User auth": ["Авторизация", "Anmeldung"],
+  Required: ["Требуется", "Erforderlich"],
+  "No visible entries": ["Нет доступных записей", "Keine sichtbaren Einträge"],
+  "Metadata provider unavailable or locked": [
+    "Источник недоступен или заблокирован",
+    "Anbieter gesperrt oder nicht verfügbar",
+  ],
+  "Library activity": ["История вызовов", "Bibliotheksaufrufe"],
+  operations: ["операций", "Vorgänge"],
+  Completed: ["Завершение", "Abschluss"],
+  Operation: ["Операция", "Vorgang"],
+  Result: ["Результат", "Ergebnis"],
+  Duration: ["Длительность", "Dauer"],
+  "Use pulse.observeStorage with this area to see library operations.": [
+    "Используйте pulse.observeStorage с нужной областью для записи вызовов.",
+    "Nutze pulse.observeStorage für diesen Bereich, um Aufrufe zu sehen.",
+  ],
+  "Read-only metadata": ["Метаданные · только чтение", "Metadaten · nur lesen"],
+  "Latest snapshot per provider, up to 100 labels. Library labels identify observed calls, not historical ownership. Names hidden by default. No passwords, tokens or private key data.":
+    [
+      "Последний снимок каждого источника, до 100 меток. Имя библиотеки указывает источник вызова. Имена скрыты по умолчанию. Снимок не содержит пароли, токены и закрытые ключи.",
+      "Letzter Stand je Anbieter, bis zu 100 Einträge. Bibliotheksnamen kennzeichnen Aufrufe. Namen sind standardmäßig ausgeblendet. Keine Passwörter, Tokens oder privaten Schlüssel in den Metadaten.",
+    ],
+  "Import a Hermes or CDP CPU profile to replace this session’s graph.": [
+    "Импорт профиля CPU Hermes или CDP заменит график сессии.",
+    "Importiere ein Hermes- oder CDP-CPU-Profil, um den Sitzungsgraphen zu ersetzen.",
+  ],
+  " Native crash reports appear in Errors at the specified time or at the end of the session.":
+    [
+      " Нативные отчёты появятся в ошибках на указанной отметке или в конце сессии.",
+      " Native Absturzberichte erscheinen unter Fehler zum angegebenen Zeitpunkt oder am Sitzungsende.",
+    ],
+  "Import CPU profile": ["Импорт профиля CPU", "CPU-Profil importieren"],
+  "Import crash report": ["Импорт отчёта о сбое", "Absturzbericht importieren"],
+  "Crash time, ms": ["Время сбоя, мс", "Absturzzeit, ms"],
+  "Hermes & native reports": [
+    "Hermes и нативные отчёты",
+    "Hermes und native Berichte",
+  ],
+  "Upload .cpuprofile or a Hermes sampling JSON. Maximum size 16 MiB.": [
+    "Загрузите .cpuprofile или JSON профилировщика Hermes до 16 МиБ.",
+    "Lade eine .cpuprofile-Datei oder Hermes-JSON bis 16 MiB.",
+  ],
+  "All samples": ["Все замеры", "Alle Messungen"],
+  "Flamegraph ·": ["Флеймграф ·", "Flammendiagramm ·"],
+  samples: ["замеров", "Messungen"],
+  "Reset zoom": ["Сбросить масштаб", "Zoom zurücksetzen"],
+  "Select a frame to zoom. Width represents sample count. Percentages refer to the full profile.":
+    [
+      "Выберите кадр для приближения. Ширина соответствует числу замеров. Проценты даны от всего профиля.",
+      "Wähle einen Frame zum Zoomen. Die Breite zeigt die Anzahl der Messungen. Prozentangaben beziehen sich auf das gesamte Profil.",
+    ],
+  "Hot frames": ["Горячие кадры", "Häufigste Frames"],
+  Frame: ["Кадр", "Frame"],
+  Inclusive: ["Включая дочерние", "Inklusive"],
+  Self: ["Собственное", "Eigen"],
+  "Self %": ["Свои %", "Eigen %"],
+  "Execution timed out": [
+    "Время выполнения истекло",
+    "Zeitlimit überschritten",
+  ],
+  "Analyzer failed": ["Ошибка анализатора", "Analyse fehlgeschlagen"],
+  "End must follow start": [
+    "Конец должен быть не раньше начала",
+    "Ende muss nach dem Start liegen",
+  ],
+  "Entries expired. Refresh the list.": [
+    "Записи удалены. Обновите список.",
+    "Einträge abgelaufen. Liste aktualisieren.",
+  ],
+  "Loading…": ["Загрузка…", "Laden…"],
+  "Step over": ["Шаг с обходом", "Überspringen"],
+  "Step into": ["Шаг с заходом", "Hineinspringen"],
+  "Step out": ["Шаг с выходом", "Herausspringen"],
+  "Metro port": ["Порт Metro", "Metro-Port"],
+  "Refresh targets": ["Обновить список", "Ziele aktualisieren"],
+  Attach: ["Подключить", "Verbinden"],
+  "Debug with Hermes": ["Отладка с Hermes", "Mit Hermes debuggen"],
+  "Start a development build with Metro, then select your device above. No Pulse agent required.":
+    [
+      "Запустите отладочную сборку с Metro и выберите устройство сверху. Агент Pulse не требуется.",
+      "Starte einen Entwicklungsbuild mit Metro und wähle oben dein Gerät. Der Pulse-Agent ist optional.",
+    ],
+  "Open a source file": ["Откройте файл", "Quelldatei öffnen"],
+  "Click a line number": ["Нажмите номер строки", "Zeilennummer anklicken"],
+  "Inspect the paused app": ["Проверьте переменные", "Variablen prüfen"],
+  "Pause on exceptions": ["Пауза при исключениях", "Bei Ausnahmen anhalten"],
+  "Filter sources": ["Фильтр файлов", "Quellen filtern"],
+  "Find file  ·  ⌘ / Ctrl P": [
+    "Найти файл · ⌘ / Ctrl P",
+    "Datei suchen · ⌘ / Strg P",
+  ],
+  "Remove all breakpoints": [
+    "Удалить все точки останова",
+    "Alle Haltepunkte entfernen",
+  ],
+  Line: ["Строка", "Zeile"],
+  "Go to line": ["Перейти к строке", "Zur Zeile"],
+  "Source code": ["Исходный код", "Quellcode"],
+  "Evaluate in selected frame": [
+    "Вычислить в выбранном кадре",
+    "Im gewählten Frame auswerten",
+  ],
+  "Evaluate in frame…": ["Вычислить в кадре…", "Im Frame auswerten…"],
+  "Runs JavaScript in the paused app. Expressions can change app state.": [
+    "Запускает JavaScript в приостановленном приложении. Выражения могут изменить состояние.",
+    "Führt JavaScript in der pausierten App aus. Ausdrücke können den Zustand ändern.",
+  ],
+  "Ignore exceptions": ["Игнорировать исключения", "Ausnahmen ignorieren"],
+  "Pause on uncaught": ["Только неперехваченные", "Bei unbehandelten"],
+  "Pause on all throws": ["При всех исключениях", "Bei allen Ausnahmen"],
+  Sources: ["Исходники", "Quellen"],
+  Breakpoints: ["Точки останова", "Haltepunkte"],
+  Clear: ["Очистить", "Leeren"],
+  "Click a line number to toggle a breakpoint": [
+    "Нажмите на номер строки, чтобы переключить точку останова",
+    "Zeilennummer anklicken, um einen Haltepunkt umzuschalten",
+  ],
+  "Call stack": ["Стек вызовов", "Aufrufstapel"],
+  Variables: ["Переменные", "Variablen"],
+  Detach: ["Отключить", "Trennen"],
+  "Looking for devices…": ["Поиск устройств…", "Geräte suchen…"],
+  "No devices": ["Нет устройств", "Keine Geräte"],
+  "Metro is running. Open a Hermes development build, then refresh.": [
+    "Metro работает. Откройте отладочную сборку Hermes и обновите список.",
+    "Metro läuft. Öffne einen Hermes-Entwicklungsbuild und aktualisiere die Liste.",
+  ],
+  "No connection": ["Нет связи", "Keine Verbindung"],
+  "Waiting for scripts…": ["Ожидание скриптов…", "Warte auf Skripte…"],
+  Resume: ["Продолжить", "Fortsetzen"],
+  Pause: ["Пауза", "Pause"],
+  Paused: ["Пауза", "Pausiert"],
+  Running: ["Выполняется", "Läuft"],
+  "Attaching…": ["Подключение…", "Verbinden…"],
+  "Pause to inspect variables.": [
+    "Приостановите выполнение, чтобы увидеть переменные.",
+    "Zum Prüfen der Variablen pausieren.",
+  ],
+  Generated: ["Сгенерирован", "Generiert"],
+  Project: ["Проект", "Projekt"],
+  "Filter for more files": [
+    "Уточните фильтр для поиска других файлов",
+    "Filtere nach weiteren Dateien",
+  ],
+  "No matching sources": ["Нет подходящих файлов", "Keine passenden Quellen"],
+  "Hermes did not return this script’s source.": [
+    "Hermes не вернул исходный код.",
+    "Hermes hat keinen Quelltext geliefert.",
+  ],
+  "Loading source…": ["Загрузка исходного кода…", "Quellcode laden…"],
+  Remove: ["Убрать", "Entfernen"],
+  Set: ["Установить", "Setzen"],
+  Original: ["Исходный", "Original"],
+  "Remove breakpoint": ["Удалить точку останова", "Haltepunkt entfernen"],
+  "No mapped statement on this line. Choose a line with executable code.": [
+    "В этой строке нет исполняемого кода. Выберите другую строку.",
+    "Keine ausführbare Anweisung in dieser Zeile. Wähle eine andere.",
+  ],
+  "No JavaScript frames": ["Нет кадров JavaScript", "Keine JavaScript-Frames"],
+  "No own properties": [
+    "Нет собственных свойств",
+    "Keine eigenen Eigenschaften",
+  ],
+  Error: ["Ошибка", "Fehler"],
+  Language: ["Язык", "Sprache"],
+  System: ["Системный", "System"],
+  Filter: ["Фильтр", "Filter"],
+  "Hide matching": ["Скрыть совпадения", "Treffer ausblenden"],
+  "{0} of {1} sidebar screens visible": [
+    "Видимых экранов — {0} из {1}",
+    "{0} von {1} Ansichten sichtbar",
+  ],
+  "Waiting for {0}. Select another device above or reopen the app.": [
+    "Ждём {0}. Выберите другое устройство сверху или снова откройте приложение.",
+    "Warte auf {0}. Wähle oben ein anderes Gerät oder öffne die App erneut.",
+  ],
+  "No memory samples in this session": [
+    "Нет замеров памяти",
+    "Keine Speichermessungen in dieser Sitzung",
+  ],
+  "No FPS samples in this session": [
+    "Нет замеров FPS",
+    "Keine FPS-Messungen in dieser Sitzung",
+  ],
+  "{0} distinct errors · grouped by message": [
+    "Групп ошибок по сообщению — {0}",
+    "Fehlergruppen nach Meldung · {0}",
+  ],
+  "{0} events": ["Событий — {0}", "Ereignisse · {0}"],
+  "{0} event": ["Событий — {0}", "{0} Ereignis"],
+  "{0} screens": ["Экранов — {0}", "Ansichten · {0}"],
+  "{0} components": ["Компонентов — {0}", "Komponenten · {0}"],
+  "{0} renders": ["Рендеров — {0}", "Renderings · {0}"],
+  "{0} entries": ["Записей — {0}", "Einträge · {0}"],
+  "Request headers": ["Заголовки запроса", "Anfrageheader"],
+  "Response headers": ["Заголовки ответа", "Antwortheader"],
+  "Request body": ["Тело запроса", "Anfrageinhalt"],
+  "Response body": ["Тело ответа", "Antwortinhalt"],
+  "No request body recorded.": [
+    "Тело запроса не записано.",
+    "Kein Anfrageinhalt erfasst.",
+  ],
+  "No response body recorded.": [
+    "Тело ответа не записано.",
+    "Kein Antwortinhalt erfasst.",
+  ],
+  "The server returned HTTP {0}.": [
+    "Сервер вернул HTTP {0}.",
+    "Der Server antwortete mit HTTP {0}.",
+  ],
+  "Delete all events for {0} from this database?": [
+    "Удалить из этой базы все события сборки {0}?",
+    "Alle Ereignisse für {0} aus dieser Datenbank löschen?",
+  ],
+  Earlier: ["Ранее", "Vorher"],
+  high: ["высокий", "hoch"],
+  medium: ["средний", "mittel"],
+  startup: ["запуск", "Start"],
+  sample: ["замер", "Messung"],
+  render: ["рендер", "Rendering"],
+  screen: ["экран", "Ansicht"],
+  network: ["сеть", "Netzwerk"],
+  state: ["состояние", "Zustand"],
+  storage: ["хранилище", "Speicher"],
+  error: ["ошибка", "Fehler"],
+  metric: ["метрика", "Messwert"],
+  dropped: ["пропущено", "verworfen"],
+  in: ["входящие", "Eingang"],
+  out: ["исходящие", "Ausgang"],
+  open: ["открытие", "Öffnen"],
+  close: ["закрытие", "Schließen"],
+  failed: ["с ошибкой", "Fehler"],
+  mount: ["монтаж", "Mount"],
+  update: ["обновление", "Update"],
+  "No Metro targets on port {0}. Check the port, start Metro and refresh.": [
+    "Нет приложений Metro на порту {0}. Проверьте порт, запустите Metro и обновите список.",
+    "Keine Ziele an Port {0}. Prüfe den Port, starte Metro und aktualisiere die Liste.",
+  ],
+  "Show more": ["Показать ещё", "Mehr anzeigen"],
+  "F9 toggle breakpoint": ["F9 точка останова", "F9 Haltepunkt umschalten"],
+  "breakpoint on line": ["точку останова в строке", "Haltepunkt in Zeile"],
+  "Hermes moved this breakpoint to": [
+    "Hermes переместил точку останова в",
+    "Hermes verschob den Haltepunkt auf",
+  ],
+  "source line": ["строку исходника", "Quellzeile"],
+  "generated line": ["строку сгенерированного кода", "generierte Zeile"],
+  "Export saved to Downloads": [
+    "Отчёт сохранён в «Загрузки»",
+    "Export unter Downloads gespeichert",
+  ],
+  "Could not save export": [
+    "Не удалось сохранить файл",
+    "Export konnte nicht gespeichert werden",
+  ],
+  "Check for updates…": ["Проверить обновления…", "Nach Updates suchen…"],
+  Installation: ["Установка", "Installation"],
+  "Possible retention": [
+    "Возможное удержание памяти",
+    "Mögliche Speicherbindung",
+  ],
+  "Repeat after idle and GC. Review subscriptions, caches and pending resources.":
+    [
+      "Повторите замер после простоя и сборки мусора. Проверьте подписки, кеши и ресурсы.",
+      "Nach Leerlauf und GC wiederholen. Prüfe Abonnements, Caches und offene Ressourcen.",
+    ],
+  "JS event loop delay": ["Задержка цикла JS", "JS-Verzögerung"],
+  "Check nearby synchronous work and app backgrounding.": [
+    "Проверьте синхронные операции и переход приложения в фон.",
+    "Prüfe synchrone Arbeit und Hintergrundaktivität.",
+  ],
+  "Frame deadlines missed": [
+    "Пропущены сроки отрисовки",
+    "Bildfristen überschritten",
+  ],
+  "Profile UI work around slow frames.": [
+    "Проверьте работу интерфейса во время задержек.",
+    "Untersuche die UI-Arbeit bei langsamen Bildern.",
+  ],
+  "Check parent updates and selector stability.": [
+    "Проверьте обновления родителя и стабильность селекторов.",
+    "Prüfe Eltern-Updates und die Stabilität der Selektoren.",
+  ],
+  "Repeated request": ["Повторяющийся запрос", "Wiederholte Anfrage"],
+  "Check retries, polling and overlapping requests.": [
+    "Проверьте повторы, периодические опросы и параллельные запросы.",
+    "Prüfe Wiederholungen, Polling und parallele Anfragen.",
+  ],
+  "Unstable reference": ["Нестабильная ссылка", "Instabile Referenz"],
+  "Check prop identity before applying memoization.": [
+    "Перед мемоизацией проверьте, как меняются ссылки в props.",
+    "Prüfe vor der Memoisierung die Identität der Props.",
+  ],
+  "Slow opening": ["Медленное открытие", "Lange Ladezeit"],
+  "Inspect network and JS work during the transition.": [
+    "Проверьте сеть и работу JS при переходе.",
+    "Prüfe Netzwerk und JS während des Übergangs.",
+  ],
+  "Repeated error": ["Повторяющаяся ошибка", "Wiederholter Fehler"],
+  "Inspect the stack and actions before the latest failure.": [
+    "Проверьте стек и действия перед последним сбоем.",
+    "Prüfe Stack und Aktionen vor dem letzten Fehler.",
+  ],
+  "{0} updates within 1 second": [
+    "Обновлений за секунду — {0}",
+    "{0} Updates in einer Sekunde",
+  ],
+  "{0} occurrences": ["Повторений — {0}", "{0} Vorkommen"],
+  "{0} calls in 2 seconds": [
+    "Запросов за 2 секунды — {0}",
+    "{0} Aufrufe in zwei Sekunden",
+  ],
+  "{0} ms at the slowest opening": [
+    "Самое долгое открытие — {0} мс",
+    "Längste Ladezeit · {0} ms",
+  ],
+  "{0} delays · worst {1} ms": [
+    "Задержек — {0} · максимум {1} мс",
+    "{0} Verzögerungen · maximal {1} ms",
+  ],
+  "{0} across {1} checkpoints": [
+    "{0} за {1} замеров",
+    "{0} über {1} Messpunkte",
+  ],
+  "{0} Android HWUI frames": [
+    "Кадров Android HWUI — {0}",
+    "{0} Android-HWUI-Bilder",
+  ],
+};
+const languages = {
+  auto: "System",
+  en: "English",
+  ru: "Русский",
+  de: "Deutsch",
+};
+const languageKey = "pulse.language.v1";
+let preference = "auto",
+  locale = "en";
+try {
+  const stored = localStorage.getItem(languageKey);
+  if (Object.hasOwn(languages, stored)) preference = stored;
+} catch {}
+function tr(key, ...args) {
+  const translated =
+    locale === "en"
+      ? key
+      : (translations[key]?.[locale === "ru" ? 0 : 1] ?? key);
+  return args.length
+    ? translated.replace(/\{(\d+)\}/g, (_, n) => String(args[n]))
+    : translated;
+}
+function useLanguage(value) {
+  if (!Object.hasOwn(languages, value)) return;
+  preference = value;
+  const preferred =
+    value === "auto" ? navigator.language.toLowerCase().split("-")[0] : value;
+  locale = ["ru", "de"].includes(preferred) ? preferred : "en";
+  document.documentElement.lang = locale;
+  window.__TAURI_INTERNALS__?.invoke("language", { locale }).catch(() => {});
+}
+function findingText(value) {
+  const parts = value.split(" · ");
+  const first = parts[0];
+  for (const [pattern, key] of [
+    [/^(\d+) occurrences$/, "{0} occurrences"],
+    [/^(\d+) updates within 1 second$/, "{0} updates within 1 second"],
+    [/^(\d+) ms at the slowest opening$/, "{0} ms at the slowest opening"],
+    [/^(\d+) calls in 2 seconds$/, "{0} calls in 2 seconds"],
+    [/^(\d+) Android HWUI frames$/, "{0} Android HWUI frames"],
+    [/^(.+) across (\d+) checkpoints$/, "{0} across {1} checkpoints"],
+    [/^(\d+) delays · worst (\d+) ms$/, "{0} delays · worst {1} ms"],
+  ]) {
+    const match = pattern.exec(value) || pattern.exec(first);
+    if (match) return tr(key, ...match.slice(1)) + value.slice(match[0].length);
+  }
+  return (
+    tr(first) +
+    value.slice(first.length).replace("instance #", tr("Instance #"))
+  );
+}
+useLanguage(preference);
