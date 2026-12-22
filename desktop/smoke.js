@@ -4,6 +4,26 @@ window.addEventListener("DOMContentLoaded", () => {
     const find = (selector) => document.querySelector(selector);
     if (!find("#main [data-action=export]") || !find("#plot svg")) return;
     clearInterval(wait);
+    find("#rail [data-action=settings]").click();
+    const toggle = (key) => find(`[data-screen-toggle="${key}"]`);
+    toggle("network").click();
+    toggle("storage").click();
+    toggle("debugger").click();
+    if (
+      find("#rail [data-nav=network]") ||
+      find("#rail [data-nav=storage]") ||
+      find("#rail [data-nav=debugger]") ||
+      !toggle("keychain").disabled ||
+      toggle("network").getAttribute("aria-checked") !== "false" ||
+      !JSON.parse(localStorage.getItem("pulse.hiddenScreens.v1")).includes(
+        "network",
+      )
+    )
+      return;
+    find("[data-action=show-all]").click();
+    if (!find("#rail [data-nav=network]") || toggle("keystore").disabled)
+      return;
+    find("#dialog [data-action=close]").click();
     find("#top [data-action=help]").click();
     const help = find("#dialog[open]");
     if (
@@ -28,6 +48,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const network = setInterval(() => {
       if (!find("[data-inspect=har]") || !find("#rows tr")) return;
       clearInterval(network);
+      find("#rail [data-action=settings]").click();
+      toggle("network").click();
+      if (location.hash !== "#compare" || !find("#dialog[open]")) return;
+      find("[data-action=show-all]").click();
+      find("#dialog [data-action=close]").click();
       find("#rail [data-nav=debugger]").click();
       const debug = setInterval(async () => {
         if (!find("#dbg-connect")) return;

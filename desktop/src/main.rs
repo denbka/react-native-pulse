@@ -60,6 +60,7 @@ fn menu(app: &App, db: &Path, smoke: bool) -> tauri::Result<()> {
     let menu = Menu::default(app.handle())?;
     let mut inspector = SubmenuBuilder::new(app, "Inspector")
         .text("connect", "Connect app…")
+        .text("settings", "Settings…")
         .text("refresh", "Reload inspector")
         .separator()
         .text("data", "Show data folder");
@@ -85,6 +86,10 @@ fn menu(app: &App, db: &Path, smoke: bool) -> tauri::Result<()> {
         match event.id().as_ref() {
             "connect" => {
                 let _ = window.eval("document.querySelector('#top [data-action=help]')?.click()");
+            }
+            "settings" => {
+                let _ =
+                    window.eval("document.querySelector('#rail [data-action=settings]')?.click()");
             }
             "refresh" => {
                 let _ = window.reload();

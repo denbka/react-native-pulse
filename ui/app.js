@@ -41,6 +41,10 @@ const paths = {
 };
 paths.profile = "M4 20h16M4 16h10m2 0h4M4 12h6m2 0h2M4 8h4M4 4h2";
 paths.storage = paths.state;
+paths.keychain = paths.keystore =
+  "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5zM12 14v3";
+paths.settings =
+  "M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11M10 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0";
 paths.socket = paths.live;
 paths.debugger =
   "M8 7h8a2 2 0 0 1 2 2v6a6 6 0 0 1-12 0V9a2 2 0 0 1 2-2M9 7V5a3 3 0 0 1 6 0v2M3 6l3 3m15-3-3 3M2 13h4m12 0h4M3 20l4-3m14 3-4-3m-5-5v9";
@@ -94,6 +98,42 @@ const titles = {
 };
 const nativeDebugger = window.__TAURI_INTERNALS__?.invoke;
 if (nativeDebugger) titles.debugger = "Debugger";
+const sections = {
+  Workspace: ["compare", "insights", "sessions"],
+  Inspector: [
+    "timeline",
+    "health",
+    "screens",
+    "renders",
+    "network",
+    "socket",
+    "state",
+    "storage",
+    "errors",
+  ],
+  Developer: nativeDebugger
+    ? ["debugger", "profile", "plugins"]
+    : ["profile", "plugins"],
+};
+const storageTabs = ["keychain", "keystore"];
+const pages = Object.values(sections).flat();
+const preferenceKey = "pulse.hiddenScreens.v1";
+function readHiddenScreens() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferenceKey));
+    if (Array.isArray(saved) && pages.some((key) => !saved.includes(key)))
+      return new Set(saved.filter((key) => Object.hasOwn(titles, key)));
+  } catch {
+    // Preferences are optional in a webview without persistent storage.
+  }
+  return new Set();
+}
+const hiddenScreens = readHiddenScreens();
+const visible = (key) =>
+  Object.hasOwn(titles, key) &&
+  !hiddenScreens.has(key) &&
+  !(storageTabs.includes(key) && hiddenScreens.has("storage"));
+const homeScreen = () => pages.find(visible);
 let leaveDebugger;
 const kinds = {
   storage: "storage",
@@ -107,6 +147,7 @@ let sessions = [],
   ids = [],
   reports = [],
   view = "compare",
+  renderedView,
   chart = "memory",
   side = 1,
   events = [],
@@ -162,21 +203,80 @@ async function copyText(text) {
   }
 }
 
+function settings() {
+  const toggle = (key) =>
+    `<button type="button" class="screenSwitch" role="switch" aria-checked="${visible(key)}" data-screen-toggle="${key}">${icon(key, 16)}${titles[key]}<span aria-hidden="true"></span></button>`;
+  const group = (name) =>
+    `<section><h3>${name}</h3>${sections[name]
+      .map(
+        (key) =>
+          toggle(key) +
+          (key === "storage"
+            ? `<div class="storageTabs">${storageTabs.map(toggle).join("")}</div>`
+            : ""),
+      )
+      .join("")}</section>`;
+  dialog(
+    "Settings",
+    `<div class="screenSettings">
+      <div class="settingsTitle"><h2>Visible screens</h2><button class="link" data-action="show-all">Show all</button></div>
+      <p>Choose which screens to show on this device. Recording continues for hidden screens.</p>
+      <div class="settingsGroups"><div>${group("Workspace")}${group("Developer")}</div>${group("Inspector")}</div>
+      <div class="settingsFooter"><small role="status"></small><button class="primary" data-action="close">Done</button></div>
+    </div>`,
+    true,
+  );
+  syncSwitches();
+}
+
+function syncSwitches() {
+  const count = pages.filter(visible).length;
+  for (const button of document.querySelectorAll("[data-screen-toggle]")) {
+    const key = button.dataset.screenToggle;
+    button.setAttribute("aria-checked", String(visible(key)));
+    button.disabled = storageTabs.includes(key)
+      ? !visible("storage")
+      : count === 1 && visible(key);
+  }
+  $(".screenSettings [data-action=show-all]").disabled = !hiddenScreens.size;
+  $(".settingsFooter small").textContent =
+    count === 1
+      ? "Keep at least one screen visible."
+      : `${count} of ${pages.length} sidebar screens visible`;
+}
+
+function changeScreens(key) {
+  if (!key) hiddenScreens.clear();
+  else if (!hiddenScreens.delete(key)) hiddenScreens.add(key);
+  syncSwitches();
+  try {
+    localStorage.setItem(preferenceKey, JSON.stringify([...hiddenScreens]));
+  } catch {
+    $(".settingsFooter small").textContent = "Changes will last until reload.";
+  }
+  if (!visible(view)) return navigate(homeScreen(), true);
+  if (view !== renderedView || !reports.length) shell();
+  else render();
+}
+
 function shell() {
   const nav = (key) =>
     `<button data-nav="${key}" class="nav ${view === key || (key === "storage" && ["keychain", "keystore"].includes(view)) ? "on" : ""}">${icon(key)}${titles[key]}${key === "errors" && selected()?.counts.error ? `<span class="count">${selected().counts.error}</span>` : ""}</button>`;
   $("#rail").innerHTML =
-    `<div class="brand"><img src="/logo.svg" width="34" height="34">Pulse <b>RN</b></div>
-    <div class="navlabel">Workspace</div>${nav("compare")}${nav("insights")}${nav("sessions")}
-    <div class="navlabel">Inspector</div>${["timeline", "health", "screens", "renders", "network", "socket", "state", "storage", "errors"].map(nav).join("")}
-    <div class="navlabel">Developer</div>${nativeDebugger ? nav("debugger") : ""}${nav("profile")}${nav("plugins")}
+    `<div class="brand"><img src="/logo.svg" width="34" height="34" alt="">Pulse <b>RN</b><button class="icon" data-action="settings" title="Settings" aria-label="Settings">${icon("settings")}</button></div>
+    ${Object.entries(sections)
+      .map(([name, keys]) => {
+        const links = keys.filter(visible).map(nav).join("");
+        return links ? `<div class="navlabel">${name}</div>${links}` : "";
+      })
+      .join("")}
     <div class="below"><button class="nav" data-action="help">${icon("help")}Quick start</button>
     <button class="server" data-action="copyhost"><i class="light ${online ? "" : "off"}"></i><span>${online ? "Server online" : "Disconnected"}<small>${esc(location.host)}</small></span>${icon("copy", 14)}</button></div>`;
   const demoMode = ids.some((_, i) => demo(i));
   $("#top").innerHTML =
     `<button class="icon" data-action="menu" aria-label="Toggle sidebar">${icon("panel")}</button>
     <span class="divider"></span><span class="crumb">Workspace ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
-    ${view === "debugger" ? '<span class="muted">Hermes · Metro</span>' : demoMode ? `<button class="demo" data-nav="sessions">${icon("state", 14)}Demo data</button>` : `<button class="demo" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`}
+    ${view === "debugger" ? '<span class="muted">Hermes · Metro</span>' : demoMode ? (visible("sessions") ? `<button class="demo" data-nav="sessions">${icon("state", 14)}Demo data</button>` : '<span class="muted">Demo data</span>') : `<button class="demo" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`}
     <button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>`;
 }
 
@@ -480,6 +580,7 @@ function logs() {
   );
 }
 function render() {
+  renderedView = view;
   shell();
   const dropped = reports.some((r) => r.summary.dropped);
   const notices = [
@@ -523,13 +624,23 @@ function render() {
       html +=
         kpis() +
         chartPanel() +
-        `<div class="two">${inspectTable("screens", true)}${inspectTable("renders", true)}</div>`;
+        `<div class="two">${["screens", "renders"]
+          .filter(visible)
+          .map((key) => inspectTable(key, true))
+          .join("")}</div>`;
     else
       html +=
         inspectTable(view) +
         `<p class="note">${view === "renders" ? "Select a component to see individual commits and likely triggers. Times include children and exclude mounts." : "Times show mean opening duration. Select a screen for sample counts and p95."}</p>`;
   }
   $("#main").innerHTML = html;
+  if (!visible("timeline")) {
+    for (const jump of document.querySelectorAll("#main [data-jump]")) {
+      jump.removeAttribute("data-jump");
+      jump.removeAttribute("tabindex");
+      if (jump.tagName === "BUTTON") jump.disabled = true;
+    }
+  }
   draw();
 }
 
@@ -617,7 +728,7 @@ function help(mode = "light", install = "npm") {
   const local = install === "standalone";
   dialog(
     "Connect your app",
-    `${nativeDebugger ? '<p>For breakpoints and stepping, open <button class="outline" data-nav="debugger">Debugger</button> with a Hermes development build running in Metro. You can skip the agent setup below.</p>' : ""}
+    `${visible("debugger") ? '<p>For breakpoints and stepping, open <button class="outline" data-nav="debugger">Debugger</button> with a Hermes development build running in Metro. You can skip the agent setup below.</p>' : ""}
     <div class="seg"><button data-install="npm" class="${local ? "" : "active"}">npm</button><button data-install="standalone" class="${local ? "active" : ""}">Standalone</button></div>
     <p>Run one setup command in your React Native project. Start the agent only once.</p>
     ${code(local ? "curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts" : "npm install -D @madreir/react-native-pulse")}
@@ -633,7 +744,7 @@ function help(mode = "light", install = "npm") {
     <p>For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.</p>
     ${code("<Stack.Navigator screenListeners={pulse?.screenListeners}>")}
     <p>Request bodies and state may contain private information. Use test data or disable capture with bodies: false and stateValues: false.</p>
-    <button class="outline" data-nav="plugins">${icon("plugins", 16)}Explore plugins</button>`,
+    ${visible("plugins") ? `<button class="outline" data-nav="plugins">${icon("plugins", 16)}Explore plugins</button>` : ""}`,
     true,
   );
 }
@@ -709,18 +820,23 @@ function failure(err) {
   if (reports.length) shell();
   else $("#main").innerHTML = empty("Unable to connect. Retrying…");
 }
-function navigate(key) {
-  $("#dialog").close();
+function navigate(key, keepSettings = false) {
+  if (!visible(key)) return;
+  if (!keepSettings) $("#dialog").close();
   document.body.classList.remove("open");
   if (key !== "debugger") {
     leaveDebugger?.();
     leaveDebugger = null;
   }
   view = key;
+  renderedView = undefined;
   inspector.reset();
   filter = "";
   events = [];
-  location.hash = key;
+  if (keepSettings) {
+    history.replaceState(null, "", "#" + key);
+    shell();
+  } else location.hash = key;
   window.scrollTo(0, 0);
   return load(true);
 }
@@ -728,6 +844,7 @@ async function click(e) {
   const button = e.target.closest("button,tr[tabindex]");
   if (!button) return;
   const d = button.dataset;
+  if (d.screenToggle) return changeScreens(d.screenToggle);
   if (d.inspect || d.jump || d.trace || d.zoom)
     return inspector.click(d, button);
   if (d.mode || d.install) {
@@ -776,6 +893,12 @@ async function click(e) {
     return;
   }
   switch (d.action) {
+    case "settings":
+      document.body.classList.remove("open");
+      settings();
+      break;
+    case "show-all":
+      return changeScreens();
     case "menu":
       document.body.classList.toggle(innerWidth <= 920 ? "open" : "collapsed");
       break;
@@ -861,12 +984,16 @@ $("#dialog").addEventListener("click", (e) => {
   if (e.target === $("#dialog")) $("#dialog").close();
 });
 $("#shade").onclick = () => document.body.classList.remove("open");
-const fromHash = () =>
-  Object.hasOwn(titles, location.hash.slice(1))
-    ? location.hash.slice(1)
-    : "compare";
+function fromHash() {
+  const key = location.hash.slice(1);
+  if (visible(key)) return key;
+  const fallback = homeScreen();
+  if (key) history.replaceState(null, "", "#" + fallback);
+  return fallback;
+}
 window.onhashchange = () => {
-  if (fromHash() !== view) navigate(fromHash()).catch(failure);
+  const key = fromHash();
+  if (key !== view) navigate(key).catch(failure);
 };
 new ResizeObserver(draw).observe($("#main"));
 view = fromHash();

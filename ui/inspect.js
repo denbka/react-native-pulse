@@ -48,7 +48,7 @@ const inspector = (() => {
         ["Review", items.filter((x) => x.level === "medium").length],
         ["Distinct errors", data.errors.length],
       ]) +
-      `<section class="panel tableBox"><div class="panelHead"><h2>Automatic findings</h2><small>Current session</small></div>${items.map((x, i) => `<article class="finding"><span class="delta ${x.level === "high" ? "bad" : "amber"}">${esc(x.level)}</span><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p><small>${esc(x.action)}</small></div><div><button class="link" data-nav="${x.view}">${titles[x.view]} ${icon("right", 13)}</button>${x.at == null ? "" : `<button class="link mono" data-jump="${x.at}">${timestamp(x.at)}</button>`}</div></article>`).join("") || empty("No thresholds exceeded in retained events.")}</section><p class="note">These checks highlight patterns worth investigating. The report uses only retained events.</p>`
+      `<section class="panel tableBox"><div class="panelHead"><h2>Automatic findings</h2><small>Current session</small></div>${items.map((x, i) => `<article class="finding"><span class="delta ${x.level === "high" ? "bad" : "amber"}">${esc(x.level)}</span><div><strong>${esc(x.title)}</strong><p>${esc(x.evidence)}</p><small>${esc(x.action)}</small></div><div>${visible(x.view) ? `<button class="link" data-nav="${x.view}">${titles[x.view]} ${icon("right", 13)}</button>` : ""}${x.at == null || !visible("timeline") ? "" : `<button class="link mono" data-jump="${x.at}">${timestamp(x.at)}</button>`}</div></article>`).join("") || empty("No thresholds exceeded in retained events.")}</section><p class="note">These checks highlight patterns worth investigating. The report uses only retained events.</p>`
     );
   }
   function description(e) {
@@ -428,7 +428,18 @@ const inspector = (() => {
     }
   });
   function storeTabs() {
-    return `<section class="panel tools"><div class="seg">${["storage", "keychain", "keystore"].map((k) => `<button data-nav="${k}" class="${view === k ? "active" : ""}">${k === "storage" ? "Operations" : titles[k]}</button>`).join("")}</div>${libraryFilter(view === "storage" ? data.storage.map((x) => x.store) : [...data.events.map((x) => x.source), ...data.operations.map((x) => x.name)])}</section>`;
+    return `<section class="panel tools"><div class="seg">${[
+      "storage",
+      ...storageTabs,
+    ]
+      .filter(visible)
+      .map(
+        (k) =>
+          `<button data-nav="${k}" class="${view === k ? "active" : ""}">${k === "storage" ? "Operations" : titles[k]}</button>`,
+      )
+      .join(
+        "",
+      )}</div>${libraryFilter(view === "storage" ? data.storage.map((x) => x.store) : [...data.events.map((x) => x.source), ...data.operations.map((x) => x.name)])}</section>`;
   }
   function secure() {
     const labels = [...new Set(data.operations.map((x) => x.name))].sort();
@@ -498,8 +509,8 @@ const inspector = (() => {
   function profile() {
     const files = demo(side)
       ? "<p>Example profile. Choose a recorded session to import your own files.</p>"
-      : `<p>Import a Hermes or CDP CPU profile to replace this session’s graph. Native crash reports appear in Errors at the specified time or at the end of the session.</p>
-      <div class="tools"><label class="outline">Import CPU profile<input type="file" id="cpu" hidden></label><label class="outline">Import crash report<input type="file" id="crash" hidden></label><label>Crash time, ms <input type="number" id="crashTime" min="0" placeholder="End"></label></div>`;
+      : `<p>Import a Hermes or CDP CPU profile to replace this session’s graph.${visible("errors") ? " Native crash reports appear in Errors at the specified time or at the end of the session." : ""}</p>
+      <div class="tools"><label class="outline">Import CPU profile<input type="file" id="cpu" hidden></label>${visible("errors") ? '<label class="outline">Import crash report<input type="file" id="crash" hidden></label><label>Crash time, ms <input type="number" id="crashTime" min="0" placeholder="End"></label>' : ""}</div>`;
     const controls = `<section class="panel prose"><h2>Hermes & native reports</h2>${files}</section>`;
     if (!data.frames)
       return (
@@ -546,7 +557,7 @@ const inspector = (() => {
       kind = e.target.id;
     if (!file || !["crash", "cpu"].includes(kind)) return;
     if (file.size > 16777216) return toast("Maximum size 16 MiB");
-    const at = $("#crashTime").value;
+    const at = $("#crashTime")?.value;
     try {
       await get(
         "/import/" +

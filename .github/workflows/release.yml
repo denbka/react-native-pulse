@@ -195,6 +195,8 @@ jobs:
           cat > notes.md <<'EOF'
           Local performance inspector for React Native. Compare startup, memory, FPS and screen timings. Inspect React commits, requests, errors and storage operations.
 
+          **Screen visibility** — Open **Inspector → Settings** or use the sliders next to the Pulse RN logo. Hide unused screens and individual Keychain or Keystore tabs. Your choices are saved locally and do not change recording. **Show all** restores the default layout.
+
           **React Native agent** — Install with `npm install -D @madreir/react-native-pulse` or choose **Connect app → Standalone**. Existing integrations can stay as they are.
 
           **Hermes debugger** — Start a Hermes development build with Metro. Open **Developer → Debugger** and attach to your target. Set breakpoints in original sources when Metro provides a source map, step into or out of functions, expand variables and evaluate expressions in a selected stack frame. No Pulse agent or project changes are needed for debugging.

@@ -147,6 +147,10 @@ small {
   letter-spacing: 0.25px;
   margin-left: 1px;
 }
+.brand .icon {
+  margin-left: auto;
+  margin-right: -6px;
+}
 .navlabel {
   font-size: 10.5px;
   line-height: 1;
@@ -726,6 +730,102 @@ dialog {
 }
 dialog.wide {
   max-width: min(92vw, 780px);
+}
+dialog.wide:has(.screenSettings) {
+  max-width: min(92vw, 640px);
+}
+.settingsTitle,
+.settingsFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settingsTitle .link {
+  color: var(--mint);
+}
+.settingsTitle .link:disabled,
+.screenSwitch:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.settingsGroups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.settingsGroups h3 {
+  margin: 6px 0 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.settingsGroups section + section {
+  margin-top: 20px;
+}
+.screenSwitch {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.screenSwitch:enabled:hover {
+  background: #ffffff09;
+}
+.screenSwitch[aria-checked="true"] {
+  color: var(--fg);
+}
+.screenSwitch svg {
+  color: var(--muted);
+}
+.screenSwitch span {
+  margin-left: auto;
+  width: 31px;
+  border-radius: 12px;
+  background: #505763;
+  padding: 3px;
+}
+.screenSwitch span::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+.screenSwitch[aria-checked="true"] span {
+  background: var(--mint);
+}
+.screenSwitch[aria-checked="true"] span::before {
+  background: var(--bg);
+  transform: translateX(13px);
+}
+.screenSwitch:disabled span {
+  opacity: 0.45;
+}
+.storageTabs {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+  margin-left: 17px;
+}
+.settingsFooter {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.two > :only-child {
+  grid-column: 1 / -1;
+}
+#main button:disabled {
+  cursor: default;
+}
+@media (max-width: 580px) {
+  .settingsGroups {
+    grid-template-columns: 1fr;
+  }
 }
 dialog::backdrop,
 #shade {

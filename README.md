@@ -30,6 +30,7 @@ Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **
 
 ## Key features
 
+- **Choose visible screens** in **Inspector → Settings** or use the sliders next to the Pulse RN logo. Hide entire views or individual Keychain and Keystore tabs. Settings are saved on this device. Hiding a screen leaves recording unchanged. Use **Show all** to restore the default layout.
 - [**Debug Hermes**](https://denbka.github.io/react-native-pulse-site/docs/debugger/) — attach to a running Metro target, set breakpoints in source files, step through JavaScript and inspect variables. No agent required.
 - [**Compare builds**](https://denbka.github.io/react-native-pulse-site/docs/compare/) — spot changes in startup time, memory usage, FPS, and screen transitions.
 - [**Debug re-renders**](https://denbka.github.io/react-native-pulse-site/docs/renders/) — see which components updated and which props, hooks, or context changed.

@@ -1,6 +1,6 @@
 {
   "name": "@madreir/react-native-pulse",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Development-only React Native instrumentation for Pulse RN",
   "main": "./index.js",
   "types": "./index.d.ts",
