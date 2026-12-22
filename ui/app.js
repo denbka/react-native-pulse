@@ -261,7 +261,7 @@ function shell() {
   const nav = (key) =>
     `<button data-nav="${key}" class="nav ${view === key || (key === "storage" && ["keychain", "keystore"].includes(view)) ? "on" : ""}">${icon(key)}${titles[key]}${key === "errors" && selected()?.counts.error ? `<span class="count">${selected().counts.error}</span>` : ""}</button>`;
   $("#rail").innerHTML =
-    `<div class="brand"><img src="/logo.svg" width="34" height="34" alt="">Pulse <b>RN</b><button class="icon" data-action="settings" title="Settings" aria-label="Settings">${icon("settings")}</button></div>
+    `<div class="brand"><img src="/logo.svg" width="34" height="34" alt=""><div class="brandName">Pulse <b>RN</b><small class="appVersion">v${esc(document.documentElement.dataset.version)}</small></div><button class="icon" data-action="settings" title="Settings" aria-label="Settings">${icon("settings")}</button></div>
     ${Object.entries(sections)
       .map(([name, keys]) => {
         const links = keys.filter(visible).map(nav).join("");

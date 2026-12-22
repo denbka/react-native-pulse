@@ -380,10 +380,11 @@ impl ServerState {
                     "text/plain; charset=utf-8",
                     include_bytes!("../agent/index.d.ts"),
                 )),
-                "/" => Some((
-                    "text/html; charset=utf-8",
-                    include_bytes!("../ui/index.html"),
-                )),
+                "/" => {
+                    let html = include_str!("../ui/index.html")
+                        .replace("__PULSE_VERSION__", env!("CARGO_PKG_VERSION"));
+                    return respond(req, 200, "text/html; charset=utf-8", html.into_bytes());
+                }
                 "/virtual.js" => Some((
                     "text/javascript; charset=utf-8",
                     include_bytes!("../ui/virtual.js"),

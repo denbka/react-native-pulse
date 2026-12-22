@@ -10,6 +10,8 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!sent && find("#main .waiting [data-action=help]")) {
       sent = true;
       stage("posting first batch");
+      if (!/^v\d+\.\d+\.\d+$/.test(find(".brand .appVersion")?.textContent))
+        return;
       if (find("#plot") || find("#main [data-action=export]")) return;
       const response = await fetch("/api/v1/events", {
         method: "POST",

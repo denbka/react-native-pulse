@@ -54,6 +54,11 @@ test("Two sessions survive restart. Batches are atomic and event pages have no g
     await rm(dir, { recursive: true });
   });
   const session = { id: "a", source: "custom", device: "test", build: "v1" };
+  assert.ok(
+    (await (await fetch(s.address)).text()).includes(
+      `data-version="${require("../agent/package.json").version}"`,
+    ),
+  );
   assert.deepEqual(await s.read("/sessions"), []);
   assert.equal((await fetch(s.api + "/summary/demo-a")).status, 404);
   const network = {

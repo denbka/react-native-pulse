@@ -238,7 +238,7 @@ const inspector = (() => {
     const id = sessionId,
       created = meta().created;
     const parts = [
-      '{"log":{"version":"1.2","creator":{"name":"Pulse RN","version":"0.5"},"entries":[',
+      `{"log":{"version":"1.2","creator":{"name":"Pulse RN","version":"${document.documentElement.dataset.version}"},"entries":[`,
     ];
     let before,
       first = true;
