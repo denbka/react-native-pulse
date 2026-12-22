@@ -35,7 +35,7 @@ window.addEventListener("DOMContentLoaded", () => {
       stage("first batch HTTP " + response.status);
       if (!response.ok) return;
       // Background webviews can suspend the live polling timer on CI.
-      find("#rail [data-nav=compare]").click();
+      find("#rail [data-nav=overview]").click();
     }
     if (!sent) return;
     if (!find("#main [data-action=export]") || !find("#plot svg")) return;
@@ -90,7 +90,7 @@ window.addEventListener("DOMContentLoaded", () => {
       stage("hiding the current screen");
       find("#rail [data-action=settings]").click();
       toggle("network").click();
-      if (location.hash !== "#compare" || !find("#dialog[open]")) return;
+      if (location.hash !== "#overview" || !find("#dialog[open]")) return;
       find("[data-action=show-all]").click();
       find("#dialog [data-action=close]").click();
       find("#rail [data-nav=debugger]").click();

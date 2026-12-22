@@ -57,7 +57,7 @@ curl -fsS http://127.0.0.1:7391/api/v1/events \
 | Метод | Путь относительно /api/v1 | Результат |
 |---|---|---|
 | GET | `/sessions` | Массив записей с `created` и `updated` в Unix мс и номером пакета `revision`. Признак `active` равен `true`, если текущий процесс принял события этой сессии за последние 15 секунд. В новой базе возвращается пустой массив |
-| GET | `/summary/{id}` | Объект `{session,summary}`. Для сравнения получите обе сводки |
+| GET | `/summary/{id}` | Объект `{session,summary}` |
 | GET | `/events/{id}/{type}` | До 50 событий от последних записанных к более ранним. Каждое содержит дополнительный `seq` |
 | GET | `/events/{id}/render?name=ProductCard` | История компонента по точному имени с URL-кодированием |
 | GET | `/activity/{id}?at=1200` | До 12 последних событий state, screen, network и error в диапазоне от 700 до 1200 мс включительно |
@@ -66,7 +66,7 @@ curl -fsS http://127.0.0.1:7391/api/v1/events \
 | GET | `/events/{id}/storage?name=Auth` | Фильтр по имени хранилища. Для state фильтрует по plugin |
 | GET | `/vault/{id}/keychain` или `/vault/{id}/keystore` | Снимки в events и наблюдаемые вызовы в operations |
 | GET | `/profile/{id}` и `/plugins` | Дерево профиля и каталог расширений соответственно |
-| GET | `/runs?ids=A1,A2` или `/series?a=A1,A2&b=B1,B2` | Данные отдельных запусков или сравнение двух групп |
+| GET | `/runs?ids=ID1,ID2` | Метрики отдельных запусков для автоматизации |
 | POST | `/import/{id}/cpu` или `/import/{id}/crash?at=1200` | application/octet-stream, до 16 МиБ. Для аварии at — время в мс от старта сессии |
 | POST | `/mock/{id}` | JSON до 16 КиБ, например `{"method":"GET","url":"https://example.test","status":503,"delay":50,"body":{}}`. JSON `null` снимает правило. Для применения в fetch нужен `allowMocks: true` |
 | POST | `/events` | Атомарное добавление от 1 до 512 событий, максимум 512 КиБ в запросе |

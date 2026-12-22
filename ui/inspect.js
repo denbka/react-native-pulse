@@ -98,7 +98,7 @@ const inspector = (() => {
     const mem = selected()
       .samples.map((row) => row[1])
       .filter((x) => x != null);
-    const android = source(side) === "android";
+    const android = source() === "android";
     const list = android ? data.jank : data.stalls;
     const total = list.reduce((n, [, v]) => n + v, 0);
     return (
@@ -200,7 +200,7 @@ const inspector = (() => {
         endpoints.set(key, stats);
       }
       return `<section class="panel"><div class="tools"><select id="httpFilter" aria-label="HTTP filter">${["", "failed", ...new Set(events.map((e) => e.method))].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(k || "All responses")}</option>`).join("")}</select><button class="link" data-inspect="har">${icon("export", 14)}HAR · loaded requests</button>
-      ${source(side) === "rn" ? '<button class="link" data-inspect="clearMock">Remove mock</button>' : ""}</div>
+      ${source() === "rn" ? '<button class="link" data-inspect="clearMock">Remove mock</button>' : ""}</div>
       <details class="fold"><summary>${endpoints.size} endpoints · loaded requests</summary>${Array.from(endpoints, ([key, x]) => `<p>${esc(key)} · ${x.count} calls · ${fmt(x.total / x.count)} ms avg</p>`).join("")}</details></section>`;
     }
     if (mode === "state")
@@ -246,7 +246,7 @@ const inspector = (() => {
   function networkTools(e) {
     activeRequest = e;
     return `<div class="chips"><button class="outline" data-inspect="curl">Copy cURL</button>
-    <button class="outline" data-inspect="diff">Compare response</button>${source(side) === "rn" ? '<button class="outline" data-inspect="mock">Mock fetch</button>' : ""}</div>`;
+    ${source() === "rn" ? '<button class="outline" data-inspect="mock">Mock fetch</button>' : ""}</div>`;
   }
   const quote = (s) => "'" + String(s).replaceAll("'", "'\\''") + "'";
   function har() {
@@ -273,9 +273,7 @@ const inspector = (() => {
           text: encode(e.request.body),
         };
       return {
-        startedDateTime: new Date(
-          meta(side).created + e.at - e.ms,
-        ).toISOString(),
+        startedDateTime: new Date(meta().created + e.at - e.ms).toISOString(),
         time: e.ms,
         request,
         response: {
@@ -307,25 +305,12 @@ const inspector = (() => {
     );
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "pulse-" + ids[side] + ".har";
+    link.download = "pulse-" + sessionId + ".har";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
-  function diff(a, b, path = "$", out = []) {
-    if (Object.is(a, b) || out.length >= 200) return out;
-    if (a && b && typeof a === "object" && typeof b === "object") {
-      for (const key of new Set([...Object.keys(a), ...Object.keys(b)]))
-        diff(
-          Object.hasOwn(a, key) ? a[key] : undefined,
-          Object.hasOwn(b, key) ? b[key] : undefined,
-          path + "." + key,
-          out,
-        );
-    } else out.push({ path, from: a, to: b });
-    return out;
-  }
   async function setRule(value) {
-    await get("/mock/" + ids[side], {
+    await get("/mock/" + sessionId, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(value),
@@ -348,37 +333,6 @@ const inspector = (() => {
       $("#dialog").close();
       toast("Copied · review before replaying");
       return;
-    }
-    if (action === "diff") {
-      const other = 1 - side;
-      let page, match;
-      do {
-        page = await get(
-          "/events/" +
-            ids[other] +
-            "/network" +
-            (page ? "?before=" + page.before : ""),
-        );
-        match = page.events.find(
-          (x) =>
-            x.method === e.method &&
-            x.url === e.url &&
-            eventName(x) === eventName(e) &&
-            (!same() || x.seq !== e.seq),
-        );
-      } while (!match && page.before);
-      if (!match)
-        return dialog(
-          "Response comparison",
-          empty("No matching method and URL in the other session."),
-        );
-      const changes = diff(match.response, e.response);
-      return dialog(
-        "Response comparison",
-        `<p>${esc(meta(other).build)} → ${esc(meta(side).build)} · most recent matching request · up to 200 changes</p>` +
-          code(JSON.stringify(changes, null, 2)),
-        true,
-      );
     }
     if (action === "clearMock") return setRule(null);
     if (action === "mock") {
@@ -472,39 +426,6 @@ const inspector = (() => {
       `<section class="panel prose"><h2>Read-only metadata</h2><p>Latest snapshot per provider, up to 100 labels. Library labels identify observed calls, not historical ownership. Names hidden by default. No passwords, tokens or private key data.</p>${code(view === "keychain" ? "await pulse?.keychain(Keychain, {name: 'App services'})" : "await require('pulse-rn-secure-metadata').snapshot(pulse)")}</section>`
     );
   }
-  async function compareRuns() {
-    if (meta(0).build === meta(1).build)
-      return toast("Select two distinct build labels");
-    const group = (i) =>
-      sessions
-        .filter(
-          (s) =>
-            s.build === meta(i).build &&
-            s.device === meta(i).device &&
-            s.source === source(i),
-        )
-        .slice(0, 100)
-        .map((s) => s.id)
-        .join(",");
-    const result = await get("/series?a=" + group(0) + "&b=" + group(1));
-    const cell = (x) =>
-      x
-        ? `${fmt(x.median, 2)} / ${fmt(x.p95, 2)} <small>n=${x.n} · ${fmt(x.min)}–${fmt(x.max)}</small>`
-        : "—";
-    dialog(
-      "Build distributions",
-      `<p>Up to 100 latest sessions per build on this device. Median / p95 and range. Use identical scenarios.</p><div class="chips"><button class="outline" data-inspect="runs" data-group="0">Download baseline</button><button class="outline" data-inspect="runs" data-group="1">Download candidate</button></div><br>${result.incomplete ? '<p class="notice">Some runs have missing or expired events.</p>' : ""}
-      <div class="overflow"><table><thead><tr><th>Metric</th><th>${esc(result.baseline)}</th><th>${esc(result.candidate)}</th><th>Median Δ</th></tr></thead><tbody>${Object.entries(
-        result.metrics,
-      )
-        .map(
-          ([key, v]) =>
-            `<tr><td>${esc(key)}</td><td>${cell(v.baseline)}</td><td>${cell(v.candidate)}</td><td>${v.change == null ? "—" : fmt(v.change) + "%"}</td></tr>`,
-        )
-        .join("")}</tbody></table></div>`,
-      true,
-    );
-  }
   let zoom = null;
   function profile() {
     const files = `<p>Import a Hermes or CDP CPU profile to replace this session’s graph.${visible("errors") ? " Native crash reports appear in Errors at the specified time or at the end of the session." : ""}</p>
@@ -559,7 +480,7 @@ const inspector = (() => {
     try {
       await get(
         "/import/" +
-          ids[side] +
+          sessionId +
           "/" +
           kind +
           (at ? "?at=" + encodeURIComponent(at) : ""),
@@ -609,43 +530,18 @@ const inspector = (() => {
       health,
       timeline: trace,
     }[view];
-    return pageTitle(titles[view], switcher()) + fn();
+    return pageTitle(titles[view]) + fn();
   }
   async function click(d, button) {
-    if (["curl", "har", "mock", "clearMock", "diff"].includes(d.inspect))
+    if (["curl", "har", "mock", "clearMock"].includes(d.inspect))
       return networkAction(d.inspect);
-    if (d.inspect === "runs") {
-      const list = sessions
-        .filter(
-          (s) =>
-            s.build === meta(+d.group).build &&
-            s.source === source(+d.group) &&
-            s.device === meta(+d.group).device,
-        )
-        .slice(0, 100);
-      const blob = new Blob(
-        [
-          JSON.stringify(
-            await get("/runs?ids=" + list.map((s) => s.id).join(",")),
-          ),
-        ],
-        { type: "application/json" },
-      );
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = +d.group ? "candidate.json" : "baseline.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      return;
-    }
-    if (d.inspect === "series") return compareRuns();
     if (d.zoom) {
       zoom = d.zoom;
       render();
       return;
     }
     if (d.jump) {
-      rangeId = ids[side];
+      rangeId = sessionId;
       range = {
         kind: "",
         from: Math.max(0, +d.jump - 1000),

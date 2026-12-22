@@ -38,7 +38,7 @@ npm install -D @madreir/react-native-pulse
 npm install -D --install-links "/path/to/Pulse RN/agent"
 ```
 
-Создайте `inspector.ts` и добавьте `import './inspector'` первым импортом точки входа. Для сравнения используйте разные метки сборок и одинаковое имя устройства.
+Создайте `inspector.ts` и добавьте `import './inspector'` первым импортом точки входа.
 
 ```ts
 export const pulse: import('@madreir/react-native-pulse').Agent | undefined = __DEV__

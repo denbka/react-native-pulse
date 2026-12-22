@@ -396,13 +396,12 @@ test("MCP stdio, recording bookmarks and scenario series use the same local data
   );
   const r = await exec(cmd, ["run", path], { env });
   assert.equal(JSON.parse(r.stdout).length, 2);
-  const v = await call("compare_builds", {
-    baseline: "base",
-    candidate: "run0,run1",
-  });
-  assert.equal(v.metrics.avg_fps.candidate.median, 55);
-  assert.equal(v.metrics.avg_fps.candidate.p95, 60);
-  assert.equal(v.metrics.avg_fps.baseline.median, 45);
+  const measurements = await s.read("/runs?ids=run0,run1");
+  assert.deepEqual(
+    measurements.map((run) => run.values.avg_fps),
+    [50, 60],
+  );
+  assert.equal((await fetch(s.api + "/series")).status, 404);
 });
 
 test("optional CDP capture, profile import and crash parsing against a local test runtime", async (t) => {
@@ -454,13 +453,11 @@ test("optional CDP capture, profile import and crash parsing against a local tes
   );
 });
 
-test("CI budgets fail closed on missing data, zero baseline regressions and inconsistent runs", async (t) => {
+test("CI budgets fail closed on missing data, missed targets and inconsistent runs", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pulse-ci-"));
   t.after(() => rm(dir, { recursive: true }));
   const { writeFile } = require("node:fs/promises");
-  const files = ["baseline", "candidate", "budget"].map((name) =>
-    join(dir, name + ".json"),
-  );
+  const files = ["runs", "budget"].map((name) => join(dir, name + ".json"));
   const run = (id, fps, errors) => [
     {
       session: { id, device: "test", build: id, source: "rn" },
@@ -468,15 +465,14 @@ test("CI budgets fail closed on missing data, zero baseline regressions and inco
       incomplete: false,
     },
   ];
-  async function check(candidate) {
+  async function check(runs) {
     const inputs = [
-      run("a", 55, 0),
-      candidate,
+      runs,
       {
         min_runs: 1,
         metrics: {
-          avg_fps: { stat: "median", min: 50, max_regression_pct: 5 },
-          error: { stat: "max", max_regression_pct: 0 },
+          avg_fps: { stat: "median", min: 55 },
+          error: { stat: "max", max: 0 },
         },
       },
     ];
@@ -493,7 +489,7 @@ test("CI budgets fail closed on missing data, zero baseline regressions and inco
   assert.equal((await check(run("b", 60, 0)))[0], 0);
   assert.equal((await check(run("b", 50, 1)))[1].failures.length, 2);
   assert.equal((await check(run("b", undefined, 0)))[0], 2);
-  assert.equal((await check(run("a", 60, 0)))[0], 1);
+  assert.equal((await check([...run("a", 60, 0), ...run("b", 60, 0)]))[0], 1);
 });
 test("metadata schema blocks extra password fields and secure operation payloads", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pulse-vault-"));

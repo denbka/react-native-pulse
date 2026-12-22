@@ -1,6 +1,6 @@
 # @madreir/react-native-pulse
 
-The development agent for [Pulse RN](https://denbka.github.io/react-native-pulse-site/). Compare startup, JS heap and frame rate across builds. Inspect renders, requests, errors, state changes and storage operations. Includes TypeScript declarations and has no runtime dependencies.
+The development agent for [Pulse RN](https://denbka.github.io/react-native-pulse-site/). Measure startup, JS heap usage and frame rate in a development session. Inspect renders, requests, errors, state changes and storage operations. Includes TypeScript declarations and has no runtime dependencies.
 
 ## Connect your app
 

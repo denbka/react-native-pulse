@@ -41,6 +41,7 @@ local.properties
 *.hprof
 *.log
 *.log.*
+/runs.json
 /baseline.json
 /candidate.json
 /pulse-*.json

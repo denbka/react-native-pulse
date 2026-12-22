@@ -193,7 +193,7 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat > notes.md <<'EOF'
-          Local performance inspector for React Native. Compare startup, memory, FPS and screen timings. Inspect React commits, requests, errors and storage operations.
+          Local React Native debugger powered by Rust. Follow one session in Overview, then inspect Hermes, renders, requests, state, errors and storage operations. Select a different recording from Sessions or the session picker. CLI budgets now use `pulse-rn check runs.json ci/budgets.json`.
 
           **Live data** — The inspector now opens with empty screens and setup hints. Your first events start a live view. After 15 seconds without events, the inspector waits for an app again. Open **Sessions** to review previous recordings and choose **Follow live** to resume.
 

@@ -4,7 +4,7 @@ const paths = {
   health: "M2 12h5l4-9 4 18 3-9h4",
   timeline: "M4 4v16M4 6h6v4H4m5 3h7v4H9m8-11h4m-2-2v4",
   insights: "M9 18h6m-5 3h4m-5-6a7 7 0 1 1 6 0v1H9z",
-  compare: "M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4",
+  overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   sessions: "M3 11a9 9 0 1 1 2.5 7M3 4v7h6m3-4v5l3 2",
   renders: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
   screens: "M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2m3 17h2",
@@ -85,7 +85,7 @@ const titles = {
   profile: "Profiler",
   keychain: "Keychain",
   keystore: "Keystore",
-  compare: "Compare",
+  overview: "Overview",
   sessions: "Sessions",
   screens: "Screens",
   renders: "Re-renders",
@@ -99,7 +99,7 @@ const titles = {
 const nativeDebugger = window.__TAURI_INTERNALS__?.invoke;
 if (nativeDebugger) titles.debugger = "Debugger";
 const sections = {
-  Workspace: ["compare", "insights", "sessions"],
+  Workspace: ["overview", "insights", "sessions"],
   Inspector: [
     "timeline",
     "health",
@@ -144,12 +144,11 @@ const kinds = {
 };
 const api = "/api/v1";
 let sessions = [],
-  ids = [],
-  reports = [],
-  view = "compare",
+  sessionId,
+  report,
+  view = "overview",
   renderedView,
   chart = "memory",
-  side = 1,
   events = [],
   cursor,
   filter = "",
@@ -162,12 +161,9 @@ let generation = 0,
   polling = true,
   online = true,
   autoSelect = true;
-const meta = (i) => sessions.find((s) => s.id === ids[i]);
-const summary = (i) => reports[i]?.summary;
-const selected = () => summary(side);
-const source = (i) => meta(i)?.source;
-const compatible = () => source(0) === source(1);
-const same = () => ids[0] === ids[1];
+const meta = () => sessions.find((s) => s.id === sessionId);
+const selected = () => report?.summary;
+const source = () => meta()?.source;
 const uri = (path) => api + path;
 async function get(path, params) {
   const res = await fetch(uri(path), params);
@@ -274,21 +270,21 @@ function shell() {
   $("#top").innerHTML =
     `<button class="icon" data-action="menu" aria-label="Toggle sidebar">${icon("panel")}</button>
     <span class="divider"></span><span class="crumb">Workspace ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
-    ${connectionStatus()}
-    ${reports.length || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>` : ""}`;
+    ${view !== "debugger" ? sessionButton() : ""}${connectionStatus()}
+    ${report || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>` : ""}`;
 }
 
 function connectionStatus() {
   if (view === "debugger") return '<span class="muted">Hermes · Metro</span>';
-  if (!reports.length) return '<span class="muted">Waiting for app</span>';
+  if (!report) return '<span class="muted">Waiting for app</span>';
   if (!autoSelect)
     return `<button class="connection" data-action="follow" title="Return to automatic session selection">${icon("live", 16)}Follow live</button>`;
   return `<button class="connection" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`;
 }
 
 const waitingFor = {
-  compare:
-    "Record a run to see performance metrics. Connect a second build to compare them.",
+  overview:
+    "Your session will show startup, memory, frame rate and screen timings.",
   sessions: "Your recordings will appear here when the first event arrives.",
   insights: "Pulse RN will look for performance issues in recorded events.",
   timeline: "See requests, renders and state changes in the order they happen.",
@@ -323,34 +319,23 @@ function waitingPage() {
   );
 }
 
-function picker(i) {
-  const s = meta(i);
-  return `<button class="build ${i ? "b" : "a"}" data-pick="${i}"><span class="badge">${i ? "B" : "A"}</span><span class="buildtext"><small>${i ? "Candidate" : "Baseline"}</small><b>${esc(s.build)}</b></span>
-    <span class="device">${icon("screens", 15)}${esc(s.device)}</span>${icon("down", 17)}</button>`;
-}
-const pair = () =>
-  `<div class="pair">${picker(0)}<button class="swap" data-action="swap" title="Swap builds" aria-label="Swap builds">${icon("compare", 17)}</button>${picker(1)}</div>`;
-function switcher() {
-  return `<div class="switcher">${[0, 1].map((i) => `<button class="${i === side ? "active" : ""} ${i ? "b" : "a"}" data-side="${i}"><i></i>${esc(meta(i).build)}</button>`).join("")}</div>`;
+function sessionButton() {
+  const s = meta();
+  return s
+    ? `<button class="recording" data-action="pick" title="Select a session">${icon("screens", 16)}<span>${esc(s.build)} · ${esc(s.device)}</span>${icon("down", 14)}</button>`
+    : "";
 }
 const pageTitle = (title, actions = "") =>
   `<div class="pageTitle"><h1>${title}</h1>${actions}</div>`;
 const empty = (message) => `<div class="empty">${message}</div>`;
 
-function delta(a, b, higher = false, allow = true) {
-  if (!allow || a == null || b == null || !a || same())
-    return '<span class="muted">—</span>';
-  const change = (b - a) / a;
-  if (Math.abs(change) < 0.0005) return '<span class="delta neutral">0%</span>';
-  return `<span class="delta ${change > 0 === higher ? "good" : "bad"}">${icon(change > 0 ? "up" : "decrease", 13)}${fmt(Math.abs(change) * 100)}%</span>`;
-}
 function kpis() {
-  const native = source(1) === "android";
-  const rn = source(1) === "rn";
+  const native = source() === "android";
+  const rn = source() === "rn";
   const metrics = [
     [
       "startup",
-      summary(1).startup_kind === "Agent to first RAF"
+      selected().startup_kind === "Agent to first RAF"
         ? "First JS frame"
         : "Startup time",
       "launch",
@@ -375,22 +360,14 @@ function kpis() {
   ];
   return `<div class="kpis">${metrics
     .map(([key, title, ic, unit, digits]) => {
-      const a = summary(0)[key],
-        b = summary(1)[key];
-      const valid =
-        compatible() &&
-        (key !== "startup" ||
-          summary(0).startup_kind === summary(1).startup_kind);
       return `<section class="kpi"><div class="khead">${icon(ic, 17)}${title}</div>
-      <div class="value">${fmt(b, digits)} <span>${unit}</span></div>
-      <div class="base">${delta(a, b, key === "fps", valid)}<span>vs ${fmt(a, digits)} ${unit}</span></div></section>`;
+      <div class="value">${fmt(selected()[key], digits)} <span>${unit}</span></div></section>`;
     })
     .join("")}</div>`;
 }
 function chartPanel() {
   return `<section class="chart panel">
     <div class="panelHead"><h2>Performance over time</h2><div class="seg">${["memory", "fps"].map((k) => `<button data-chart="${k}" class="${chart === k ? "active" : ""}">${k === "memory" ? "Memory" : "FPS"}</button>`).join("")}</div></div>
-    <div class="legend">${[0, 1].map((i) => `<span class="${i ? "b" : "a"}"><i></i>${esc(meta(i).build)}<small>${i ? "Candidate" : "Baseline"}</small></span>`).join("")}</div>
     <div id="plot"></div></section>`;
 }
 
@@ -398,13 +375,10 @@ function draw() {
   const el = $("#plot");
   if (!el) return;
   const key = chart === "memory" ? 1 : 2;
-  const series = reports.map(({ summary }) =>
-    summary.samples.filter((p) => p[key] != null),
-  );
-  const points = series.flat();
+  const points = selected().samples.filter((p) => p[key] != null);
   if (!points.length) {
     el.innerHTML = empty(
-      "No " + (key === 1 ? "memory" : "FPS") + " samples in these sessions",
+      "No " + (key === 1 ? "memory" : "FPS") + " samples in this session",
     );
     return;
   }
@@ -445,18 +419,13 @@ function draw() {
     (_, i) =>
       `<text x="${x((end * i) / n)}" y="${height - 2}" text-anchor="middle">${end < 10000 ? fmt((end * i) / n / 1000) + "s" : clock((end * i) / n)}</text>`,
   ).join("");
-  el.innerHTML = `<svg width="100%" height="100%">${grid}${ticks}${series
-    .map((arr, i) => {
-      if (!arr.length) return "";
-      const path = line(arr),
-        color = i ? "#5be7b4" : "#a18afb";
-      const last = arr.at(-1);
-      return `<defs><linearGradient id="fill${i}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity=".16"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-      <path d="${path}L${x(last[0])} ${y(0)}H${x(arr[0][0])}Z" fill="url(#fill${i})"/>
-      <path d="${path}" stroke="${color}" fill="none" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="${x(last[0])}" cy="${y(last[key])}" r="3.3" fill="${color}"/>`;
-    })
-    .join("")}</svg><div id="marker"></div><div id="tip"></div>`;
+  const path = line(points);
+  const last = points.at(-1);
+  el.innerHTML = `<svg width="100%" height="100%">${grid}${ticks}
+    <defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="var(--mint)" stop-opacity=".16"/><stop offset="100%" stop-color="var(--mint)" stop-opacity="0"/></linearGradient></defs>
+    <path d="${path}L${x(last[0])} ${y(0)}H${x(points[0][0])}Z" fill="url(#fill)"/>
+    <path d="${path}" stroke="var(--mint)" fill="none" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(last[0])}" cy="${y(last[key])}" r="3.3" fill="var(--mint)"/></svg><div id="marker"></div><div id="tip"></div>`;
   el.onpointermove = (e) => {
     const pos = Math.max(
       left,
@@ -466,18 +435,18 @@ function draw() {
     const tip = $("#tip"),
       marker = $("#marker");
     marker.style.cssText = `left:${pos}px;height:${h}px;top:${top}px;display:block`;
-    tip.innerHTML =
-      `<small>${clock(t)}</small>` +
-      series
-        .map((a, i) => {
-          if (!a.length || t > a.at(-1)[0] + 1000 || t < a[0][0] - 1000)
-            return "";
-          const point = a.reduce((p, q) =>
-            Math.abs(p[0] - t) < Math.abs(q[0] - t) ? p : q,
-          );
-          return `<div class="${i ? "b" : "a"}"><i></i>${esc(meta(i).build)} <b>${fmt(point[key])} ${key === 1 ? "MiB" : "FPS"}</b></div>`;
-        })
-        .join("");
+    let lo = 0,
+      hi = points.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (points[m][0] < t) lo = m + 1;
+      else hi = m;
+    }
+    const point =
+      lo && t - points[lo - 1][0] < points[lo][0] - t
+        ? points[lo - 1]
+        : points[lo];
+    tip.innerHTML = `<small>${clock(point[0])}</small><div>${chart === "memory" ? "Memory" : "Frame rate"} <b>${fmt(point[key])} ${key === 1 ? "MiB" : "FPS"}</b></div>`;
     tip.style.cssText = `display:block;left:${Math.max(0, Math.min(pos + 14 > width - 200 ? pos - 210 : pos + 14, width - 190))}px`;
   };
   el.onpointerleave = () => {
@@ -487,40 +456,28 @@ function draw() {
 
 function inspectTable(mode, brief = false) {
   const render = mode === "renders";
-  const maps = reports.map((r) => r.summary[mode]);
-  const all = [...new Set(maps.flatMap((m) => Object.keys(m)))];
-  const val = (name, i) =>
-    Object.hasOwn(maps[i], name)
-      ? maps[i][name][render ? "updates" : "mean"]
-      : null;
-  all.sort((a, b) => (val(b, 1) ?? -1) - (val(a, 1) ?? -1));
-  const names = brief
-    ? all.slice(0, 5)
-    : all.filter((name) => name.toLowerCase().includes(filter.toLowerCase()));
-  const max = Math.max(
-    1,
-    ...names.flatMap((name) => [val(name, 0), val(name, 1)]),
-  );
-  const metric = (v, n = 0) =>
-    v == null ? "—" : fmt(v, n) + (render ? "" : " ms");
-  const rows = names
-    .map((name) => {
-      const a = val(name, 0),
-        b = val(name, 1),
-        item = Object.hasOwn(maps[1], name) ? maps[1][name] : null;
-      const detail = brief
-        ? ""
-        : render
-          ? `<td>${fmt(item?.mounts)}</td><td>${fmt(item?.timing.mean, 2)} ms</td><td>${fmt(item?.timing.total, 2)} ms</td>`
-          : `<td>${fmt(item?.count)}</td><td>${fmt(item?.p95)} ms</td>`;
-      return `<tr data-${render ? "component" : "screen"}="${esc(name)}" tabindex="0"><td><div class="rowname">${icon(render ? "code" : "screens", 15)}<strong>${esc(name)}</strong></div></td>
-      <td class="bars"><span class="a" style="width:${(100 * a) / max}%"></span><span class="b" style="width:${(100 * b) / max}%"></span></td>
-      <td>${metric(a)}</td><td class="bright">${metric(b)}</td><td>${delta(a, b, false, compatible())}</td>${detail}</tr>`;
-    })
+  const items = Object.entries(selected()[mode]);
+  const value = (row) => (render ? row.updates : row.mean);
+  items.sort((a, b) => value(b[1]) - value(a[1]));
+  const matches = brief
+    ? items.slice(0, 5)
+    : items.filter(([name]) =>
+        name.toLowerCase().includes(filter.toLowerCase()),
+      );
+  const rows = matches
+    .map(
+      ([
+        name,
+        row,
+      ]) => `<tr data-${render ? "component" : "screen"}="${esc(name)}" tabindex="0">
+    <td><div class="rowname">${icon(render ? "code" : "screens", 15)}<strong>${esc(name)}</strong></div></td>
+    <td>${render ? row.updates : row.count}</td>
+    <td>${fmt(render ? row.timing.mean : row.mean, 2)} ms</td>
+    ${brief ? "" : `<td>${fmt(render ? row.timing.p95 : row.p95, 2)} ms</td>${render ? `<td>${row.mounts}</td><td>${fmt(row.timing.total, 2)} ms</td>` : ""}`}</tr>`,
+    )
     .join("");
-  return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${render ? "Component re-renders" : "Screen load times"}</h2>` : `<label class="search">${icon("search", 16)}<input type="search" id="search" autocomplete="off" placeholder="Find a ${render ? "component" : "screen"}…" value="${esc(filter)}"></label>`}
-    ${brief ? `<button class="link" data-nav="${mode}">View all ${icon("arrow", 14)}</button>` : `<span class="muted">${all.length} ${render ? "components" : "screens"}</span>`}</div>
-    <div class="results">${!rows ? empty(filter ? "No matches" : render ? "No component renders yet" : "No screen measurements yet") : `<div class="overflow"><table><thead><tr><th>${render ? "Component" : "Screen"}</th><th class="bars"></th><th class="a"><i></i>Base</th><th class="b"><i></i>New</th><th>Change</th>${brief ? "" : render ? "<th>B mounts</th><th>B avg.</th><th>B total</th>" : "<th>B opens</th><th>B p95</th>"}</tr></thead><tbody>${rows}</tbody></table></div>`}</div></section>`;
+  return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${titles[mode]}</h2><button class="link" data-nav="${mode}">View all ${icon("arrow", 14)}</button>` : `<label class="search">${icon("search", 16)}<input type="search" id="search" placeholder="Find a ${render ? "component" : "screen"}…" value="${esc(filter)}"></label><span class="muted">${items.length} ${render ? "components" : "screens"}</span>`}</div>
+  <div class="results">${rows ? `<div class="overflow"><table><thead><tr><th>${render ? "Component" : "Screen"}</th><th>${render ? "Updates" : "Opens"}</th><th>Mean</th>${brief ? "" : "<th>p95</th>" + (render ? "<th>Mounts</th><th>Total</th>" : "")}</tr></thead><tbody>${rows}</tbody></table></div>` : empty(!brief && filter ? "No matches" : waitingFor[mode])}</div></section>`;
 }
 
 const code = (s) =>
@@ -530,7 +487,7 @@ function plugins() {
     .catalog()
     .map((p) => [p.name, p.description, p.example]);
   return (
-    pageTitle("Plugins", switcher()) +
+    pageTitle("Plugins") +
     `<section class="panel tableBox"><div class="panelHead"><h2>Plugin metrics</h2></div>
     ${
       selected().metrics.length
@@ -545,28 +502,19 @@ function plugins() {
     <section class="panel prose"><h2>Local WebAssembly analyzer</h2><p>Runs in a temporary worker with four numeric metrics. No host imports. Select frame-ms.wasm to compute milliseconds per frame.</p><div class="chips"><label class="outline">Run .wasm<input type="file" id="wasm" accept=".wasm" hidden></label><span id="wasmResult"></span></div></section>
     <div class="two integrations">${examples.map(([name, desc, s]) => `<section class="panel prose"><h2>${name}</h2><p>${desc}</p>${code(s)}</section>`).join("")}</div>
     <section class="panel prose"><h2>Local HTTP API · v1</h2><p>External tools can read the same JSON as this inspector. Send batches to POST /api/v1/events using a unique session ID. See README.md for the event schema.</p>
-    ${code(`curl ${location.origin}/api/v1/sessions\ncurl ${location.origin}/api/v1/summary/${ids[side]}\ncurl ${location.origin}/api/v1/events/${ids[side]}/render`)}</section>`
+    ${code(`curl ${location.origin}/api/v1/sessions\ncurl ${location.origin}/api/v1/summary/${sessionId}\ncurl ${location.origin}/api/v1/events/${sessionId}/render`)}</section>`
   );
 }
 
 function sessionsPage() {
   return (
-    pageTitle(
-      "Sessions",
-      ids.length
-        ? `<button class="outline" data-inspect="series">${icon("compare", 16)}Compare all runs</button>`
-        : "",
-    ) +
-    `<section class="panel tableBox"><div class="overflow"><table class="sessiontable"><thead><tr><th>Build</th><th>Device</th><th>Source</th><th>Recorded</th><th>Set as</th><th></th></tr></thead><tbody>${sessions
+    pageTitle("Sessions") +
+    `<section class="panel tableBox"><div class="overflow"><table class="sessiontable"><thead><tr><th>Build</th><th>Device</th><th>Source</th><th>Recorded</th><th></th></tr></thead><tbody>${sessions
       .map(
-        (
-          s,
-        ) => `<tr><td><strong>${esc(s.build)}</strong>${s.active ? " · Live" : ""}</td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${date(s.created)}</td><td>
-    ${[0, 1].map((i) => `<button class="assign ${ids[i] === s.id ? (i ? "selected b" : "selected a") : ""}" data-assign="${i}" data-id="${s.id}">${i ? "B" : "A"}</button>`).join("")}</td>
-    <td><button class="icon" aria-label="Delete session" data-remove="${s.id}">${icon("trash", 15)}</button></td></tr>`,
+        (s) => `<tr>
+  <td><button class="link" data-select="${s.id}">${esc(s.build)} ${s.active ? "· Live" : ""} ${icon("right", 14)}</button></td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${date(s.created)}</td><td><button class="icon" aria-label="Delete session" data-remove="${s.id}">${icon("trash", 15)}</button></td></tr>`,
       )
-      .join("")}</tbody></table></div></section>
-    <p class="note">Select a baseline (A) and a candidate (B). Choose the same recording twice to inspect a single session.</p>`
+      .join("")}</tbody></table></div></section>`
   );
 }
 
@@ -613,7 +561,7 @@ function eventRows() {
 }
 function logs() {
   return (
-    pageTitle(titles[view], switcher()) +
+    pageTitle(titles[view]) +
     inspector.logTools(view) +
     `<section class="panel tableBox">
     <div class="panelHead"><label class="search">${icon("search", 16)}<input type="search" id="search" autocomplete="off" placeholder="Filter loaded events…" value="${esc(filter)}"></label><span class="muted">${events.length} of ${selected().counts[kinds[view]] || 0}</span></div>
@@ -623,32 +571,18 @@ function logs() {
 function render() {
   renderedView = view;
   shell();
-  if (!reports.length) {
+  if (!report) {
     $("#main").innerHTML =
       view === "sessions" && sessions.length ? sessionsPage() : waitingPage();
     return;
   }
-  const dropped = reports.some((r) => r.summary.dropped);
   const notices = [
-    !compatible()
-      ? "Different data sources. Percentage comparisons are disabled."
-      : null,
-    !same() && meta(0).device !== meta(1).device
-      ? "These sessions used different devices."
-      : null,
-    compatible() &&
-    summary(0).startup_kind &&
-    summary(1).startup_kind &&
-    summary(0).startup_kind !== summary(1).startup_kind
-      ? "Different startup metrics. The startup delta is unavailable."
-      : null,
-    reports.some((r) => r.summary.evicted)
+    selected().evicted
       ? "Older events have expired. Metrics reflect the retained history."
       : null,
-    same()
-      ? "Inspecting one session. Select another build to see changes."
+    selected().dropped
+      ? "The agent dropped events. This report is incomplete."
       : null,
-    dropped ? "The agent dropped events. This report is incomplete." : null,
   ].filter(Boolean);
   const warning = notices.length
     ? `<p class="notice">${notices.join(" ")}</p>`
@@ -661,12 +595,10 @@ function render() {
   else {
     html =
       pageTitle(
-        view === "compare" ? "Build comparison" : titles[view],
+        titles[view],
         `<button class="outline" data-action="export">${icon("export", 16)}Export report</button>`,
-      ) +
-      pair() +
-      warning;
-    if (view === "compare")
+      ) + warning;
+    if (view === "overview")
       html +=
         kpis() +
         chartPanel() +
@@ -697,14 +629,14 @@ function dialog(title, content, wide = false) {
   if (!el.open) el.showModal();
   el.scrollTop = 0;
 }
-function showSessionList(i) {
+function showSessionList() {
   dialog(
-    "Select " + (i ? "candidate" : "baseline"),
+    "Select a session",
     sessions
       .map(
         (
           s,
-        ) => `<button class="option ${ids[i] === s.id ? "chosen" : ""}" data-id="${s.id}" data-assign="${i}">
+        ) => `<button class="option ${sessionId === s.id ? "chosen" : ""}" data-select="${s.id}">
     <div><b>${esc(s.build)}</b><small>${esc(s.device)} · ${s.source}</small></div>${date(s.created)}</button>`,
       )
       .join(""),
@@ -727,24 +659,20 @@ function showEvent(e) {
 }
 
 function showScreen(name) {
+  const row = selected().screens[name];
   dialog(
     name,
-    reports
-      .map(({ summary: s }, i) => {
-        const row = Object.hasOwn(s.screens, name) ? s.screens[name] : null;
-        return `<h3 class="${i ? "b" : "a"}"><i></i>${esc(meta(i).build)}</h3><p>${row ? `${row.count} opens · Avg ${fmt(row.mean)} ms · p95 ${fmt(row.p95)} ms` : "No measurements"}</p>`;
-      })
-      .join(""),
+    `<p>${row.count} opens · Avg ${fmt(row.mean)} ms · p95 ${fmt(row.p95)} ms</p>`,
   );
 }
 
 async function component(name, more = false) {
   renderName = name;
-  const id = ids[side];
+  const id = sessionId;
   const r = await get(
     `/events/${id}/render?name=${encodeURIComponent(name)}${more ? "&before=" + renderCursor : ""}`,
   );
-  if (id !== ids[side] || renderName !== name) return;
+  if (id !== sessionId || renderName !== name) return;
   renderEvents = more ? renderEvents.concat(r.events) : r.events;
   renderCursor = r.before;
   const c = Object.hasOwn(selected().renders, name)
@@ -753,7 +681,7 @@ async function component(name, more = false) {
   const previous = $(".dcontent")?.scrollTop;
   dialog(
     name,
-    `<div class="componentHead">${switcher()}</div>${
+    `${
       c
         ? `<p>${c.mounts} mount${c.mounts === 1 ? "" : "s"} · ${c.updates} update${c.updates === 1 ? "" : "s"} · ${fmt(c.timing.total, 2)} ms total · ${fmt(c.timing.p95, 2)} ms p95</p>
     <div class="chips">${Object.entries(c.reasons)
@@ -811,13 +739,13 @@ async function load(fresh = false) {
   if (!fresh && online && JSON.stringify(sessions) === JSON.stringify(list))
     return;
   if (!fresh && $("#dialog").open) return;
-  const live = list.filter((s) => s.active);
-  const pinned = ids.map((id) => list.find((s) => s.id === id)).filter(Boolean);
-  if (!pinned.length) autoSelect = true;
-  if (autoSelect && !live.length) {
+  const pinned = list.find((s) => s.id === sessionId);
+  if (!pinned) autoSelect = true;
+  const next = autoSelect ? list.find((s) => s.active) : pinned;
+  if (!next) {
     sessions = list;
-    ids = [];
-    reports = [];
+    sessionId = undefined;
+    report = undefined;
     events = [];
     filter = "";
     inspector.reset();
@@ -827,27 +755,11 @@ async function load(fresh = false) {
     render();
     return;
   }
-  const next = autoSelect
-    ? [live[1] || live[0], live[0]]
-    : [pinned[0], pinned[1] || pinned[0]];
-  const target = next[side].id;
-  const changed = next.some(
-    (s, i) => s.id !== ids[i] || s.revision !== meta(i)?.revision,
-  );
-  const cache = new Map();
-  const fetchSummary = (id) => {
-    if (!cache.has(id)) cache.set(id, get("/summary/" + id));
-    return cache.get(id);
-  };
-  const results = await Promise.all([
-    ...next.map((s, i) =>
-      !fresh &&
-      reports[i] &&
-      s.id === ids[i] &&
-      s.revision === meta(i)?.revision
-        ? reports[i]
-        : fetchSummary(s.id),
-    ),
+  const target = next.id;
+  const changed =
+    target !== report?.session.id || next.revision !== meta()?.revision;
+  const [summary, page, details] = await Promise.all([
+    fresh || changed ? get("/summary/" + target) : report,
     kinds[view] && (fresh || changed)
       ? get(`/events/${target}/${kinds[view]}?${inspector.filterBy()}`)
       : null,
@@ -861,12 +773,12 @@ async function load(fresh = false) {
   )
     return;
   sessions = list;
-  ids = next.map((s) => s.id);
-  reports = results.slice(0, 2);
-  inspector.accept(results[3]);
-  if (results[2]) {
-    events = results[2].events;
-    cursor = results[2].before;
+  sessionId = target;
+  report = summary;
+  inspector.accept(details);
+  if (page) {
+    events = page.events;
+    cursor = page.before;
   }
   online = true;
   render();
@@ -874,7 +786,7 @@ async function load(fresh = false) {
 function failure(err) {
   if (online) toast(err.message);
   online = false;
-  if (reports.length) shell();
+  if (report) shell();
   else $("#main").innerHTML = empty("Unable to connect. Retrying…");
 }
 function navigate(key, keepSettings = false) {
@@ -914,7 +826,7 @@ async function click(e) {
     return;
   }
   if (d.nav) return navigate(d.nav);
-  if (d.pick) return showSessionList(+d.pick);
+  if (d.action === "pick") return showSessionList();
   if (d.component) return component(d.component);
   if (d.screen) return showScreen(d.screen);
   if (d.at) return nearby(button);
@@ -929,18 +841,11 @@ async function click(e) {
     $("#dialog").close();
     return load(true);
   }
-  if (d.assign) {
+  if (d.select) {
+    sessionId = d.select;
     autoSelect = false;
-    if (!ids.length) ids = [d.id, d.id];
-    ids[+d.assign] = d.id;
-    $("#dialog").close();
-    return load(true);
-  }
-  if (d.side) {
-    side = +d.side;
-    inspector.reset();
-    if ($("#dialog").open) return component(renderName);
-    return load(true);
+    polling = true;
+    return navigate(view === "sessions" ? homeScreen() : view);
   }
   if (d.chart) {
     chart = d.chart;
@@ -971,10 +876,6 @@ async function click(e) {
     case "close":
       $("#dialog").close();
       break;
-    case "swap":
-      autoSelect = false;
-      ids.reverse();
-      return load(true);
     case "pause":
       polling = !polling;
       shell();
@@ -991,11 +892,11 @@ async function click(e) {
       break;
     case "more": {
       const current = view,
-        id = ids[side];
+        id = sessionId;
       const page = await get(
         `/events/${id}/${kinds[view]}?before=${cursor}&${inspector.filterBy()}`,
       );
-      if (view !== current || id !== ids[side]) return;
+      if (view !== current || id !== sessionId) return;
       events.push(...page.events);
       cursor = page.before;
       polling = false;
@@ -1007,18 +908,11 @@ async function click(e) {
     case "export": {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
-        new Blob(
-          [
-            JSON.stringify(
-              { version: 1, baseline: reports[0], candidate: reports[1] },
-              null,
-              2,
-            ),
-          ],
-          { type: "application/json" },
-        ),
+        new Blob([JSON.stringify({ version: 2, ...report }, null, 2)], {
+          type: "application/json",
+        }),
       );
-      a.download = "pulse-" + ids.join("-") + ".json";
+      a.download = "pulse-" + sessionId + ".json";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       break;
@@ -1085,7 +979,7 @@ async function nearby(row) {
     return;
   }
   const at = Number(row.dataset.at);
-  const items = await get(`/activity/${ids[side]}?at=${at}`);
+  const items = await get(`/activity/${sessionId}?at=${at}`);
   if (!row.isConnected) return;
   $("#dialog .activity")?.remove();
   $("#dialog .expanded")?.classList.remove("expanded");

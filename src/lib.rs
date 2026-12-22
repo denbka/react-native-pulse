@@ -150,14 +150,6 @@ impl ServerState {
                     Err(e) => return error(400, &e.to_string()),
                 }
             }
-            (Method::Get, ["api", "v1", "series"]) => {
-                let a = param("a").unwrap_or_default();
-                let b = param("b").unwrap_or_default();
-                match series::report(&self.live, &a, &b) {
-                    Ok(v) => v,
-                    Err(e) => return error(400, &e.to_string()),
-                }
-            }
             (Method::Get, ["api", "v1", "sessions"]) => {
                 let mut sessions = self.live.list()?;
                 // Only traffic received by this process can make a recording live.
@@ -389,7 +381,7 @@ pub fn run_cli() -> Result<()> {
     let path = std::env::var("PULSE_DB").unwrap_or_else(|_| "pulse.sqlite".into());
     match args.first().map(String::as_str) {
         Some("check") => return budget::check(&args[1..]),
-        Some("compare" | "runs" | "mcp" | "run") => return automation::cli(&args, &path),
+        Some("runs" | "mcp" | "run") => return automation::cli(&args, &path),
         Some("import") if args.len() == 4 => {
             if std::fs::metadata(&args[3])?.len() > profile::MAX_BYTES as u64 {
                 return Err("file exceeds 16 MiB".into());
@@ -404,7 +396,7 @@ pub fn run_cli() -> Result<()> {
         Some("android") => return android::run(&args[1..], &path),
         None | Some("serve") => {}
         _ => {
-            println!("pulse-rn serve | android PACKAGE BUILD [SECONDS] | mcp [scenario.json] | run scenario.json | runs IDS | compare IDS IDS | check BASE.json NEW.json BUDGET.json | import ID cpu|crash PATH\nPULSE_PORT={port} PULSE_DB={path}");
+            println!("pulse-rn serve | android PACKAGE BUILD [SECONDS] | mcp [scenario.json] | run scenario.json | runs IDS | check RUNS.json BUDGET.json | import ID cpu|crash PATH\nPULSE_PORT={port} PULSE_DB={path}");
             return Ok(());
         }
     }

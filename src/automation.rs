@@ -158,11 +158,6 @@ fn tools(allow: bool) -> Value {
             "session",
         ),
         (
-            "compare_builds",
-            "Compare two comma-separated lists of session IDs",
-            "baseline,candidate",
-        ),
-        (
             "start_recording",
             "Bookmark the current ingestion position in an active session",
             "session",
@@ -214,9 +209,6 @@ impl Service {
                 return Ok(
                     json!({"android":output("adb",&["devices","-l"]),"ios":output("xcrun",&["simctl","list","devices","booted"])}),
                 );
-            }
-            "pulse_compare_builds" => {
-                return series::report(db, arg("baseline")?, arg("candidate")?)
             }
             "pulse_run_scenario" => {
                 return execute(
@@ -308,11 +300,7 @@ pub fn cli(args: &[String], path: &str) -> Result<()> {
         }
         [cmd, scenario] if cmd == "run" => execute(&db, Path::new(scenario))?,
         [cmd, ids] if cmd == "runs" => serde_json::to_value(series::runs(&db, ids)?)?,
-        [cmd, a, b] if cmd == "compare" => series::report(&db, a, b)?,
-        _ => return Err(
-            "expected mcp [scenario.json], run SCENARIO.json, runs ID,... or compare ID,... ID,..."
-                .into(),
-        ),
+        _ => return Err("expected mcp [scenario.json], run SCENARIO.json or runs ID,...".into()),
     };
     println!("{}", serde_json::to_string_pretty(&v)?);
     Ok(())
