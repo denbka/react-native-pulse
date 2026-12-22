@@ -135,6 +135,7 @@ async fn preview(
     id: String,
     area: String,
     expanded: Option<Vec<Vec<String>>>,
+    target: Option<pulse_rn::PreviewTarget>,
 ) -> Result<serde_json::Value, String> {
     if area == "cancel" {
         state.cancel();
@@ -142,7 +143,7 @@ async fn preview(
     }
     let bridge = state.inner().clone();
     tokio::task::spawn_blocking(move || {
-        bridge.read_expanded(id, area, expanded.unwrap_or_default())
+        bridge.read_targeted(id, area, expanded.unwrap_or_default(), target)
     })
     .await
     .map_err(|e| e.to_string())?

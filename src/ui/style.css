@@ -1929,6 +1929,37 @@ pre {
   font-size: 13px;
   color: var(--soft);
 }
+.liveLocation {
+  margin: 0 20px 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.liveLocation code {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--mono);
+}
+.liveMore,
+.liveMore form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.liveMore input {
+  width: 9em;
+  font: 12px var(--mono);
+  padding: 4px 6px;
+}
+.liveTree .liveMore {
+  margin: 6px 0 10px min(50%, calc(25px + var(--level) * 14px));
+}
+.liveTree [data-page] code {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .liveTree {
   max-height: 59vh;
   overflow: auto;

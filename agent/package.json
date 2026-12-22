@@ -12,6 +12,7 @@
     "errors.js",
     "network.js",
     "preview.js",
+    "tree.js",
     "recorders.js",
     "renders.js",
     "reanimated.js",

@@ -162,11 +162,15 @@
         body: JSON.stringify({
           id: session.id,
           ticket: request.ticket,
-          data: { stores, filtered: !!control && session.id === "smoke" },
+          data:
+            typeof value === "function"
+              ? value(request)
+              : { stores, filtered: !!control && session.id === "smoke" },
         }),
       });
       if (!delivery.ok) throw Error("Preview delivery failed");
       await ready('#main [data-live="refresh"]:enabled');
+      if (typeof value === "function") return;
       return ready(`.liveTree [data-branch][aria-expanded="${!!value}"]`);
     }
     find("#rail [data-nav=state]").click();
@@ -220,6 +224,56 @@
     queryState("");
     if (slices().querySelectorAll(".branch").length !== 33)
       throw Error("Search lost collapsed branches");
+    stage("checking pages, direct array access and return to the full tree");
+    const pageData = ({ target }) => {
+      const list = {
+        kind: "Array",
+        size: 4500,
+        next: 1024,
+        children: [["0", { value: "start" }]],
+      };
+      const root = { kind: "Object", children: [["rows.v2", list]] };
+      if (!target) return { stores: [{ name: "Redux", root }], limited: true };
+      if (target.source !== "Redux" || target.path[0] !== "rows.v2")
+        throw Error("Wrong target");
+      if (target.path.length === 1 && target.offset === 1024)
+        return {
+          targeted: true,
+          stores: [
+            {
+              name: "Redux",
+              root: {
+                kind: "Array",
+                size: 4500,
+                children: [["1024", { value: "next-page" }]],
+              },
+            },
+          ],
+        };
+      if (target.path[1] === "4499" && target.offset === 0)
+        return {
+          targeted: true,
+          stores: [{ name: "Redux", root: { value: "last-row" } }],
+        };
+      throw Error("Unexpected paging request");
+    };
+    find('[data-live="refresh"]').click();
+    await liveTree("state", pageData);
+    find(".liveMore [data-page]").click();
+    await liveTree("state", pageData);
+    if (
+      !find(".liveTree").textContent.includes("next-page") ||
+      !find(".liveLocation").textContent.includes("rows.v2")
+    )
+      throw Error("Page not rendered");
+    find('[data-live="back"]').click();
+    await liveTree("state", pageData);
+    const jump = find(".liveMore form");
+    jump.querySelector("input").value = "4499";
+    jump.querySelector("button").click();
+    await liveTree("state", pageData);
+    if (!find(".liveTree").textContent.includes("last-row"))
+      throw Error("Array index not rendered");
     find("#rail [data-nav=storage]").click();
     for (const area of ["storage", "keychain", "keystore"]) {
       if (area !== "storage") find(`#main [data-nav="${area}"]`).click();

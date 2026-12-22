@@ -76,6 +76,8 @@ Open **State** to inspect connected Redux, Zustand and other stores. Use `pulse.
 
 **State** and **Storage** expand the available branches. Live trees require `__DEV__` and a local HTTP loopback connection. The desktop receives unredacted data in memory. Use test data only. Live snapshots stay out of SQLite and exports.
 
+Large trees load in pages. Select **Next page** to continue a list, enter a zero-based array index and select **Go to index**, or select **Open value** for a very long string or a deeply nested object. Search covers the loaded page. **Back** reads the current data again. A changing list may have different entries at the same indexes.
+
 Use `liveState: false` or `liveStorage: false` to block the corresponding tree, and `dangerAccess: false` to block live Keychain and Keystore values. Restrict state leaves with `statePaths: ['Redux.ui.theme', 'Cart.items.#.name']`. An empty app list blocks all state readers. The legacy `allowStatePath(path)` predicate runs before visiting each property. For an app-owned storage view, supply `previewEntries: () => ({theme: readTheme()})` to the storage adapter. This replaces automatic enumeration. Only return test data.
 
 For multiple allowed fields under the same prefix you can use `statePaths: { 'Redux.ui': ['theme', 'locale'], 'Cart.items.#': ['name'] }`. If you only need a live projection of a store, call `pulse?.inspectStorage('Preferences', () => ({theme: readTheme()}))`. The agent only invokes this callback while the corresponding tree is requested. It does not wrap any methods.

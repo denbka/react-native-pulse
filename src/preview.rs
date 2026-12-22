@@ -1,7 +1,7 @@
 //! One outstanding request from the native inspector. No read endpoint, cache,
 //! database record or history. Results are delivered directly to the waiting window.
 use crate::model::valid_id;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -25,6 +25,24 @@ impl Protocol {
     }
 }
 
+/// Address of one branch or the next page, scoped to a single live request.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewTarget {
+    pub source: String,
+    #[serde(default)]
+    pub path: Vec<String>,
+    #[serde(default)]
+    pub offset: u32,
+}
+
+impl PreviewTarget {
+    fn valid(&self) -> bool {
+        self.path.len() <= 128
+            && self.source.len() + self.path.iter().map(String::len).sum::<usize>() <= 16 * 1024
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Preview(Arc<Mutex<Slot>>);
 
@@ -37,6 +55,7 @@ struct Request {
     id: String,
     area: String,
     expanded: Vec<Vec<String>>,
+    target: Option<PreviewTarget>,
     sent: Option<Protocol>,
     reply: mpsc::SyncSender<Value>,
 }
@@ -61,7 +80,19 @@ impl Preview {
         area: String,
         expanded: Vec<Vec<String>>,
     ) -> Result<Value, String> {
+        self.read_targeted(id, area, expanded, None)
+    }
+    pub fn read_targeted(
+        &self,
+        id: String,
+        area: String,
+        expanded: Vec<Vec<String>>,
+        target: Option<PreviewTarget>,
+    ) -> Result<Value, String> {
         if !valid_id(&id)
+            || target
+                .as_ref()
+                .is_some_and(|t| !t.valid() || !expanded.is_empty())
             || !matches!(area.as_str(), "state" | "storage" | "keychain" | "keystore")
             || expanded.len() > 64
             || expanded
@@ -78,6 +109,7 @@ impl Preview {
                 id,
                 area,
                 expanded,
+                target,
                 sent: None,
                 reply,
             });
@@ -101,7 +133,14 @@ impl Preview {
             return;
         };
         let mut message = json!({"ticket":ticket,"area":req.area});
-        if protocol == Protocol::Branches {
+        if let Some(target) = &req.target {
+            if protocol != Protocol::Full {
+                let _ = req.reply.try_send(json!({"stores":[],"legacy":true}));
+                slot.request = None;
+                return;
+            }
+            message["target"] = json!(target);
+        } else if protocol == Protocol::Branches {
             // v1 secure readers required a separate user opt-in. Never run
             // those callbacks automatically when a tab opens or refreshes.
             if matches!(req.area.as_str(), "keychain" | "keystore") {
@@ -147,9 +186,18 @@ mod tests {
         area: &'static str,
         expanded: Vec<Vec<String>>,
     ) -> std::thread::JoinHandle<Result<Value, String>> {
+        targeted(bridge, area, expanded, None)
+    }
+    fn targeted(
+        bridge: &Preview,
+        area: &'static str,
+        expanded: Vec<Vec<String>>,
+        target: Option<PreviewTarget>,
+    ) -> std::thread::JoinHandle<Result<Value, String>> {
         let other = bridge.clone();
-        let worker =
-            std::thread::spawn(move || other.read_expanded("phone".into(), area.into(), expanded));
+        let worker = std::thread::spawn(move || {
+            other.read_targeted("phone".into(), area.into(), expanded, target)
+        });
         for _ in 0..200 {
             if bridge.0.lock().unwrap().request.is_some() {
                 return worker;
@@ -210,6 +258,44 @@ mod tests {
             worker.join().unwrap().unwrap(),
             json!({"stores":[],"off":true,"legacy":true})
         );
+    }
+
+    #[test]
+    fn branch_location_is_bounded_and_only_sent_to_one_matching_full_reader() {
+        let bridge = Preview::default();
+        let target = PreviewTarget {
+            source: "Redux".into(),
+            path: vec!["a.b".into(), "項目".into()],
+            offset: 1024,
+        };
+        let worker = targeted(&bridge, "state", vec![], Some(target.clone()));
+        let mut heartbeat = json!({});
+        bridge.attach("unrelated", Protocol::Full, &mut heartbeat);
+        assert_eq!(heartbeat, json!({}));
+        bridge.attach("phone", Protocol::Full, &mut heartbeat);
+        assert_eq!(heartbeat["preview"]["target"], json!(target));
+        let mut duplicate = json!({});
+        bridge.attach("phone", Protocol::Full, &mut duplicate);
+        assert_eq!(duplicate, json!({}));
+        bridge.cancel();
+        assert!(worker.join().unwrap().is_err());
+        let worker = targeted(&bridge, "storage", vec![], Some(target.clone()));
+        bridge.attach("phone", Protocol::Branches, &mut duplicate);
+        assert_eq!(duplicate, json!({}));
+        assert_eq!(worker.join().unwrap().unwrap()["legacy"], true);
+        for path in [vec![String::new(); 129], vec!["s".repeat(16384)]] {
+            let invalid = PreviewTarget {
+                path,
+                ..target.clone()
+            };
+            let result =
+                bridge.read_targeted("phone".into(), "state".into(), vec![], Some(invalid));
+            assert_eq!(result.unwrap_err(), "Invalid preview");
+        }
+        assert!(serde_json::from_value::<PreviewTarget>(
+            json!({"source":"Preferences","offset":-1})
+        )
+        .is_err());
     }
 
     #[test]

@@ -6,7 +6,7 @@ mod capture;
 mod model;
 mod presence;
 mod preview;
-pub use preview::Preview;
+pub use preview::{Preview, PreviewTarget};
 mod profile;
 mod series;
 mod store;
@@ -28,6 +28,7 @@ pub fn standalone_agent() -> Vec<u8> {
     for (name, src) in [
         ("capture", include_str!("../agent/capture.js")),
         ("preview", include_str!("../agent/preview.js")),
+        ("tree", include_str!("../agent/tree.js")),
         ("delivery", include_str!("../agent/delivery.js")),
         ("serialize", include_str!("../agent/serialize.js")),
         ("network", include_str!("../agent/network.js")),

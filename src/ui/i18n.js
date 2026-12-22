@@ -2,6 +2,21 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  Back: ["Назад", "Zurück"],
+  "All entries": ["Все записи", "Alle Einträge"],
+  "Starting at": ["С позиции", "Ab Position"],
+  "Go to index": ["К индексу", "Zum Index"],
+  "Array index": ["Индекс массива", "Array-Index"],
+  "Open value": ["Открыть значение", "Wert öffnen"],
+  "Next page": ["Следующая страница", "Nächste Seite"],
+  "This entry is no longer available.": [
+    "Запись больше недоступна.",
+    "Dieser Eintrag ist nicht mehr verfügbar.",
+  ],
+  "Open a value or go to the next page to see more.": [
+    "Откройте значение или перейдите на следующую страницу, чтобы увидеть остальные данные.",
+    "Öffne einen Wert oder gehe zur nächsten Seite, um mehr zu sehen.",
+  ],
   "Only skipped events reported": [
     "Только отчёт о пропусках",
     "Nur ausgelassene Ereignisse gemeldet",

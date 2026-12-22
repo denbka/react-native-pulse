@@ -40,8 +40,8 @@ function preview(t, options = {}) {
     agent,
     history,
     versions,
-    read: async (area) => {
-      request = { area, ticket: ++ticket };
+    read: async (area, target) => {
+      request = { area, ticket: ++ticket, target };
       agent.mark("refresh");
       await agent.flush();
       await new Promise((resolve) => setImmediate(resolve));
@@ -394,4 +394,149 @@ test("Redux names cannot bypass a custom predicate or grant access to a primitiv
   );
   assert.equal(children[0][1].restricted, true);
   assert.doesNotMatch(JSON.stringify(data), /hidden|excluded/);
+});
+
+test("paged trees leave other slices and stores readable and preserve every row", async (t) => {
+  const { agent, read, history } = preview(t);
+  const items = Array.from({ length: 6400 }, (_, i) => ({
+    number: i,
+    ok: false,
+  }));
+  let calls = 0;
+  agent.redux({
+    getState: () => ({ "a.b": items, tail: { label: "end-marker" } }),
+  });
+  agent.inspectState("Query", () => {
+    calls++;
+    return { status: "ok" };
+  });
+  const first = await read("state");
+  assert.equal(first.limited, true);
+  assert.equal(field(first.stores[0], "tail", "label").value, "end-marker");
+  assert.equal(field(first.stores[1], "status").value, "ok");
+  let page = field(first.stores[0], "a.b"),
+    count = 0;
+  assert.ok(page.next > 0);
+  for (;;) {
+    for (const [k, v] of page.children) {
+      assert.equal(k, String(count));
+      assert.equal(v.children[0][1].value, count++);
+    }
+    if (!page.next) break;
+    assert.equal(page.next, count);
+    const data = await read("state", {
+      source: "Redux",
+      path: ["a.b"],
+      offset: page.next,
+    });
+    assert.equal(data.targeted, true);
+    assert.equal(data.stores.length, 1);
+    assert.equal(data.stores[0].redux, undefined);
+    assert.ok(Buffer.byteLength(JSON.stringify(data)) < 8 * 1024 * 1024);
+    page = data.stores[0].root;
+  }
+  assert.equal(count, items.length);
+  assert.equal(calls, 1);
+  assert.doesNotMatch(history.join(""), /end-marker/);
+});
+
+test("targeted reads recheck ancestors and leaves without touching getters or prototypes", async (t) => {
+  let getters = 0,
+    denied = 0;
+  const { agent, read } = preview(t, {
+    statePaths: [
+      "Redux.safe.*.name",
+      "Redux.private.*",
+      "Redux.prefix.field",
+      "Redux.blocked.field",
+    ],
+    reduxSliceNames: true,
+    allowStatePath: (path) => {
+      if (path.at(-1) === "private") {
+        denied++;
+        return false;
+      }
+      if (path.includes("private"))
+        throw new Error("should have stopped at parent");
+      return true;
+    },
+  });
+  const safe = Object.create({ inherited: { name: "forbidden" } });
+  safe.good = { name: "yes", other: "forbidden" };
+  Object.defineProperty(safe, "internal", { value: { name: "forbidden" } });
+  Object.defineProperty(safe, "getter", {
+    enumerable: true,
+    get() {
+      getters++;
+      return { name: "forbidden" };
+    },
+  });
+  const state = {
+    safe,
+    private: { bad: "forbidden" },
+    prefix: "forbidden",
+    other: { value: "forbidden" },
+  };
+  const get = (path, offset = 0) =>
+    read("state", { source: "Redux", path, offset });
+  agent.redux({ getState: () => state });
+  assert.equal(
+    (await get(["safe", "good", "name"])).stores[0].root.value,
+    "yes",
+  );
+  assert.doesNotMatch(JSON.stringify(await get(["safe", "good"])), /forbidden/);
+  for (const path of [
+    ["safe", "inherited"],
+    ["safe", "getter"],
+    ["safe", "internal"],
+    ["safe", "good", "other"],
+    ["private", "bad"],
+    ["prefix"],
+    ["other"],
+    ["__proto__"],
+    ["constructor"],
+    ["blocked", "field"],
+    [0],
+    ["toString"],
+    Array(129).fill("a"),
+  ]) {
+    assert.deepEqual((await get(path)).stores, []);
+  }
+  assert.equal(getters, 0);
+  assert.equal(denied, 1);
+  assert.deepEqual((await get([], -1)).stores, []);
+});
+
+test("deep branches and long strings reopen in bounded, Unicode-safe pages", async (t) => {
+  const { agent, read } = preview(t);
+  const text = "a".repeat(65535) + "🪐" + "Ж".repeat(135000) + "✨";
+  let deep = { text };
+  for (let i = 0; i < 62; i++) deep = { deeper: deep };
+  agent.inspectState("Settings", () => ({ deep, text }));
+  const root = (await read("state")).stores[0];
+  const get = async (path, offset = 0) =>
+    (await read("state", { source: "Settings", path, offset })).stores[0].root;
+  assert.equal(field(root, "text").deferred, true);
+  let page = field(root, "deep");
+  const path = ["deep"];
+  while (page.children) {
+    path.push("deeper");
+    page = page.children[0][1];
+  }
+  assert.equal(page.deferred, true);
+  page = await get(path);
+  while (page.children) {
+    path.push(page.children[0][0]);
+    page = page.children[0][1];
+  }
+  assert.equal(path.length, 64);
+  let full = "";
+  do {
+    page = await get(path, full.length);
+    assert.ok(page.value.length > 0);
+    assert.doesNotMatch(page.value, /[\uD800-\uDBFF]$/);
+    full += page.value;
+    if (page.next) assert.equal(page.next, full.length);
+  } while (page.next);
+  assert.equal(full === text, true);
 });

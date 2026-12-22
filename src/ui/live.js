@@ -11,8 +11,8 @@ const previewPanel = (() => {
     currentDevice().active &&
     !currentDevice().capture?.pending &&
     !document.hidden;
-  const call = (area, id, expanded) =>
-    nativeDebugger("preview", { area, id, expanded });
+  const call = (area, id, expanded, target) =>
+    nativeDebugger("preview", { area, id, expanded, target });
   function clear() {
     const last = active;
     if (!last) return;
@@ -35,13 +35,49 @@ const previewPanel = (() => {
       return a.view === "state"
         ? tr("Live state is disabled in the agent.")
         : tr("Update the agent to 0.6.0 or later to inspect secure storage.");
-    if (limited) return tr("The snapshot is too large to display in full.");
+    if (a.target && !stores.length)
+      return tr("This entry is no longer available.");
+    if (limited)
+      return a.pages.length
+        ? tr("Open a value or go to the next page to see more.")
+        : tr("The snapshot is too large to display in full.");
     if (stores.length || (a.view === "state" && a.data.filtered)) return "";
     return a.view === "state"
       ? tr("Waiting for a connected store.")
       : tr(
           "Connect a storage library to the agent and perform a read or write.",
         );
+  }
+  function navigate(a, target, root = false) {
+    // Keep only addresses and the view position. Fetch fresh data on return.
+    if (target) {
+      a.stack.push({
+        target: a.target,
+        query: a.query,
+        scroll: a.node.querySelector(".liveTree")?.scrollTop,
+      });
+      a.target = target;
+      a.query = "";
+      a.restore = 0;
+    } else {
+      const previous = root ? a.stack.splice(0)[0] : a.stack.pop();
+      if (!previous) return;
+      a.target = previous.target;
+      a.query = previous.query;
+      a.restore = previous.scroll;
+    }
+    a.data = null;
+    a.error = false;
+    a.revealed.clear();
+    a.searchCollapsed.clear();
+    if (a.busy) a.pending = true;
+    else refresh();
+    paint();
+  }
+  function navigation(a) {
+    if (!a.target) return "";
+    const { source, path, offset } = a.target;
+    return `<div class="liveLocation"><button type="button" class="link" data-live="back">${tr("Back")}</button>${a.stack.length > 1 ? `<button type="button" class="link" data-live="root">${tr("All entries")}</button>` : ""}<code>${[source, ...path].map(esc).join(" › ")}${offset ? " · " + tr("Starting at") + " " + (offset + 1) : ""}</code></div>`;
   }
   function paint() {
     const a = active;
@@ -62,6 +98,20 @@ const previewPanel = (() => {
     const searching = !storage && query && !a.data?.legacy;
     const collapsed = searching ? a.searchCollapsed : a.collapsed;
     const revealed = new Map();
+    const pages = [];
+    function page(entry, path, depth = 0) {
+      if (a.data?.legacy || !(entry?.deferred || entry?.next)) return "";
+      const [source, ...keys] = path;
+      const index =
+        pages.push({ source, path: keys, offset: entry.next || 0 }) - 1;
+      if (entry.deferred)
+        return `<button type="button" class="branch" style="--level:${depth}" data-page="${index}"><span>${esc(path.at(-1))}</span><code>${tr("Open value")}</code></button>`;
+      const jump =
+        entry.kind === "Array" && entry.size > 0
+          ? `<form data-index="${index}"><input type="number" aria-label="${tr("Array index")}" required min="0" max="${esc(entry.size - 1)}" step="1" placeholder="0–${esc(entry.size - 1)}"><button type="submit" class="link">${tr("Go to index")}</button></form>`
+          : "";
+      return `<div class="liveMore" style="--level:${depth}"><button type="button" class="link" data-page="${index}">${tr("Next page")} · ${entry.next + 1}${entry.size != null ? " / " + esc(entry.size) : ""}</button>${jump}</div>`;
+    }
     const leaves = [],
       sliceGroups = [];
     function tree(entry, path, depth = 0, parentMatch = false) {
@@ -97,6 +147,7 @@ const previewPanel = (() => {
         !(key + " " + value).toLowerCase().includes(query)
       )
         return "";
+      if (entry.deferred && !restricted) return page(entry, path, depth);
       const tag = leaf && !masked ? "div" : "button";
       let attrs = restricted ? "data-restricted" : "";
       if (masked) {
@@ -106,11 +157,12 @@ const previewPanel = (() => {
       } else if (!leaf) {
         attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
       }
-      return `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>${open ? children : ""}`;
+      return `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>${open ? page(entry, path, depth) + children : ""}`;
     }
     const rows = stores
       .map((s) => {
         const root = s.root;
+        const path = [s.name, ...(a.target?.path || [])];
         if (root?.limited) limited = true;
         const slices = !storage && s.redux && root?.children;
         const branches = slices
@@ -126,7 +178,7 @@ const previewPanel = (() => {
           a.initialized.add(s.name);
         }
         const fields = root?.children
-          ?.map(([k, v]) => tree(v, [s.name, k]))
+          ?.map(([k, v]) => tree(v, [...path, k]))
           .filter(Boolean);
         let heading = `<h3>${esc(s.name)}</h3>`;
         if (slices) {
@@ -146,9 +198,10 @@ const previewPanel = (() => {
           : storage
             ? tr("Waiting for a read or write through this library.")
             : tr("No visible entries");
-        return `<section>${heading}${s.unavailable ? empty(tr("Unavailable")) : fields?.join("") || (root?.children ? empty(missing) : tree(root, [s.name]))}</section>`;
+        return `<section>${heading}${root?.children ? page(root, path) : ""}${s.unavailable ? empty(tr("Unavailable")) : fields?.join("") || (root?.children ? empty(missing) : tree(root, path))}</section>`;
       })
       .join("");
+    a.pages = pages;
     const message = status(a, stores, limited);
     const key = {
       state: "liveState",
@@ -161,7 +214,7 @@ const previewPanel = (() => {
       ? `<p class="liveNote">${tr("Recording filters limit this tree.")} ${currentDevice()?.capture ? `<button type="button" class="link" data-action="capture" data-enable="statePaths">${tr("Edit paths")}</button>` : ""}</p>`
       : a.data?.off
         ? capturePanel.offer(key)
-        : !rows && a.data && !a.error
+        : !rows && !a.target && a.data && !a.error
           ? guidance(a.view)
           : "";
     // Retain a reveal only while the same value at the same path stays visible.
@@ -170,10 +223,11 @@ const previewPanel = (() => {
     a.sliceGroups = sliceGroups;
     node.innerHTML = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
      ${a.id ? `<button class="link" data-live="refresh" ${a.busy ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
-    </div>${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
+    </div>${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
-      node.querySelector(".liveTree").scrollTop = old;
+      node.querySelector(".liveTree").scrollTop = a.restore ?? old;
+      a.restore = undefined;
       if (prior?.type === "search" && !prior.isConnected) {
         const field = node.querySelector("input");
         field.focus({ preventScroll: true });
@@ -203,6 +257,7 @@ const previewPanel = (() => {
       view !== a.view
     )
       return;
+    const target = a.target;
     a.busy = true;
     a.error = false;
     const button = a.node.querySelector('[data-live="refresh"]');
@@ -212,11 +267,25 @@ const previewPanel = (() => {
         a.view,
         a.id,
         Array.from(a.expanded, (key) => JSON.parse(key)),
+        target,
       );
-      if (active !== a || !allowed() || currentDevice().id !== a.id) return;
-      if (!Array.isArray(data?.stores)) throw Error();
+      if (
+        active !== a ||
+        !allowed() ||
+        currentDevice().id !== a.id ||
+        target !== a.target
+      )
+        return;
+      if (
+        !Array.isArray(data?.stores) ||
+        (target &&
+          !data.off &&
+          (!data.targeted || data.stores.some((s) => s.name !== target.source)))
+      )
+        throw Error();
       a.data = data;
     } catch {
+      if (target !== a.target) return;
       a.error = true;
       a.data = null;
     } finally {
@@ -248,6 +317,7 @@ const previewPanel = (() => {
         collapsed: new Set(),
         searchCollapsed: new Set(),
         initialized: new Set(),
+        stack: [],
         expanded: new Set(),
         revealed: new Map(),
         query: "",
@@ -259,11 +329,37 @@ const previewPanel = (() => {
           paint();
         }
       };
+      node.onsubmit = (e) => {
+        e.preventDefault();
+        if (!active || active.node !== node || !allowed()) return;
+        const target = active.pages[e.target.dataset.index];
+        const field = e.target.querySelector("input");
+        if (!target || !field?.checkValidity()) return;
+        navigate(active, {
+          source: target.source,
+          path: [...target.path, String(field.valueAsNumber)],
+          offset: 0,
+        });
+      };
       node.onclick = (e) => {
         const b = e.target.closest("button");
-        if (!b || b.dataset.action || !active || !allowed()) return;
+        if (
+          !b ||
+          b.getAttribute?.("type") === "submit" ||
+          b.dataset.action ||
+          !active ||
+          !allowed()
+        )
+          return;
         const a = active;
         if (b.dataset.live === "refresh") return refresh();
+        if (b.dataset.live === "back" || b.dataset.live === "root")
+          return navigate(a, null, b.dataset.live === "root");
+        if (b.dataset.page != null) {
+          const target = a.pages[b.dataset.page];
+          if (target) return navigate(a, target);
+          return;
+        }
         if (b.dataset.slices != null) {
           const group = a.sliceGroups[b.dataset.slices];
           if (!group) return;
@@ -306,6 +402,7 @@ const previewPanel = (() => {
     if (!allowed() || a.id !== currentDevice().id) return mount();
     if (
       !a.busy &&
+      !a.node.querySelector(".liveMore input:focus") &&
       !a.data?.off &&
       polling &&
       Date.now() - a.updated > 1500 &&

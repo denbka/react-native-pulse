@@ -47,11 +47,11 @@ async function standalone(t, options = {}) {
   await turn();
   return {
     agent,
-    read: async (paths = []) => {
+    read: async (paths = [], target) => {
       const profile = { ...preset("light"), statePaths: paths };
       command = {
         capture: { revision: ++ticket, profile },
-        preview: { area: "state", ticket },
+        preview: { area: "state", ticket, target },
       };
       agent.mark("refresh");
       await agent.flush();
@@ -88,7 +88,10 @@ async function mount(language, data) {
     },
     window: { addEventListener() {} },
     navigator: { language },
-    nativeDebugger: async () => data,
+    nativeDebugger: async (action, options) =>
+      typeof data === "function" ? data(options) : data,
+    guidance: () => "",
+    empty: (s) => s,
     currentDevice: () => device,
     $: (selector) => (selector === "#livePreview" ? node : null),
     esc: (value) =>
@@ -222,4 +225,49 @@ test("every unrestricted Redux slice has content and a desktop branch filter fol
   const reset = await read([]);
   assert.equal(reset.stores[0].root.children.length, 34);
   assert.equal(reset.stores[0].root.children.at(-1)[1].children[0][1].value, 4);
+});
+
+test("live inspector pages into an escaped path, returns to search and drops late replies", async (t) => {
+  const { agent, read } = await standalone(t);
+  const items = Array.from({ length: 1030 }, (_, i) => ({
+    label: "line-" + i,
+  }));
+  const key = 'rows.<x>"';
+  agent.redux({ getState: () => ({ [key]: items }) });
+  const first = await read();
+  const next = await read([], { source: "Redux", path: [key], offset: 1024 });
+  const calls = [];
+  let late;
+  const panel = await mount("en", ({ target }) => {
+    if (!target) return first;
+    calls.push(target);
+    if (calls.length === 1)
+      return new Promise((resolve) => {
+        late = resolve;
+      });
+    return next;
+  });
+  assert.match(panel.html(), /data-page="0"/);
+  panel.search("rows.");
+  assert.match(panel.html(), /line-1023/);
+  panel.click({ page: "0" });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), {
+    source: "Redux",
+    path: [key],
+    offset: 1024,
+  });
+  panel.click({ live: "back" });
+  late(next);
+  await turn();
+  assert.match(panel.html(), /value="rows\."/);
+  assert.doesNotMatch(panel.html(), /line-1029/);
+  panel.click({ page: "0" });
+  await turn();
+  assert.match(panel.html(), /line-1029/);
+  assert.match(panel.html(), /rows\.&lt;x/);
+  assert.doesNotMatch(panel.html(), /line-1023|<x>|data-page=/);
+  panel.click({ live: "back" });
+  await turn();
+  assert.match(panel.html(), /line-1023/);
+  assert.match(panel.html(), /value="rows\."/);
 });
