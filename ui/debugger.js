@@ -81,7 +81,7 @@ const layout = `
 </section>`;
 
 const rowHeight = 22;
-export function mount(root, invoke) {
+export function mount(root, invoke, preferredDevice) {
   if (!document.getElementById("debugger-theme")) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
@@ -171,6 +171,8 @@ export function mount(root, invoke) {
               `<option value="${html(t.id)}">${html([t.device, t.app || t.title].filter(Boolean).join(" · ") || t.id)}</option>`,
           )
           .join("") || "<option value=''>No devices</option>";
+      const preferred = list.find((t) => t.device === preferredDevice);
+      if (preferred) devices.value = preferred.id;
       if (!list.length)
         message(
           "Metro is running. Open a Hermes development build, then refresh.",

@@ -28,7 +28,7 @@ if (__DEV__) {
 
 Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **Connect app** for the standalone setup. You can use the Hermes debugger without installing the agent.
 
-The inspector starts with empty views. The first accepted batch opens a live recording. After 15 seconds without events, the live view returns to **No app connected**. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
+The inspector starts with empty views. Select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The 0.5.4 agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
 ## Key features
 

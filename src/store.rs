@@ -113,6 +113,17 @@ impl Store {
         Ok(json!(all))
     }
 
+    pub fn revision(&self, id: &str) -> Result<Option<(u64, u64)>> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT created,revision FROM sessions WHERE id=?",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?)
+    }
+
     pub fn session(&self, id: &str) -> Result<Option<Session>> {
         let meta: Option<String> = self
             .0

@@ -719,3 +719,57 @@ test("Errors include only the matching failed request on detail lookup", async (
   assert.equal(entries.pop().network.response.body.message, "Upstream failed");
   assert.ok(entries.every((e) => !e.network));
 });
+
+test("Device presence survives idle intervals without fake events and follows a reload", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-devices-"));
+  const server = await serve(dir);
+  t.after(async () => {
+    await server.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "phone1", source: "rn", build: "dev", device: "Phone" };
+  const send = (id, alias) =>
+    server.read("/presence", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Pulse-Device": alias },
+      body: JSON.stringify({ ...session, id }),
+    });
+  await send("phone1", "one");
+  await send("phone2", "two");
+  assert.deepEqual(await server.read("/sessions"), []);
+  assert.equal((await server.read("/devices")).length, 2);
+  await send("reload", "one");
+  await server.read("/presence/phone1", { method: "DELETE" });
+  let list = await server.read("/devices");
+  assert.equal(list.length, 2);
+  assert.ok(list.find((x) => x.id === "reload").active);
+  await server.read("/presence/reload", { method: "DELETE" });
+  assert.equal(
+    (await server.read("/devices")).find((x) => x.id === "reload").active,
+    false,
+  );
+  const options = {
+    device: "Idle",
+    deviceId: "signed-out",
+    endpoint: server.address,
+    mode: "light",
+    samples: false,
+    errors: false,
+    network: false,
+  };
+  const agent = start(options);
+  t.after(() => agent.stop());
+  agent.state("Test", "first", { ok: true });
+  await agent.flush();
+  list = await server.read("/devices");
+  assert.ok(
+    list.find(
+      (d) => d.key === "rn:id:signed-out" && d.active && d.revision === 1,
+    ),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  await agent.stop();
+  const [recording] = await server.read("/sessions");
+  assert.equal(recording.active, false);
+  assert.equal(recording.revision, 1);
+});

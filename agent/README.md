@@ -35,6 +35,8 @@ Start the agent once. Use either the npm package or the standalone agent from **
 - `inspect` adds renders, request and response bodies, state values and JS delays.
 - `profile` adds timing details for component updates.
 
+The device picker follows the latest recording for each device. Set `device` to a recognizable name. If two devices share a name, pass a different stable `deviceId` on each, such as a locally generated random string. Avoid hardware identifiers. An idle agent sends a small heartbeat. Calling `await pulse.stop()` also marks it disconnected.
+
 For HTTP debugging with light mode, set `bodies: true` and repeat the request. Pulse captures supported fetch and XHR headers and small text or JSON payloads. Binary and oversized bodies are omitted. Inspect a failed request in Errors to see the response when available. JavaScript errors include their messages and available stacks.
 
 Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. Disable bodies with `bodies: false` and state values with `stateValues: false`.

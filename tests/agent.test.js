@@ -11,6 +11,7 @@ function capture(t, options = {}, respond) {
   const events = [];
   const fetch = global.fetch;
   global.fetch = async (url, params) => {
+    if (String(url).includes("/api/v1/presence")) return { ok: true };
     if (!(url.url || url).includes("/api/v1/events"))
       return respond(url, params);
     const batch = JSON.parse(params.body);

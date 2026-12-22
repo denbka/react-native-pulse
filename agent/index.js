@@ -15,6 +15,22 @@ const label = (s) =>
     .replace(/[\x00-\x1f\x7f]/g, " ")
     .slice(0, 60) || "Unknown";
 
+function deviceLabel() {
+  try {
+    if (globalThis.navigator?.product === "ReactNative") {
+      const { NativeModules, Platform } = require("react-native");
+      const info = NativeModules?.RNDeviceInfo;
+      return (
+        info?.getDeviceNameSync?.() ||
+        Platform.constants.Model ||
+        Platform.constants.interfaceIdiom ||
+        Platform.OS
+      );
+    }
+  } catch {}
+  return "React Native";
+}
+
 function start(options = {}) {
   if (current) return current;
   const mode = options.mode || "inspect";
@@ -28,10 +44,43 @@ function start(options = {}) {
   const session = {
     id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
     build: label(options.build || "Development"),
-    device: label(options.device || "React Native"),
+    device: label(options.device || deviceLabel()),
     source: "rn",
   };
   const transport = globalThis.fetch?.bind(globalThis);
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Pulse-Presence": "1",
+  };
+  if (
+    typeof options.deviceId === "string" &&
+    /^[a-zA-Z0-9_-]{1,96}$/.test(options.deviceId)
+  )
+    headers["X-Pulse-Device"] = options.deviceId;
+  let lastContact = 0,
+    pinging;
+  async function presence(disconnect = false) {
+    if (!transport) return;
+    const controller = globalThis.AbortController
+      ? new AbortController()
+      : null;
+    const timeout = controller && setTimeout(() => controller.abort(), 1500);
+    try {
+      const result = await transport(
+        endpoint + "/api/v1/presence" + (disconnect ? "/" + session.id : ""),
+        {
+          method: disconnect ? "DELETE" : "POST",
+          headers,
+          signal: controller?.signal,
+          body: disconnect ? undefined : JSON.stringify(session),
+        },
+      );
+      if (result.ok) lastContact = time();
+    } catch {
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+  }
   let mock = options.mock;
   let stopped = false,
     dropped = 0,
@@ -123,7 +172,7 @@ function start(options = {}) {
       try {
         const response = await transport(endpoint + "/api/v1/events", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           signal: controller?.signal,
           body:
             '{"session":' +
@@ -133,6 +182,7 @@ function start(options = {}) {
             "]}",
         });
         if (!response.ok) throw new Error("Rejected");
+        lastContact = time();
         if (options.allowMocks && response.json) {
           const reply = await response.json();
           if (Object.hasOwnProperty.call(reply, "mock")) mock = reply.mock;
@@ -336,6 +386,8 @@ function start(options = {}) {
       transitions.clear();
       if (sending) await sending;
       await flush();
+      if (pinging) await pinging;
+      await presence(true);
     },
   };
   if (typeof __DEV__ !== "undefined" && !__DEV__) {
@@ -439,6 +491,14 @@ function start(options = {}) {
   }
   const interval = setInterval(flush, Math.max(250, options.interval || 1000));
   register(() => clearInterval(interval));
+  // Normal batches renew the connection. Only idle agents need a heartbeat.
+  const heartbeat = setInterval(() => {
+    if (!stopped && !pinging && !sending && time() - lastContact >= 2200)
+      pinging = presence().finally(() => {
+        pinging = null;
+      });
+  }, 1250);
+  register(() => clearInterval(heartbeat));
   return api;
 }
 

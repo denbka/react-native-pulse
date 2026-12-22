@@ -144,6 +144,10 @@ const kinds = {
 };
 const api = "/api/v1";
 let sessions = [],
+  devices = [],
+  deviceKey,
+  explicitDevice = false,
+  busy = false,
   sessionId,
   report,
   view = "overview",
@@ -164,7 +168,8 @@ let generation = 0,
   polling = true,
   online = true,
   autoSelect = true;
-const meta = () => sessions.find((s) => s.id === sessionId);
+const currentDevice = () => devices.find((d) => d.key === deviceKey);
+const meta = () => report?.session;
 const selected = () => report?.summary;
 const source = () => meta()?.source;
 const uri = (path) => api + path;
@@ -273,16 +278,31 @@ function shell() {
   $("#top").innerHTML =
     `<button class="icon" data-action="menu" aria-label="Toggle sidebar">${icon("panel")}</button>
     <span class="divider"></span><span class="crumb">Workspace ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
-    ${view !== "debugger" ? sessionButton() : ""}${connectionStatus()}
+    ${deviceButton()}${connectionStatus()}
     ${report || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>` : ""}`;
 }
 
 function connectionStatus() {
-  if (view === "debugger") return '<span class="muted">Hermes · Metro</span>';
-  if (!report) return '<span class="muted">Waiting for app</span>';
+  const d = currentDevice();
+  const live = online && d?.active;
+  const state = !online
+    ? "Server offline"
+    : live
+      ? "Connected"
+      : "Disconnected";
+  const indicator = `<span class="deviceState ${live ? "connected" : ""}" role="status" title="${live ? esc(d.build) : "No agent traffic from this device"}"><i></i>${state}</span>`;
+  if (view === "debugger") return indicator;
   if (!autoSelect)
-    return `<button class="connection" data-action="follow" title="Return to automatic session selection">${icon("live", 16)}Follow live</button>`;
-  return `<button class="connection" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`;
+    return (
+      indicator +
+      `<button class="connection archived" data-action="follow" title="Return to the selected device">History · Follow live</button>`
+    );
+  return (
+    indicator +
+    (report && live
+      ? `<button class="connection" data-action="pause" aria-label="${polling ? "Pause updates" : "Resume updates"}" title="${polling ? "Pause updates" : "Resume updates"}">${polling ? "Ⅱ" : "Paused · Resume"}</button>`
+      : "")
+  );
 }
 
 const waitingFor = {
@@ -314,19 +334,23 @@ function waitingPage() {
     pageTitle(titles[view]) +
     `<section class="waiting">
     <div class="connectionArt" aria-hidden="true">${icon("screens", 30)}${icon("health", 38)}${icon("panel", 32)}</div>
-    <h2>No app connected</h2>
-    <p>Start the Pulse RN agent in your development build. ${waitingFor[view]}</p>
+    <h2>${currentDevice()?.active ? "Waiting for events" : "No app connected"}</h2>
+    <p>${currentDevice()?.active ? "The agent is connected." : currentDevice() ? `Waiting for ${esc(currentDevice().device)}. Select another device above or reopen the app.` : "Start the Pulse RN agent in your development build."} ${waitingFor[view]}</p>
     <button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>
-    ${sessions.length && visible("sessions") ? `<button class="link" data-nav="sessions">Open saved sessions ${icon("arrow", 14)}</button>` : ""}
+    ${visible("sessions") ? `<button class="link" data-nav="sessions">Open saved sessions ${icon("arrow", 14)}</button>` : ""}
   </section>`
   );
 }
 
-function sessionButton() {
-  const s = meta();
-  return s
-    ? `<button class="recording" data-action="pick" title="Select a session">${icon("screens", 16)}<span>${esc(s.build)} · ${esc(s.device)}</span>${icon("down", 14)}</button>`
-    : "";
+function deviceButton() {
+  const d = currentDevice();
+  return `<button class="recording" data-action="pick" title="Select a device" aria-label="Select a device">${icon("screens", 16)}<span>${d ? esc(deviceName(d)) : "Devices"}</span>${icon("down", 14)}</button>`;
+}
+function deviceName(d) {
+  const duplicates = devices.filter((item) => item.device === d.device);
+  return duplicates.length > 1
+    ? d.device + " · " + (d.key.includes(":id:") ? d.key.slice(-5) : d.source)
+    : d.device;
 }
 const pageTitle = (title, actions = "") =>
   `<div class="pageTitle"><h1>${title}</h1>${actions}</div>`;
@@ -688,19 +712,44 @@ function dialog(title, content, wide = false) {
   if (!el.open) el.showModal();
   el.scrollTop = 0;
 }
-function showSessionList() {
-  dialog(
-    "Select a session",
-    sessions
+function deviceOptions() {
+  return (
+    devices
       .map(
         (
-          s,
-        ) => `<button class="option ${sessionId === s.id ? "chosen" : ""}" data-select="${s.id}">
-    <div><b>${esc(s.build)}</b><small>${esc(s.device)} · ${s.source}</small></div>${date(s.created)}</button>`,
+          d,
+          i,
+        ) => `<button class="option ${d.key === deviceKey ? "chosen" : ""}" data-device="${esc(d.key)}">
+ <div><b>${esc(deviceName(d))}</b><small>${esc(d.build)}</small></div>
+ <span class="deviceState ${d.active ? "connected" : ""}"><i></i>${d.active ? "Connected" : "Disconnected"}</span></button>`,
       )
-      .join(""),
+      .join("") ||
+    empty(
+      "No devices detected. Start your development app with the Pulse agent.",
+    )
   );
 }
+function showDevices() {
+  dialog(
+    "Select a device",
+    `<div id="devices">${deviceOptions()}</div>${visible("sessions") ? '<button class="link" data-nav="sessions">Open saved sessions</button>' : ""}`,
+  );
+}
+function chooseDevice(key) {
+  deviceKey = key;
+  explicitDevice = true;
+  autoSelect = true;
+  polling = true;
+  if (view === "debugger") {
+    leaveDebugger?.();
+    leaveDebugger = null;
+  }
+  report = undefined;
+  sessionId = undefined;
+  $("#main").innerHTML = empty("Connecting…");
+  return navigate(view === "sessions" ? homeScreen() : view);
+}
+
 function networkPart(e, key) {
   const request = key === "request";
   const label = request ? "Request" : "Response";
@@ -862,73 +911,152 @@ function help(mode = "light", install = "npm") {
 }
 
 async function load(fresh = false) {
+  if (!fresh && busy) return;
   const n = ++generation;
-  if (view === "debugger") {
-    if (leaveDebugger) return;
-    shell();
-    const root = $("#main");
-    root.innerHTML = empty("Opening debugger…");
-    const { mount } = await import("./debugger.js");
-    if (n === generation) leaveDebugger = mount(root, nativeDebugger);
-    return;
-  }
-  const list = await get("/sessions");
-  if (n !== generation) return;
-  if (!fresh && online && JSON.stringify(sessions) === JSON.stringify(list))
-    return;
-  if (!fresh && $("#dialog").open) return;
-  const pinned = list.find((s) => s.id === sessionId);
-  if (!pinned) autoSelect = true;
-  const next = autoSelect ? list.find((s) => s.active) : pinned;
-  if (!next) {
-    sessions = list;
-    sessionId = undefined;
-    report = undefined;
-    logPage = undefined;
-    filter = "";
-    inspector.reset();
-    inspector.accept({});
+  busy = true;
+  try {
+    const history = view === "sessions" || !autoSelect;
+    const [list, recordings] = await Promise.all([
+      get("/devices"),
+      history ? get("/sessions") : null,
+    ]);
+    if (n !== generation) return;
+    const signature = (items) =>
+      JSON.stringify(items.map((d) => [d.key, d.id, d.active, d.build]));
+    const last = signature(devices),
+      previousKey = deviceKey;
+    devices = list;
+    if (!currentDevice() || (!explicitDevice && !currentDevice().active)) {
+      deviceKey = (
+        devices.find((d) => d.active) ||
+        currentDevice() ||
+        devices[0]
+      )?.key;
+    }
+    const statusChanged =
+      !online || last !== signature(devices) || deviceKey !== previousKey;
     online = true;
-    polling = true;
+    if (statusChanged) {
+      shell();
+      if ($("#devices")) $("#devices").innerHTML = deviceOptions();
+    }
+    if (view === "debugger") {
+      if (leaveDebugger) return;
+      shell();
+      const root = $("#main");
+      root.innerHTML = empty("Opening debugger…");
+      const { mount } = await import("./debugger.js");
+      if (n === generation)
+        leaveDebugger = mount(root, nativeDebugger, currentDevice()?.device);
+      return;
+    }
+    const recordingsChanged =
+      recordings && JSON.stringify(recordings) !== JSON.stringify(sessions);
+    if (recordings) sessions = recordings;
+    const pinned = autoSelect ? null : sessions.find((s) => s.id === sessionId);
+    if (!pinned) autoSelect = true;
+    const live = currentDevice();
+    const next = pinned || (live?.active && live.revision ? live : null);
+    const changed = next?.id !== report?.session.id;
+    if (changed) {
+      cancelSearch();
+      if (
+        $("#dialog[open]") &&
+        !$("#devices") &&
+        !$(".screenSettings") &&
+        !$("#dialog [data-install]")
+      )
+        $("#dialog").close();
+      inspector.reset();
+      filter = "";
+      polling = true;
+      logPage = undefined;
+      sessionId = undefined;
+      report = undefined;
+      virtualTable.dispose();
+      if (next) $("#main").innerHTML = empty("Loading device…");
+    }
+    if (!next) {
+      if (
+        fresh ||
+        changed ||
+        statusChanged ||
+        recordingsChanged ||
+        renderedView !== view
+      ) {
+        inspector.accept({});
+        render();
+      }
+      return;
+    }
+    const reading = () =>
+      !fresh &&
+      !changed &&
+      (!polling ||
+        $("#dialog").open ||
+        $(".virtual")?.scrollTop > 0 ||
+        searchRequest ||
+        inspector.readingTimeline() ||
+        document.activeElement?.matches("input,select,textarea"));
+    if (reading()) {
+      if (
+        !fresh &&
+        !changed &&
+        live?.active &&
+        polling &&
+        autoSelect &&
+        next.revision !== meta()?.revision &&
+        $(".virtual")?.scrollTop > 0 &&
+        !$("#jumpLive")
+      ) {
+        $("#top").insertAdjacentHTML(
+          "beforeend",
+          '<button class="link" id="jumpLive" data-action="latest">Latest ↓</button>',
+        );
+      }
+      return;
+    }
+    if (
+      !fresh &&
+      !changed &&
+      !statusChanged &&
+      next.revision === meta()?.revision &&
+      (view !== "sessions" || !recordingsChanged)
+    )
+      return;
+    const target = next.id;
+    const url = kinds[view] ? logUrl(target) : null;
+    const [summary, page, details] = await Promise.all([
+      url || view === "sessions" ? null : get("/summary/" + target),
+      url ? get(url) : null,
+      inspector.fetchView(view, target),
+    ]);
+    if (n !== generation || reading() || (url && url !== logUrl(target)))
+      return;
+    sessionId = target;
+    report = {
+      session: next,
+      summary: summary?.summary || page?.summary || { counts: {} },
+    };
+    inspector.accept(details);
+    logPage = page && { ...page, url };
     render();
-    return;
+  } finally {
+    if (n === generation) busy = false;
   }
-  const target = next.id;
-  const reading = () =>
-    !fresh &&
-    target === report?.session.id &&
-    ($(".virtual")?.scrollTop > 0 ||
-      searchRequest ||
-      inspector.readingTimeline());
-  if (reading()) return;
-  const url = kinds[view] ? logUrl(target) : null;
-  const [summary, page, details] = await Promise.all([
-    url ? null : get("/summary/" + target),
-    url ? get(url) : null,
-    inspector.fetchView(view, target),
-  ]);
-  if (
-    n !== generation ||
-    reading() ||
-    (url && url !== logUrl(target)) ||
-    (!fresh &&
-      ($("#dialog").open ||
-        document.activeElement?.matches("input,select,textarea")))
-  )
-    return;
-  sessions = list;
-  sessionId = target;
-  report = summary || { session: next, summary: page.summary };
-  inspector.accept(details);
-  logPage = page && { ...page, url };
-  online = true;
-  render();
 }
 function failure(err) {
   if (online) toast(err.message);
   online = false;
-  if (report) shell();
-  else $("#main").innerHTML = empty("Unable to connect. Retrying…");
+  if (autoSelect && view !== "debugger") {
+    report = undefined;
+    sessionId = undefined;
+    logPage = undefined;
+    cancelSearch();
+    virtualTable.dispose();
+    $("#main").innerHTML = empty("Inspector offline. Retrying…");
+  }
+  shell();
 }
 function navigate(key, keepSettings = false) {
   if (!visible(key)) return;
@@ -969,7 +1097,8 @@ async function click(e) {
     return;
   }
   if (d.nav) return navigate(d.nav);
-  if (d.action === "pick") return showSessionList();
+  if (d.action === "pick") return showDevices();
+  if (d.device) return chooseDevice(d.device);
   if (d.component) return component(d.component);
   if (d.screen) return showScreen(d.screen);
   if (d.at) return nearby(button);
@@ -1025,6 +1154,8 @@ async function click(e) {
     case "close":
       $("#dialog").close();
       break;
+    case "latest":
+      return load(true);
     case "pause":
       polling = !polling;
       shell();
@@ -1095,22 +1226,18 @@ view = fromHash();
 load(true).catch(failure);
 async function poll() {
   try {
-    if (
-      view !== "debugger" &&
-      polling &&
-      !document.hidden &&
-      !$("#dialog").open &&
-      !document.activeElement?.matches("input,select,textarea")
-    )
-      await load();
+    if (!document.hidden) await load();
   } catch (e) {
     failure(e);
   } finally {
-    tick = setTimeout(poll, 1600);
+    tick = setTimeout(poll, 1000);
   }
 }
-tick = setTimeout(poll, 1600);
+tick = setTimeout(poll, 1000);
 
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) load().catch(failure);
+});
 async function nearby(row) {
   if (row.nextElementSibling?.classList.contains("activity")) {
     row.nextElementSibling.remove();

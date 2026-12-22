@@ -12,6 +12,8 @@ export type Options = {
   profileComponent?: (name: string) => boolean;
   build?: string;
   device?: string;
+  /** Optional per-install alias to distinguish simulators sharing a name. Use an opaque local ID. */
+  deviceId?: string;
   endpoint?: string;
   /** Batch interval in milliseconds, minimum 250. */
   interval?: number;

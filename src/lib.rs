@@ -3,6 +3,7 @@ mod android;
 mod automation;
 mod budget;
 mod model;
+mod presence;
 mod profile;
 mod series;
 mod store;
@@ -10,7 +11,6 @@ mod store;
 use model::*;
 use serde_json::{json, Value};
 use std::io::Read;
-use std::time::{Duration, Instant};
 use store::{Result, Store};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -33,7 +33,7 @@ fn standalone_agent() -> Vec<u8> {
         script.push_str(&format!(
             "factories['./{name}'] = (module, exports, loadLocal) => {{\n"
         ));
-        script.push_str(&src.replace("require(", "loadLocal("));
+        script.push_str(&src.replace("require(\"./", "loadLocal(\"./"));
         script.push_str("\n};\n");
     }
     script.push_str(
@@ -52,7 +52,7 @@ fn standalone_agent() -> Vec<u8> {
 struct ServerState {
     mocks: std::collections::BTreeMap<String, Value>,
     live: Store,
-    recent: std::collections::HashMap<String, Instant>,
+    devices: presence::Devices,
 }
 
 fn respond(req: Request, status: u16, mime: &str, data: Vec<u8>) {
@@ -150,15 +150,52 @@ impl ServerState {
                     Err(e) => return error(400, &e.to_string()),
                 }
             }
+            (Method::Get, ["api", "v1", "devices"]) => self.devices.list(),
+            (Method::Post, ["api", "v1", "presence"]) => {
+                if header(req, "Content-Type").unwrap_or("").split(';').next()
+                    != Some("application/json")
+                {
+                    return error(415, "expected application/json");
+                }
+                let mut raw = Vec::new();
+                req.as_reader().take(4097).read_to_end(&mut raw)?;
+                if raw.len() > 4096 {
+                    return error(413, "presence payload too large");
+                }
+                let Ok(session) = serde_json::from_slice::<Session>(&raw) else {
+                    return error(400, "invalid session");
+                };
+                if !session.valid()
+                    || session.source != Source::Rn
+                    || session.id.starts_with("demo-")
+                {
+                    return error(400, "invalid agent");
+                }
+                if self
+                    .live
+                    .session(&session.id)?
+                    .is_some_and(|s| s != session)
+                {
+                    return error(409, "session mismatch");
+                }
+                self.devices.touch(
+                    &session,
+                    header(req, "X-Pulse-Device").filter(|s| valid_id(s)),
+                    true,
+                    self.live.revision(&session.id)?,
+                );
+                json!({"connected":true})
+            }
+            (Method::Delete, ["api", "v1", "presence", id]) if valid_id(id) => {
+                self.devices.disconnect(id);
+                json!({"connected":false})
+            }
             (Method::Get, ["api", "v1", "sessions"]) => {
                 let mut sessions = self.live.list()?;
-                // Only traffic received by this process can make a recording live.
-                self.recent
-                    .retain(|_, seen| seen.elapsed() < Duration::from_secs(15));
                 for session in sessions.as_array_mut().unwrap() {
                     session["active"] = json!(session["id"]
                         .as_str()
-                        .is_some_and(|id| self.recent.contains_key(id)));
+                        .is_some_and(|id| self.devices.active(id)));
                 }
                 sessions
             }
@@ -321,7 +358,12 @@ impl ServerState {
                 if let Err(e) = self.live.insert(&batch) {
                     return error(400, &e.to_string());
                 }
-                self.recent.insert(batch.session.id.clone(), Instant::now());
+                self.devices.touch(
+                    &batch.session,
+                    header(req, "X-Pulse-Device").filter(|s| valid_id(s)),
+                    header(req, "X-Pulse-Presence") == Some("1"),
+                    self.live.revision(&batch.session.id)?,
+                );
                 let mut reply = json!({"accepted":batch.events.len()});
                 if let Some(rule) = self.mocks.get(&batch.session.id) {
                     reply["mock"] = rule.clone();
@@ -335,7 +377,7 @@ impl ServerState {
                     return error(404, "unknown session");
                 }
                 self.mocks.remove(*id);
-                self.recent.remove(*id);
+                self.devices.remove(id);
                 json!({"deleted":true})
             }
             _ => return error(404, "unknown endpoint"),
@@ -471,7 +513,7 @@ impl Inspector {
         let state = ServerState {
             mocks: Default::default(),
             live: Store::open(path)?,
-            recent: Default::default(),
+            devices: Default::default(),
         };
         Ok(Self { server, state })
     }

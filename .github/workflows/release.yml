@@ -199,7 +199,7 @@ jobs:
 
           **Virtualized lists** — Search up to 5,000 requests per session. Network loads headers and bodies when you open a request. HAR exports all retained requests. State, WebSocket, Errors and Storage use the same windowed list.
 
-          **Live data** — The inspector now opens with empty screens and setup hints. Your first events start a live view. After 15 seconds without events, the inspector waits for an app again. Open **Sessions** to review previous recordings and choose **Follow live** to resume.
+          **Live data** — The inspector now opens with empty screens and setup hints. Your first events start a live view. Choose a device in the top bar. Connected and Disconnected reflect app traffic, including idle heartbeats. Reloading the app switches to the newest recording for that device. Open **Sessions** to review previous recordings and choose **Follow live** to resume.
 
           **Screen visibility** — Open **Inspector → Settings** or use the sliders next to the Pulse RN logo. Hide unused screens and individual Keychain or Keystore tabs. Your choices are saved locally and do not change recording. **Show all** restores the default layout.
 
