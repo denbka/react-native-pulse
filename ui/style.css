@@ -1163,6 +1163,51 @@ pre {
   border-radius: 4px;
   vertical-align: middle;
 }
+.stallNote {
+  padding: 0 21px 14px;
+  margin-top: -9px;
+}
+.stallContext {
+  width: 100%;
+  min-width: 180px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stallActivity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.stallActivity .tag {
+  margin-right: 3px;
+}
+@media (max-width: 640px) {
+  .stallNote {
+    padding-inline: 15px;
+  }
+  .stalls thead {
+    display: none;
+  }
+  .stalls tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    border-top: 1px solid var(--border);
+    padding: 12px 15px;
+    gap: 8px;
+  }
+  .stalls td {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .stalls .length {
+    max-width: 100%;
+  }
+  .stallContext {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
 @media (min-height: 760px) {
   .nav {
     height: 38px;

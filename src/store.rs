@@ -1,6 +1,8 @@
 use crate::model::*;
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -227,6 +229,48 @@ impl Store {
             events.push(serde_json::from_str(row.get_ref(0)?.as_str()?)?);
         }
         Ok(events)
+    }
+
+    pub fn stall_activity(&self, id: &str, from: u64, to: u64) -> Result<Value> {
+        #[derive(Default, Serialize)]
+        struct Activity {
+            count: usize,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            name: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            ms: Option<f64>,
+        }
+
+        // Read only labels and render timings in the indexed interval. A network
+        // completion is useful context, but its duration is not JS execution time.
+        let mut stmt = self.0.prepare_cached(
+            "SELECT CASE WHEN kind='metric' THEN 'marker' ELSE kind END,
+                CASE kind
+                  WHEN 'render' THEN name
+                  WHEN 'state' THEN json_extract(event,'$.plugin') || ' / ' || json_extract(event,'$.name')
+                  WHEN 'storage' THEN json_extract(event,'$.name') || '.' || json_extract(event,'$.operation')
+                  WHEN 'network' THEN NULL
+                  ELSE json_extract(event,'$.name') END,
+                CASE WHEN kind='render' THEN json_extract(event,'$.ms') END
+             FROM events WHERE id=? AND json_extract(event,'$.at') BETWEEN ? AND ?
+               AND (kind IN ('render','state','storage','screen','network','error')
+                    OR (kind='metric' AND json_extract(event,'$.plugin')='Markers'
+                        AND json_extract(event,'$.unit')='event'))
+             ORDER BY json_extract(event,'$.at') DESC,seq DESC",
+        )?;
+        let mut rows = stmt.query(params![id, from, to])?;
+        let mut activity = BTreeMap::<String, Activity>::new();
+        while let Some(row) = rows.next()? {
+            let group = activity.entry(row.get(0)?).or_default();
+            let ms: Option<f64> = row.get(2)?;
+            // Keep the latest label, except for renders with a longer measured duration.
+            if group.count == 0 || ms > group.ms {
+                group.name = row.get(1)?;
+                group.ms = ms;
+            }
+            group.count += 1;
+        }
+        Ok(serde_json::to_value(activity)?)
     }
 
     pub fn scan(&self, id: &str, mut visit: impl FnMut(Event)) -> Result<()> {

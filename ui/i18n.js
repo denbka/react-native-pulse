@@ -439,6 +439,50 @@ const translations = {
     "Задержки цикла событий JS",
     "Verzögerung der JS-Ereignisschleife",
   ],
+  Time: ["Время", "Zeit"],
+  Delay: ["Задержка", "Verzögerung"],
+  "Nearby activity": ["События рядом", "Zeitnahe Ereignisse"],
+  Renders: ["Рендеры", "Renderings"],
+  Marker: ["Метка", "Markierung"],
+  "max {0}": ["макс. {0}", "max. {0}"],
+  "latest · {0}": ["последнее · {0}", "zuletzt · {0}"],
+  "Activity covers the last timer interval (100 ms plus the delay). Timing alone cannot establish the cause.":
+    [
+      "Для каждой задержки показаны события с предыдущего срабатывания таймера (100 мс плюс задержка). Совпадение по времени не доказывает причину.",
+      "Die Ereignisse stammen aus dem jeweiligen Timer-Intervall (100 ms plus Verzögerung). Zeitliche Nähe allein belegt keine Ursache.",
+    ],
+  "No nearby events. Check a CPU profile.": [
+    "Нет событий рядом. Проверьте профиль CPU.",
+    "Keine zeitnahen Ereignisse. Prüfe ein CPU-Profil.",
+  ],
+  "The longest render was {0}, including its children.": [
+    "Дольше всего рендерился {0}. Время включает дочерние компоненты.",
+    "Das längste Rendering entfiel auf {0}, einschließlich der untergeordneten Komponenten.",
+  ],
+  "Check what triggered the render of {0}.": [
+    "Проверьте, что вызвало рендер {0}.",
+    "Prüfe, was das Rendering von {0} ausgelöst hat.",
+  ],
+  "Check subscribers to {0}.": [
+    "Проверьте подписчиков на {0}.",
+    "Prüfe die Abonnenten von {0}.",
+  ],
+  "Check whether {0} runs synchronously.": [
+    "Проверьте, выполняется ли {0} синхронно.",
+    "Prüfe, ob {0} synchron ausgeführt wird.",
+  ],
+  "Check the stack trace for {0}.": [
+    "Проверьте стек вызовов для ошибки {0}.",
+    "Prüfe den Stacktrace für {0}.",
+  ],
+  "Check response processing on the JS thread.": [
+    "Проверьте обработку ответа в потоке JS.",
+    "Prüfe die Verarbeitung der Antwort im JS-Thread.",
+  ],
+  "Check for synchronous JS work, app suspension or debugger pauses.": [
+    "Проверьте синхронные операции JS, приостановку приложения и паузы в отладчике.",
+    "Prüfe synchrone JS-Aufgaben, eine angehaltene App und Pausen im Debugger.",
+  ],
   "No samples of this type in the session.": [
     "В сессии нет таких замеров.",
     "Keine Messwerte dieses Typs.",

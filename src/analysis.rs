@@ -279,7 +279,15 @@ pub fn health(db: &Store, id: &str) -> Result<Value> {
             _ => analysis.observe(event),
         }
     }
+    let mut recent = Vec::new();
+    for &(at, ms) in analysis.stalls.iter().rev().take(100) {
+        // The RN timer reports excess time beyond its 100 ms period, up to 5 s.
+        let from = at.saturating_sub(100 + ms.ceil().clamp(0., 5000.) as u64);
+        let activity = db.stall_activity(id, from, at)?;
+        recent.push(json!({"at":at,"ms":ms,"from":from,"activity":activity}));
+    }
     let mut report = analysis.finish();
+    report["recentStalls"] = Value::Array(recent);
     report["samples"] = Value::Array(samples);
     report["ui"] = Value::Array(ui);
     Ok(report)

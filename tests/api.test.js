@@ -971,5 +971,119 @@ test("Health separates JS and UI samples, memory gaps and event loop delays", as
   ]);
   assert.deepEqual(h.ui, [[1001, null, 120]]);
   assert.deepEqual(h.stalls, [[1500, 91]]);
+  assert.deepEqual(h.recentStalls, [
+    { at: 1500, ms: 91, from: 1309, activity: {} },
+  ]);
   assert.equal((await s.read("/summary/health")).summary.fps, 42);
+});
+
+test("Health summarizes the last 100 timer intervals without leaking event payloads", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-stalls-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "stalls", source: "rn", build: "dev", device: "Phone" };
+  const delay = (at, value) => ({
+    type: "metric",
+    at,
+    plugin: "JS thread",
+    name: "Event loop delay",
+    unit: "ms",
+    value,
+  });
+  const render = (at, name, ms) => ({
+    type: "render",
+    at,
+    name,
+    ms,
+    instance: 1,
+    commit: at,
+    phase: "update",
+    reasons: [],
+  });
+  const action = (at, name) => ({
+    type: "state",
+    at,
+    name,
+    plugin: "Redux",
+    changes: { private: true },
+  });
+  const events = [
+    delay(5000, 1200.5),
+    render(3698, "TooEarly", 99),
+    render(3699, "Cart", 47),
+    render(4120, "Item", 6),
+    render(5000, "Button", null),
+    render(5001, "TooLate", 95),
+    action(4200, "cart/loaded"),
+    action(3800, "cart/fetch"),
+    {
+      type: "metric",
+      at: 4100,
+      plugin: "Markers",
+      name: "Refresh",
+      value: 1,
+      unit: "event",
+    },
+    { type: "screen", at: 4800, name: "Checkout", ms: 150 },
+    {
+      type: "network",
+      at: 3900,
+      method: "GET",
+      url: "private",
+      status: 200,
+      ms: 4000,
+      request: null,
+      response: "private",
+    },
+    { type: "error", at: 4000, name: "TypeError", message: "private" },
+    {
+      type: "storage",
+      at: 4700,
+      name: "MMKV",
+      operation: "getString",
+      key: "private",
+      value: "private",
+      ms: 2,
+      ok: true,
+    },
+    delay(50, 50),
+    render(0, "App", null),
+  ];
+  assert.equal((await s.post(session, events)).status, 200);
+  await s.post({ ...session, id: "other" }, [render(4500, "Other", 100)]);
+  const health = await s.read("/health/stalls");
+  assert.deepEqual(health.recentStalls, [
+    {
+      at: 5000,
+      ms: 1200.5,
+      from: 3699,
+      activity: {
+        render: { count: 3, name: "Cart", ms: 47 },
+        state: { count: 2, name: "Redux / cart/loaded" },
+        screen: { count: 1, name: "Checkout" },
+        marker: { count: 1, name: "Refresh" },
+        network: { count: 1 },
+        error: { count: 1, name: "TypeError" },
+        storage: { count: 1, name: "MMKV.getString" },
+      },
+    },
+    {
+      at: 50,
+      ms: 50,
+      from: 0,
+      activity: { render: { count: 1, name: "App" } },
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(health), /private/);
+  await s.post(
+    session,
+    Array.from({ length: 99 }, (_, i) => delay(6000 + i * 200, 80)),
+  );
+  const more = await s.read("/health/stalls");
+  assert.equal(more.stalls.length, 101);
+  assert.equal(more.recentStalls.length, 100);
+  assert.equal(more.recentStalls.at(-1).at, 5000);
 });

@@ -158,6 +158,78 @@ const inspector = (() => {
    <label>${tr("To")} <input id="to" type="number" min="0" max="1000000000" placeholder="${tr("End")}" value="${range.to}"> ${tr("ms")}</label>
    <button class="outline">${tr("Apply")}</button><button type="button" class="link" data-inspect="reset">${tr("Reset")}</button></form>`;
   }
+  function stallActivity(activity) {
+    const items = [];
+    for (const [kind, label] of [
+      ["render", tr("Renders")],
+      ["state", tr("State")],
+      ["screen", tr("Screen")],
+      ["marker", tr("Marker")],
+      ["storage", tr("Storage")],
+      ["network", "HTTP"],
+      ["error", tr("Errors")],
+    ]) {
+      const item = activity[kind];
+      if (!item) continue;
+      const count = item.count > 1 || !item.name ? ` × ${item.count}` : "";
+      let detail = item.name;
+      if (item.ms != null) {
+        const time = fmt(item.ms) + " " + tr("ms");
+        detail += " · " + (item.count > 1 ? tr("max {0}", time) : time);
+      } else if (item.count > 1 && item.name) {
+        detail = tr("latest · {0}", item.name);
+      }
+      items.push(
+        `<span data-kind="${kind}"><span class="tag">${label}${count}</span> ${esc(detail)}</span>`,
+      );
+    }
+    return items.length
+      ? `<div class="stallActivity">${items.join("")}</div>`
+      : `<span class="muted">${tr("No nearby events. Check a CPU profile.")}</span>`;
+  }
+  function stallHint({ render, state, storage, network, error }) {
+    if (render?.ms != null)
+      return tr(
+        "The longest render was {0}, including its children.",
+        render.name,
+      );
+    if (render)
+      return tr("Check what triggered the render of {0}.", render.name);
+    if (state) return tr("Check subscribers to {0}.", state.name);
+    if (storage)
+      return tr("Check whether {0} runs synchronously.", storage.name);
+    if (error) return tr("Check the stack trace for {0}.", error.name);
+    if (network) return tr("Check response processing on the JS thread.");
+    return tr(
+      "Check for synchronous JS work, app suspension or debugger pauses.",
+    );
+  }
+  function delayTable(android) {
+    const rows = android
+      ? data.jank
+          .slice(-100)
+          .reverse()
+          .map(([at, frames]) => ({ at, frames }))
+      : data.recentStalls;
+    if (!rows.length)
+      return empty(tr("No samples of this type in the session."));
+    const header = android
+      ? ""
+      : `<thead><tr><th>${tr("Time")}</th><th colspan="2">${tr("Delay")}</th><th colspan="2">${tr("Nearby activity")}</th></tr></thead>`;
+    const body = rows.map(({ at, ms, frames, from, activity }) => {
+      const value = android ? frames : ms;
+      const hint = android
+        ? ""
+        : ` data-from="${from}" title="${timestamp(from)} – ${timestamp(at)}&#10;${esc(stallHint(activity))}"`;
+      return `<tr tabindex="0" data-jump="${at}"${hint}>
+        <td class="mono">${timestamp(at)}</td>
+        <td><span class="length" style="width:${Math.min(value, 180)}px"></span></td>
+        <td>${fmt(value)} ${android ? "frames" : tr("ms")}</td>
+        ${android ? "" : `<td class="stallContext">${stallActivity(activity)}</td>`}
+        <td>${icon("right", 14)}</td></tr>`;
+    });
+    return `<div class="overflow"><table${android ? "" : ' class="stalls"'}>${header}<tbody>${body.join("")}</tbody></table></div>`;
+  }
   function health() {
     const android = source() === "android";
     const rn = source() === "rn";
@@ -222,18 +294,9 @@ const inspector = (() => {
           ),
         )
       }</section>` +
-      `<section class="panel tableBox"><div class="panelHead"><h2>${android ? tr("HWUI missed deadlines") : tr("JS event loop delays")}</h2></div>${
-        list.length
-          ? `<div class="overflow"><table><tbody>${list
-              .slice(-100)
-              .reverse()
-              .map(
-                ([time, value]) =>
-                  `<tr tabindex="0" data-jump="${time}"><td class="mono">${timestamp(time)}</td><td><span class="length" style="width:${Math.min(value, 180)}px"></span></td><td>${fmt(value)} ${android ? "frames" : "ms"}</td><td>${icon("right", 14)}</td></tr>`,
-              )
-              .join("")}</tbody></table></div>`
-          : empty(tr("No samples of this type in the session."))
-      }</section>
+      `<section class="panel tableBox"><div class="panelHead"><h2>${android ? tr("HWUI missed deadlines") : tr("JS event loop delays")}</h2></div>
+      ${!android && list.length ? `<p class="note stallNote">${tr("Activity covers the last timer interval (100 ms plus the delay). Timing alone cannot establish the cause.")}</p>` : ""}
+      ${delayTable(android)}</section>
       <p class="note">${android ? tr("Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.") : tr("A delayed timer may also reflect suspension or debugger activity. Rising checkpoints are a retention signal, not proof of a leak.")}</p>`
     );
   }
@@ -638,7 +701,7 @@ const inspector = (() => {
       logFilters.delete("timeline");
       rangeId = sessionId;
       range = {
-        from: Math.max(0, +d.jump - 1000),
+        from: Math.max(0, Math.min(+d.jump - 1000, +(d.from ?? d.jump))),
         to: +d.jump + 500,
       };
       return navigate("timeline");
