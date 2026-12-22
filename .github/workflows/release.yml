@@ -195,7 +195,7 @@ jobs:
           cat > notes.md <<'EOF'
           **Find slow JavaScript functions.** In **Memory & FPS → JS event loop delays**, turn on **Auto CPU profiling**, select your Hermes app in Metro and reproduce the delay. Click the CPU percentage for the top functions and call stacks. Click a linked function to open its line in **Debugger**. Pulse uses Metro source maps when available.
 
-          **To enable profiling**, update the desktop app and run `npm install -D @madreir/react-native-pulse@0.6.2` or replace the standalone agent from **Connect app**. Use `thread: true` or the default settings of Inspect or Profile mode, then reload your development app. Profiling adds overhead and is off by default. Sample shares help identify likely causes. Captures stay in memory.
+          **To enable profiling**, update the desktop app and run `npm install -D @madreir/react-native-pulse@0.6.3` or replace the standalone agent from **Connect app**. Use `thread: true` or the default settings of Inspect or Profile mode, then reload your development app. Profiling adds overhead and is off by default. Sample shares help identify likely causes. Captures stay in memory.
 
           **JS delay details and Timeline fixes**
 
