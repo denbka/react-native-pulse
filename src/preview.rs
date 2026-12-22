@@ -6,6 +6,10 @@ use serde_json::{json, Value};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
+// Live trees have their own budget, independent of recorded event batches.
+pub(crate) const MAX_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const VERSION: &str = "2";
+
 #[derive(Clone, Default)]
 pub struct Preview(Arc<Mutex<Slot>>);
 
@@ -31,19 +35,8 @@ impl Preview {
         self.0.lock().unwrap().request = None;
     }
     // Called on a blocking worker, never on the collector thread.
-    pub fn read(
-        &self,
-        id: String,
-        area: String,
-        expanded: Vec<Vec<String>>,
-    ) -> Result<Value, String> {
-        if !valid_id(&id)
-            || !matches!(area.as_str(), "state" | "storage" | "keychain" | "keystore")
-            || expanded.len() > 64
-            || expanded
-                .iter()
-                .any(|path| path.len() > 16 || path.iter().any(|k| k.len() > 512))
-            || expanded.iter().flatten().map(String::len).sum::<usize>() > 16384
+    pub fn read(&self, id: String, area: String) -> Result<Value, String> {
+        if !valid_id(&id) || !matches!(area.as_str(), "state" | "storage" | "keychain" | "keystore")
         {
             return Err("Invalid preview".into());
         }
@@ -52,7 +45,7 @@ impl Preview {
             let mut slot = self.0.lock().unwrap();
             slot.serial += 1;
             let ticket = slot.serial;
-            let message = Some(json!({"ticket":ticket,"area":area,"expanded":expanded}));
+            let message = Some(json!({"ticket":ticket,"area":area}));
             slot.request = Some(Request { id, message, reply });
             ticket
         };
@@ -97,7 +90,7 @@ mod tests {
     fn only_a_matching_window_can_receive_one_reply() {
         let bridge = Preview::default();
         let other = bridge.clone();
-        let worker = std::thread::spawn(move || other.read("phone".into(), "state".into(), vec![]));
+        let worker = std::thread::spawn(move || other.read("phone".into(), "state".into()));
         for _ in 0..200 {
             if bridge.0.lock().unwrap().request.is_some() {
                 break;

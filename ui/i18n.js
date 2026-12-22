@@ -27,31 +27,18 @@ const translations = {
     "Доступно при подключении приложения к Pulse RN на компьютере.",
     "In einer aktiven Desktop-Sitzung verfügbar.",
   ],
-  "Only development entries shared by each library are shown. Access expires in 60 seconds.":
-    [
-      "Доступны только отладочные записи, которые передают библиотеки. Через 60 секунд значения скроются.",
-      "Nur freigegebene Testdaten der Bibliotheken werden angezeigt. Der Zugriff endet nach 60 Sekunden.",
-    ],
   "No live response. Check the agent version and connection.": [
     "Нет ответа. Проверьте подключение и версию агента.",
     "Keine Antwort. Prüfe Verbindung und Agentenversion.",
   ],
   "Waiting for the agent…": ["Ожидание агента…", "Warte auf den Agenten…"],
-  "Enable dangerAccess in the development agent.": [
-    "Включите dangerAccess в отладочном агенте.",
-    "Aktiviere dangerAccess im Entwicklungsagenten.",
+  "The snapshot is too large to display in full.": [
+    "Снимок слишком большой, показана только часть дерева.",
+    "Der Schnappschuss ist zu groß für eine vollständige Anzeige.",
   ],
-  "Live state is disabled in the agent.": [
-    "Просмотр состояния отключён в агенте.",
-    "Live-Zustand ist im Agenten deaktiviert.",
-  ],
-  "Preview limit reached. Collapse unused branches.": [
-    "Достигнут лимит просмотра. Сверните ненужные ветки.",
-    "Vorschau begrenzt. Schließe ungenutzte Zweige.",
-  ],
-  "No library has supplied previewEntries.": [
-    "Ни одна библиотека не передала previewEntries.",
-    "Keine Bibliothek stellt previewEntries bereit.",
+  "Waiting for a read or write through this library.": [
+    "Прочитайте или запишите значение через эту библиотеку.",
+    "Warte auf einen Lese- oder Schreibvorgang über diese Bibliothek.",
   ],
   "Waiting for a connected store.": [
     "Подключите стор для просмотра данных.",
@@ -62,11 +49,8 @@ const translations = {
     "Aktuelle Einträge der Bibliotheken",
   ],
   Refresh: ["Обновить", "Aktualisieren"],
-  "Hide values": ["Скрыть значения", "Werte ausblenden"],
-  "Show development values": [
-    "Показать тестовые значения",
-    "Testwerte anzeigen",
-  ],
+  "Hide value": ["Скрыть значение", "Wert ausblenden"],
+  "Show value": ["Показать значение", "Wert anzeigen"],
   "Filter keys and values": [
     "Поиск по ключам и значениям",
     "Schlüssel und Werte filtern",
@@ -395,10 +379,10 @@ const translations = {
       "Для стеков React Navigation передайте screenListeners агента навигатору. Для своего таймера используйте startScreen(name).",
       "Übergib bei React Navigation die screenListeners an den Navigator. Nutze startScreen(name) für eigene Messungen.",
     ],
-  "Request bodies and state may contain private information. Use test data or disable capture with bodies: false and stateValues: false.":
+  "Use test data. Live trees receive unredacted values in every mode. Set bodies: false and stateValues: false to omit request bodies and state values from history.":
     [
-      "Тела запросов и состояние могут содержать личные данные. Используйте тестовые данные или отключите сбор через bodies: false и stateValues: false.",
-      "Inhalte und Zustände können private Daten enthalten. Nutze Testdaten oder deaktiviere die Erfassung mit bodies: false und stateValues: false.",
+      "Используйте тестовые данные. Во всех режимах дерево получает значения без фильтрации. Чтобы исключить тела запросов и значения состояния из истории, задайте bodies: false и stateValues: false.",
+      "Nutze Testdaten. Live-Ansichten erhalten in jedem Modus ungefilterte Werte. Mit bodies: false und stateValues: false bleiben Anfrageinhalte und Zustandswerte aus dem Verlauf.",
     ],
   "Explore plugins": ["Открыть плагины", "Plugins ansehen"],
   "Opening debugger…": ["Открываем отладчик…", "Debugger öffnen…"],

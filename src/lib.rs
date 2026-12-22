@@ -166,15 +166,17 @@ impl ServerState {
             }
             (Method::Get, ["api", "v1", "devices"]) => self.devices.list(),
             (Method::Post, ["api", "v1", "preview"]) => {
-                if header(req, "X-Pulse-Inspect") != Some("1")
+                if header(req, "X-Pulse-Inspect") != Some(preview::VERSION)
                     || header(req, "Content-Type").unwrap_or("").split(';').next()
                         != Some("application/json")
                 {
                     return error(415, "invalid preview");
                 }
                 let mut raw = vec![];
-                req.as_reader().take(LIMIT + 1).read_to_end(&mut raw)?;
-                if raw.len() as u64 > LIMIT {
+                req.as_reader()
+                    .take(preview::MAX_BYTES + 1)
+                    .read_to_end(&mut raw)?;
+                if raw.len() as u64 > preview::MAX_BYTES {
                     return error(413, "preview too large");
                 }
                 let Ok(reply) = serde_json::from_slice::<preview::Reply>(&raw) else {
@@ -219,7 +221,9 @@ impl ServerState {
                     self.live.revision(&session.id)?,
                 );
                 let mut reply = json!({"connected":true});
-                if header(req, "X-Pulse-Inspect") == Some("1") && self.devices.active(&session.id) {
+                if header(req, "X-Pulse-Inspect") == Some(preview::VERSION)
+                    && self.devices.active(&session.id)
+                {
                     self.preview.attach(&session.id, &mut reply);
                 }
                 reply
@@ -425,7 +429,7 @@ impl ServerState {
                     self.live.revision(&batch.session.id)?,
                 );
                 let mut reply = json!({"accepted":batch.events.len()});
-                if header(req, "X-Pulse-Inspect") == Some("1")
+                if header(req, "X-Pulse-Inspect") == Some(preview::VERSION)
                     && self.devices.active(&batch.session.id)
                 {
                     self.preview.attach(&batch.session.id, &mut reply);

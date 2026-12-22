@@ -14,4 +14,5 @@ pulse.jotai(createJotaiStore(),atom(0),'count');
 pulse.use(({metric})=>metric('Image cache','Hits',42));
 
 pulse.inspectState('Preferences', () => ({theme: 'dark'}));
-pulse.storage({}, {name: 'Preview', area: 'keychain', previewEntries: async () => ({theme: 'dark'})});
+const settings = pulse.observeStorage({getItemAsync: async (key: string) => key}, {name: 'Settings', area: 'keychain'});
+void settings.getItemAsync('theme');

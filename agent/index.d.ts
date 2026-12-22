@@ -3,11 +3,10 @@ export type StorageOptions = {
   name?: string;
   area?: "storage" | "keychain" | "keystore";
   methods?: string[];
+  /** Include scrubbed ordinary values in the recorded history. */
   values?: boolean;
+  /** Include secure key names in the recorded history. */
   showNames?: boolean;
-  /** Explicit non-secret development entries for this library, only on desktop reveal. */
-  previewEntries?: () =>
-    Record<string, unknown> | Promise<Record<string, unknown>>;
 };
 export type SnapshotOptions = Pick<StorageOptions, "name" | "showNames">;
 export type Options = {
@@ -34,13 +33,8 @@ export type Options = {
     body?: unknown;
   };
   bodies?: boolean;
+  /** Record state change values in Timeline. Does not affect the live tree. */
   stateValues?: boolean;
-  /** Allow ephemeral live state in the desktop app. Explicit stateValues: false also disables it unless overridden. */
-  liveState?: boolean;
-  /** The store label is the first segment. Return false to redact a branch. */
-  allowStatePath?: (path: readonly string[]) => boolean;
-  /** Dev-only, loopback-only opt-in for per-library previewEntries callbacks. */
-  dangerAccess?: boolean;
   renders?: boolean;
   errors?: boolean;
   include?: (component: string) => boolean;

@@ -65,43 +65,101 @@
     find("#rail [data-nav=overview]").click();
     await ready("#main [data-action=export]");
     await ready("#plot svg");
-    stage("checking private preview channel");
-    const pending = window.__TAURI_INTERNALS__.invoke("preview", {
-      id: "smoke",
-      area: "state",
-      expanded: [["Redux", "cart"]],
-    });
-    const headers = {
-      "Content-Type": "application/json",
-      "X-Pulse-Inspect": "1",
-    };
-    let request;
-    for (let i = 0; i < 30 && !request; i++) {
-      const response = await fetch("/api/v1/presence", {
+    async function liveTree(area, value) {
+      stage("checking live " + area);
+      await ready('#main [data-live="refresh"]:disabled');
+      const headers = {
+        "Content-Type": "application/json",
+        "X-Pulse-Inspect": "2",
+      };
+      let request;
+      for (let i = 0; i < 30 && !request; i++) {
+        const response = await fetch("/api/v1/presence", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            id: "smoke",
+            build: "Test",
+            device: "Test",
+            source: "rn",
+          }),
+        });
+        request = (await response.json()).preview;
+      }
+      if (request?.area !== area) throw Error("Unexpected preview request");
+      const object = (children) => ({ kind: "Object", children });
+      const root = object([
+        [
+          "settings",
+          object([
+            ["theme", { value }],
+            ["size", { value: 42 }],
+          ]),
+        ],
+      ]);
+      const delivery = await fetch("/api/v1/preview", {
         method: "POST",
         headers,
         body: JSON.stringify({
           id: "smoke",
-          build: "Test",
-          device: "Test",
-          source: "rn",
+          ticket: request.ticket,
+          data: { stores: [{ name: "Test", root }] },
         }),
       });
-      request = (await response.json()).preview;
+      if (!delivery.ok) throw Error("Preview delivery failed");
+      await ready('#main [data-live="refresh"]:enabled');
+      return ready('.liveTree [data-branch][aria-expanded="true"]');
     }
-    if (request?.area !== "state" || request.expanded[0][1] !== "cart")
-      throw Error("Unexpected inspector state");
-    const delivery = await fetch("/api/v1/preview", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        id: "smoke",
-        ticket: request.ticket,
-        data: { sample: 42 },
-      }),
-    });
-    if (!delivery.ok || (await pending).sample !== 42)
-      throw Error("Unexpected inspector state");
+    find("#rail [data-nav=state]").click();
+    const settings = await liveTree("state", "cerulean");
+    if (!find(".liveTree").textContent.includes("cerulean"))
+      throw Error("State did not show a nested value");
+    settings.click();
+    if (find(".liveTree").textContent.includes("cerulean"))
+      throw Error("State did not collapse");
+    find("#rail [data-nav=storage]").click();
+    for (const area of ["storage", "keychain", "keystore"]) {
+      if (area !== "storage") find(`#main [data-nav="${area}"]`).click();
+      await liveTree(area, "cerulean");
+      const firstLeaf = () => find('.liveTree [data-leaf="0"]');
+      const hidden = () => {
+        if (
+          find(".liveTree").innerHTML.includes("cerulean") ||
+          firstLeaf().querySelector("code").textContent !== "********"
+        )
+          throw Error("Storage value exposed");
+      };
+      hidden();
+      firstLeaf().click();
+      if (
+        !firstLeaf().textContent.includes("cerulean") ||
+        find('.liveTree [data-leaf="1"]').textContent.includes("42")
+      )
+        throw Error("Expected one revealed value");
+      firstLeaf().click();
+      hidden();
+      firstLeaf().click();
+      window.dispatchEvent(new Event("blur"));
+      hidden();
+      if (area === "storage") {
+        const filter = (value) => {
+          const field = find('.liveValues input[type="search"]');
+          field.value = value;
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        filter("cerulean");
+        if (firstLeaf()) throw Error("Filter matched a masked value");
+        filter("");
+        firstLeaf().click();
+        find('[data-live="refresh"]').click();
+        await liveTree(area, "sienna");
+        hidden();
+        if (find(".liveTree").innerHTML.includes("sienna"))
+          throw Error("Replacement value exposed");
+      }
+    }
+    find("#rail [data-nav=overview]").click();
+    await ready("#plot svg");
     stage("checking settings");
     find("#rail [data-action=settings]").click();
     const originalLanguage = find("#language").value;

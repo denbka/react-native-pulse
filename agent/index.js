@@ -34,7 +34,6 @@ function deviceLabel() {
 
 function start(options = {}) {
   if (current) return current;
-  const liveState = options.liveState ?? options.stateValues !== false;
   const mode = options.mode || "inspect";
   if (mode === "light")
     options = { renders: false, bodies: false, stateValues: false, ...options };
@@ -50,19 +49,12 @@ function start(options = {}) {
     source: "rn",
   };
   const transport = globalThis.fetch?.bind(globalThis);
-  const preview = previews(
-    options,
-    liveState,
-    endpoint,
-    transport,
-    session.id,
-    () => stopped,
-  );
+  const preview = previews(endpoint, transport, session.id, () => stopped);
   const headers = {
     "Content-Type": "application/json",
     "X-Pulse-Presence": "1",
   };
-  if (preview.enabled) headers["X-Pulse-Inspect"] = "1";
+  if (preview.enabled) headers["X-Pulse-Inspect"] = preview.version;
   if (
     typeof options.deviceId === "string" &&
     /^[a-zA-Z0-9_-]{1,96}$/.test(options.deviceId)
@@ -394,7 +386,7 @@ function start(options = {}) {
     },
     storage(store, config = {}) {
       if (stopped) return () => {};
-      const remove = preview.storage(config);
+      const remove = preview.storage(store, config);
       const undo = storage.watch(
         store,
         config,
@@ -410,7 +402,7 @@ function start(options = {}) {
     },
     observeStorage(store, config) {
       if (stopped) return store;
-      const remove = preview.storage(config);
+      const remove = preview.storage(store, config);
       return storage.watch(store, config, emit, time, true, remove.record);
     },
     inspectState(name, read) {

@@ -41,24 +41,27 @@ For HTTP debugging with light mode, set `bodies: true` and repeat the request. P
 
 With `pulse.redux` installed as middleware, Timeline includes synchronous exceptions from downstream middleware and reducers, Redux Toolkit rejected actions and actions flagged with `error: true` or an Error object. The Redux error entry contains the action type and available error message and stack. It omits the action payload. Dispatch keeps its original result or exception. Use `errors: false` to disable automatic error reporting.
 
-Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. Disable bodies with `bodies: false` and state values with `stateValues: false`.
+Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. To omit bodies and state change values from recordings, set `bodies: false` and `stateValues: false`.
 
 [Agent settings](https://madreir.github.io/react-native-pulse-site/docs/agent/) · [State managers](https://madreir.github.io/react-native-pulse-site/docs/state/) · [Storage](https://madreir.github.io/react-native-pulse-site/docs/storage/) · [Source](https://github.com/madreir/react-native-pulse/tree/main/agent)
 
 ## Live desktop trees
 
-Open **State** to inspect connected Redux, Zustand and other stores. Use `pulse.scope('Cart')` to distinguish instances. For custom stores register `pulse.inspectState('Cart', () => store.getState())`. For MobX, pass a snapshot reader as the second argument to `pulse.mobx(spy, () => toJS(store))`. The desktop asks for expanded branches in local development builds only. This works in light mode. Explicit `stateValues: false` also disables live values unless you enable `liveState: true`. Use `allowStatePath: ([store, key]) => key === 'theme'` to restrict branches.
+Open **State** to inspect connected Redux, Zustand and other stores. Use `pulse.scope('Cart')` to distinguish instances. For custom stores register `pulse.inspectState('Cart', () => store.getState())`. For MobX, pass a snapshot reader as the second argument to `pulse.mobx(spy, () => toJS(store))`.
 
-**Storage** tracks up to 256 observed keys per ordinary library. Set `values: true` to record ordinary values in history as well, or supply `previewEntries` for a current in-memory view. For secure areas, set `dangerAccess: true` on start and provide a per-library development reader. Use only non-secret test data.
+Update the agent and desktop app together. **State** and **Storage** open with every branch expanded in all recording modes. Live trees require `__DEV__` and a local HTTP loopback connection. The desktop receives unredacted data in memory. Use test data only. Live snapshots stay out of SQLite and exports.
+
+**Storage** expands JSON objects and arrays inside stored strings. Click the stars to reveal one value. Click it again to hide it. Values hide when they change or the window loses focus.
 
 ```ts
-pulse?.storage(testLibrary, {
-  name: 'Test preferences', area: 'keychain',
-  previewEntries: async () => ({ theme: await testLibrary.getItem('theme') }),
-})
+const settings = pulse?.observeStorage(SecureStore, {
+  name: 'Test preferences',
+  area: Platform.OS === 'ios' ? 'keychain' : 'keystore',
+}) ?? SecureStore
+await settings.getItemAsync('theme')
 ```
 
-Reveal entries in the desktop app. They hide on blur or after 60 seconds. Live snapshots stay out of SQLite and exports. The agent does not enumerate system credentials. Pass a unique name per provider. The preview requires `__DEV__` and an HTTP loopback endpoint. Masking is best effort. Never connect production data.
+Use a unique name per library. Ordinary stores with `getAllKeys` and a supported reader can show existing entries. For Keychain, Keystore and libraries without enumeration, the tree follows keys read or written through the wrapper during this session. The agent never requests system credentials on its own. The `values` and `showNames` settings apply only to recorded operations.
 
 ## Frame rates
 

@@ -1472,11 +1472,6 @@ pre {
   margin-top: 15px;
 }
 
-.liveActions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
 .liveNote {
   margin: 0 20px 16px;
   font-size: 13px;
@@ -1520,7 +1515,7 @@ pre {
 .liveTree svg {
   flex: none;
 }
-.liveTree div.branch span {
+.liveTree .branch:not([data-branch]) span {
   padding-left: min(70%, calc(var(--level) * 14px + 17px));
 }
 .liveTree button.branch:hover {
@@ -1531,7 +1526,19 @@ pre {
   color: var(--mint);
   white-space: pre-wrap;
 }
-.liveTree button.branch code {
+.liveTree [data-leaf] code {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.liveTree [data-leaf][aria-pressed="false"] code {
+  letter-spacing: 0.12em;
+  width: fit-content;
+}
+.liveTree [data-leaf]:hover code {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.liveTree [data-branch] code {
   color: var(--lav);
 }
 .liveTree .empty {

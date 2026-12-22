@@ -188,12 +188,10 @@ module.exports = function stores(state, register, captureError, preview) {
           queries: client
             .getQueryCache()
             .getAll()
-            .slice(-256)
             .map((q) => ({ key: q.queryKey, state: q.state })),
           mutations: client
             .getMutationCache?.()
             .getAll()
-            .slice(-256)
             .map((m) => ({ key: m.options?.mutationKey, state: m.state })),
         }),
         () => subs.forEach((fn) => fn()),

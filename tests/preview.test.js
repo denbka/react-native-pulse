@@ -11,8 +11,10 @@ function preview(t, options = {}) {
   let request,
     ticket = 0;
   const history = [],
-    responses = [];
+    responses = [],
+    versions = new Set();
   global.fetch = async (url, params) => {
+    versions.add(params.headers["X-Pulse-Inspect"]);
     if (url.endsWith("/preview")) {
       responses.push(JSON.parse(params.body));
       return { ok: true };
@@ -36,9 +38,9 @@ function preview(t, options = {}) {
   return {
     agent,
     history,
-    responses,
-    read: async (area, expanded = []) => {
-      request = { area, ticket: ++ticket, expanded };
+    versions,
+    read: async (area) => {
+      request = { area, ticket: ++ticket };
       agent.mark("refresh");
       await agent.flush();
       await new Promise((resolve) => setImmediate(resolve));
@@ -47,10 +49,15 @@ function preview(t, options = {}) {
   };
 }
 
-test("A live tree reads only selected branches, follows stores and preserves privacy", async (t) => {
-  const { agent, history, read } = preview(t, {
-    allowStatePath: (parts) => !parts.includes("personal"),
-  });
+function field(store, ...path) {
+  return path.reduce(
+    (node, key) => node.children.find(([name]) => name === key)[1],
+    store.root,
+  );
+}
+
+test("State follows full, unredacted trees independently of history", async (t) => {
+  const { agent, history, read, versions } = preview(t, { stateValues: false });
   const redux = configureStore({
     reducer: (
       state = {
@@ -77,24 +84,25 @@ test("A live tree reads only selected branches, follows stores and preserves pri
     },
   }));
   const first = await read("state");
+  assert.deepEqual([...versions], ["2"]);
   assert.deepEqual(
     first.stores.map((x) => x.name),
     ["Redux", "A / Zustand", "B / Zustand", "Local"],
   );
-  assert.doesNotMatch(JSON.stringify(first), /test-private|ruby|do-not-send/);
+  assert.equal(field(first.stores[0], "cart", "color").value, "ruby");
+  assert.equal(field(first.stores[0], "cart", "password").value, "do-not-send");
+  assert.equal(field(first.stores[0], "personal").value, "test-private");
+  assert.equal(field(first.stores[3], "unsafe").value, "[accessor]");
   assert.equal(called, false);
   redux.dispatch({ type: "add" });
   b.setState({ mode: "expanded" });
   off();
-  const next = await read("state", [
-    ["Redux", "cart"],
-    ["Local", "cycle"],
-  ]);
+  const next = await read("state");
   const tree = JSON.stringify(next);
   assert.match(tree, /ruby/);
   assert.match(tree, /expanded/);
   assert.match(tree, /circular/);
-  assert.doesNotMatch(tree, /compact|test-private|do-not-send/);
+  assert.doesNotMatch(tree, /compact/);
   assert.equal(
     next.stores[0].root.children.find((x) => x[0] === "stock")[1].value,
     1,
@@ -105,119 +113,238 @@ test("A live tree reads only selected branches, follows stores and preserves pri
   );
 });
 
-test("secure library previews require explicit dev opt-in and never join history", async (t) => {
-  const { agent, history, read } = preview(t, { dangerAccess: true });
-  let theme = "dark",
-    calls = 0;
-  const off = agent.storage(
-    {},
-    {
-      area: "keychain",
-      name: "One",
-      previewEntries() {
-        calls++;
-        return { theme, authToken: "private-value" };
-      },
+test("State includes wide and deep branches, long strings and every connected store", async (t) => {
+  const { agent, read } = preview(t, { mode: "profile" });
+  const text = "Bearer " + "Ж".repeat(9000);
+  const path = Array(20).fill("nested");
+  const items = Array.from({ length: 800 }, (_, i) => ({ i }));
+  let nested = text;
+  for (const key of path) nested = { [key]: nested };
+  agent.inspectState("App", () => ({ items, nested, plain: '{"ok":1}' }));
+  for (let i = 0; i < 34; i++) agent.inspectState("Store" + i, () => i);
+  const { stores, limited } = await read("state");
+  assert.equal(stores.length, 35);
+  assert.equal(field(stores[0], "items", "799", "i").value, 799);
+  assert.equal(field(stores[0], "nested", ...path).value, text);
+  assert.equal(field(stores[0], "plain").value, '{"ok":1}');
+  assert.ok(!limited);
+});
+
+test("secure stores follow successful app calls, never enumerate or record live data", async (t) => {
+  const { agent, history, read } = preview(t, { mode: "inspect" });
+  let scans = 0;
+  const store = {
+    getAllKeys() {
+      scans++;
+      return ["demo"];
     },
-  );
-  agent.observeStorage(
-    {},
-    {
-      area: "keychain",
-      name: "Two",
-      previewEntries: async () => ({ tutorial: true }),
+    async getItemAsync(key) {
+      if (key === "missing") return null;
+      return '  {"settings":{"colors":["ruby",false,null],"token":"demo-token"}}';
     },
-  );
-  agent.storage(
-    {},
-    {
-      area: "keystore",
-      name: "Android",
-      previewEntries: () => {
-        throw Error("do-not-send");
-      },
+    async setItemAsync(key, value) {
+      if (value === "fail") throw Error("not saved");
     },
+    async deleteItemAsync() {},
+  };
+  const off = agent.storage(store, {
+    name: "Expo SecureStore",
+    area: "keychain",
+    values: true,
+  });
+  const android = agent.observeStorage(
+    Object.freeze({
+      getItemSync: () => "{invalid",
+      setItemSync() {},
+      deleteItemSync() {},
+    }),
+    { name: "Android", area: "keystore" },
   );
-  await read("state");
-  assert.equal(calls, 0);
-  const first = await read("keychain");
+  await store.getItemAsync("secret");
+  await store.setItemAsync("missing", "temporary");
+  await store.getItemAsync("missing");
+  await assert.rejects(store.setItemAsync("secret", "fail"));
+  android.getItemSync("session");
+  android.setItemSync("key", '[{"pin":"0012"}]');
+  const ios = (await read("keychain")).stores;
+  assert.equal(scans, 0);
   assert.deepEqual(
-    first.stores.map((x) => x.name),
-    ["One", "Two"],
+    ios.map((s) => s.name),
+    ["Expo SecureStore"],
   );
-  assert.match(JSON.stringify(first), /dark/);
-  assert.doesNotMatch(JSON.stringify(first), /private-value/);
-  theme = "light";
-  assert.match(JSON.stringify(await read("keychain")), /light/);
+  assert.equal(ios[0].root.children.length, 1);
+  assert.equal(
+    field(ios[0], "secret", "settings", "token").value,
+    "demo-token",
+  );
+  assert.equal(
+    field(ios[0], "secret", "settings", "colors", "0").value,
+    "ruby",
+  );
+  assert.equal(field(ios[0], "secret", "settings", "colors", "1").value, false);
+  assert.equal(field(ios[0], "secret", "settings", "colors", "2").value, null);
+  const [androidTree] = (await read("keystore")).stores;
+  assert.equal(field(androidTree, "session").value, "{invalid");
+  assert.equal(field(androidTree, "key", "0", "pin").value, "0012");
+  android.deleteItemSync("key");
+  await store.deleteItemAsync("secret");
+  assert.equal((await read("keystore")).stores[0].root.children.length, 1);
+  assert.equal((await read("keychain")).stores[0].root.children.length, 0);
   off();
-  assert.equal((await read("keychain")).stores.length, 1);
-  const result = await read("keystore");
-  assert.deepEqual(result.stores, [{ name: "Android", unavailable: true }]);
+  assert.deepEqual((await read("keychain")).stores, []);
   assert.doesNotMatch(
     history.join(""),
-    /dark|theme|private-value|tutorial|do-not-send/,
+    /demo-token|temporary|ruby|invalid|0012|secret/,
   );
 });
 
-test("disabled state and secure entries invoke no providers", async (t) => {
-  const { agent, read } = preview(t, { stateValues: false });
-  let calls = 0;
-  agent.storage(
-    {},
+test("Keychain service entries stay separate and follow resets", async (t) => {
+  const { agent, history, read } = preview(t);
+  const library = agent.observeStorage(
     {
-      area: "keychain",
-      name: "One",
-      previewEntries() {
-        calls++;
+      async setGenericPassword() {
+        return true;
+      },
+      async getGenericPassword() {
+        return {
+          service: "app",
+          username: "test-user",
+          password: "test-value",
+        };
+      },
+      async resetGenericPassword() {
+        return true;
+      },
+      async hasGenericPassword() {
+        return false;
+      },
+      async setInternetCredentials() {
+        return true;
+      },
+      async resetInternetCredentials() {
+        return true;
       },
     },
+    { area: "keychain", name: "Keychain" },
   );
-  agent.inspectState("Custom", () => {
-    calls++;
+  await library.setGenericPassword("test-user", '{"color":"green"}', {
+    service: "prefs",
   });
-  assert.equal((await read("keychain")).off, true);
-  assert.equal((await read("state")).off, true);
-  assert.equal(calls, 0);
+  await library.getGenericPassword();
+  await library.hasGenericPassword();
+  await library.setInternetCredentials("site", "test-user", "other-value");
+  const [tree] = (await read("keychain")).stores;
+  assert.equal(field(tree, "prefs", "password", "color").value, "green");
+  assert.equal(field(tree, "app", "password").value, "test-value");
+  assert.equal(field(tree, "site", "password").value, "other-value");
+  await library.resetGenericPassword({ service: "prefs" });
+  await library.resetInternetCredentials("site");
+  assert.equal((await read("keychain")).stores[0].root.children.length, 1);
+  await library.resetGenericPassword();
+  assert.equal((await read("keychain")).stores[0].root.children.length, 0);
+  assert.doesNotMatch(
+    history.join(""),
+    /prefs|test-user|green|test-value|other-value/,
+  );
 });
-test("non-loopback endpoints cannot request live entries", async (t) => {
-  const { agent, read } = preview(t, {
-    endpoint: "https://example.test",
-    dangerAccess: true,
-  });
-  let calls = 0;
-  agent.storage(
-    {},
+
+test("Storage follows ordinary and bulk operations without opting into recorded values", async (t) => {
+  const { agent, history, read } = preview(t);
+  const store = agent.observeStorage(
     {
-      area: "keychain",
-      name: "One",
-      previewEntries() {
-        calls++;
-      },
+      setItem() {},
+      removeItem() {},
+      clear() {},
+      multiSet() {},
+      multiGet: () => [
+        ["token", '{"secret":"value-in-tree"}'],
+        ["gone", null],
+      ],
+      multiRemove() {},
     },
+    { name: "Preferences" },
   );
+  const name = "long".repeat(70);
+  store.setItem(name, { nested: '[{"a":1}]' });
+  store.setItem("gone", "discard");
+  store.multiSet([
+    ["theme", "dark"],
+    ["id", "123"],
+    ["__proto__", "test-data"],
+  ]);
+  store.multiGet();
+  store.multiRemove(["theme"]);
+  const [first] = (await read("storage")).stores;
+  assert.equal(first.root.children.length, 4);
+  assert.equal(field(first, "id").value, "123");
+  assert.equal(field(first, "token", "secret").value, "value-in-tree");
+  assert.equal(field(first, "__proto__").value, "test-data");
+  assert.equal(field(first, name, "nested", "0", "a").value, 1);
+  store.removeItem("token");
+  assert.doesNotMatch(JSON.stringify(await read("storage")), /value-in-tree/);
+  store.clear();
+  assert.equal((await read("storage")).stores[0].root.children.length, 0);
+  assert.doesNotMatch(history.join(""), /value-in-tree|test-data|discard|dark/);
+});
+
+test("Storage reads existing ordinary keys without adding inspector calls to history", async (t) => {
+  const { agent, history, read } = preview(t);
+  let keys = ["initial"];
+  const store = {
+    getAllKeys: async () => keys,
+    multiGet: async (keys) => keys.map((k) => [k, '{"value":"stored"}']),
+  };
+  agent.storage(store, { name: "Preferences", values: true });
+  agent.observeStorage(
+    {
+      getAllKeys: () => ["item", "count", "visible"],
+      getString(key) {
+        if (key === "item") return '["cached"]';
+        throw Error("not a string");
+      },
+      getNumber: (key) => (key === "count" ? 0 : undefined),
+      getBoolean: () => false,
+    },
+    { name: "MMKV" },
+  );
+  const { stores } = await read("storage");
+  assert.equal(field(stores[0], "initial", "value").value, "stored");
+  assert.equal(field(stores[1], "item", "0").value, "cached");
+  assert.equal(field(stores[1], "count").value, 0);
+  assert.equal(field(stores[1], "visible").value, false);
+  keys = [];
+  assert.equal((await read("storage")).stores[0].root.children.length, 0);
+  assert.doesNotMatch(history.join(""), /multiGet|getString|stored|cached/);
+});
+
+test("An oversized branch leaves the rest of the snapshot usable", async (t) => {
+  const { agent, read } = preview(t);
+  const deep = Array.from({ length: 50 }).reduce((parent) => ({ parent }), {});
+  agent.inspectState("App", () => ({
+    deep,
+    huge: "x".repeat(8 * 1024 * 1024),
+    count: 3,
+  }));
+  const { stores, limited } = await read("state");
+  assert.equal(limited, true);
+  assert.equal(field(stores[0], "huge").value, "[limit]");
+  assert.equal(field(stores[0], "count").value, 3);
+});
+
+test("non-loopback endpoints cannot request live entries", async (t) => {
+  const { agent, read } = preview(t, { endpoint: "https://example.test" });
+  let calls = 0;
+  agent.storage({
+    getAllKeys() {
+      calls++;
+      return [];
+    },
+    getItem() {},
+  });
   agent.inspectState("Custom", () => {
     calls++;
   });
-  assert.equal(await read("keychain"), undefined);
+  assert.equal(await read("storage"), undefined);
   assert.equal(await read("state"), undefined);
   assert.equal(calls, 0);
-});
-
-test("ordinary storage tracks successful calls and clears deleted keys without scanning", async (t) => {
-  const { agent, read } = preview(t);
-  const store = agent.observeStorage(
-    { setItem() {}, removeItem() {}, clear() {} },
-    { name: "Preferences", values: true },
-  );
-  const masked = agent.observeStorage({ setItem() {} }, { name: "Masked" });
-  store.setItem("theme", "light");
-  masked.setItem("theme", "invisible");
-  const values = JSON.stringify(await read("storage"));
-  assert.match(values, /light/);
-  assert.doesNotMatch(values, /invisible/);
-  store.removeItem("theme");
-  assert.doesNotMatch(JSON.stringify(await read("storage")), /light/);
-  store.setItem("theme", "dark");
-  store.clear();
-  assert.doesNotMatch(JSON.stringify(await read("storage")), /dark/);
 });

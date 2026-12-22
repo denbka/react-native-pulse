@@ -1,10 +1,8 @@
 "use strict";
 
-// Live values only exist in this panel. They are never added to logPage,
-// session reports, storage operation history or persistent preferences.
+// Keep live snapshots and reveal choices out of session history and preferences.
 const previewPanel = (() => {
-  let active,
-    sequence = 0;
+  let active;
   const allowed = () =>
     nativeDebugger &&
     autoSelect &&
@@ -12,26 +10,33 @@ const previewPanel = (() => {
     currentDevice()?.source === "rn" &&
     currentDevice().active &&
     !document.hidden;
-  const secure = () => view === "keychain" || view === "keystore";
-  const call = (area, id, expanded = []) =>
-    nativeDebugger("preview", { area, id, expanded });
+  const call = (area, id) => nativeDebugger("preview", { area, id });
   function clear() {
     const last = active;
     if (!last) return;
     active = null;
-    sequence++;
-    clearTimeout(last.timeout);
     if (last.busy) call("cancel", last.id).catch(() => {});
     last.node.replaceChildren();
   }
-  function hide() {
-    clear();
-    mount();
+  function status(a, stores) {
+    if (!allowed()) return tr("Available in a live desktop session.");
+    if (a.error)
+      return tr("No live response. Check the agent version and connection.");
+    if (!a.data) return tr("Waiting for the agent…");
+    if (a.data.limited)
+      return tr("The snapshot is too large to display in full.");
+    if (stores.length) return "";
+    return a.view === "state"
+      ? tr("Waiting for a connected store.")
+      : tr(
+          "Connect a storage library to the agent and perform a read or write.",
+        );
   }
   function paint() {
     const a = active;
     if (!a) return;
     const node = a.node;
+    const storage = a.view !== "state";
     const selectedSource = $("#library")?.value;
     const stores = (a.data?.stores || []).filter(
       (s) =>
@@ -39,39 +44,26 @@ const previewPanel = (() => {
         s.name === selectedSource ||
         s.name.startsWith(selectedSource + " · "),
     );
-    const message = !allowed()
-      ? tr("Available in a live desktop session.")
-      : !a.visible
-        ? tr(
-            "Only development entries shared by each library are shown. Access expires in 60 seconds.",
-          )
-        : a.error
-          ? tr("No live response. Check the agent version and connection.")
-          : !a.data
-            ? tr("Waiting for the agent…")
-            : a.data.off
-              ? secure()
-                ? tr("Enable dangerAccess in the development agent.")
-                : tr("Live state is disabled in the agent.")
-              : a.data.limited
-                ? tr("Preview limit reached. Collapse unused branches.")
-                : !stores.length
-                  ? view !== "state"
-                    ? tr("No library has supplied previewEntries.")
-                    : tr("Waiting for a connected store.")
-                  : "";
+    const message = status(a, stores);
     const old = node.querySelector(".liveTree")?.scrollTop || 0;
-    const prior = node.querySelector("input");
-    const focused = prior === document.activeElement;
-    const tree = (entry, path, depth = 0) => {
+    const prior = document.activeElement;
+    const query = a.query.toLowerCase();
+    const revealed = new Map();
+    const leaves = [];
+    function tree(entry, path, depth = 0) {
       if (!entry) return "";
       const key = path.at(-1),
         id = JSON.stringify(path);
-      const open = a.expanded.has(id);
       const leaf = Object.hasOwn(entry, "value");
-      const value = leaf
-        ? JSON.stringify(entry.value)
-        : entry.kind + (entry.size != null ? " (" + entry.size + ")" : "");
+      const masked = storage && leaf;
+      const shown =
+        masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
+      const open = !a.collapsed.has(id);
+      const value = !leaf
+        ? entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
+        : masked && !shown
+          ? "********"
+          : JSON.stringify(entry.value);
       const children =
         open && entry.children
           ? entry.children
@@ -79,72 +71,85 @@ const previewPanel = (() => {
               .join("")
           : "";
       if (
-        a.query &&
+        query &&
         !children &&
-        !(key + " " + value).toLowerCase().includes(a.query.toLowerCase())
+        !(key + " " + value).toLowerCase().includes(query)
       )
         return "";
-      const tag = leaf ? "div" : "button";
-      return `<${tag} class="branch" style="--level:${depth}" ${leaf ? "" : `data-branch="${esc(id)}" aria-expanded="${open}"`}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>${children}${entry.limited && open ? `<small>${tr("Preview limit reached. Collapse unused branches.")}</small>` : ""}`;
-    };
+      const tag = leaf && !masked ? "div" : "button";
+      let attrs = "";
+      if (masked) {
+        if (shown) revealed.set(id, entry.value);
+        const index = leaves.push({ id, value: entry.value }) - 1;
+        attrs = `data-leaf="${index}" aria-pressed="${shown}" title="${tr(shown ? "Hide value" : "Show value")}"`;
+      } else if (!leaf) {
+        attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
+      }
+      return `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>${children}`;
+    }
     const rows = stores
       .map((s) => {
         const root = s.root;
         const fields = root?.children
           ?.map(([k, v]) => tree(v, [s.name, k]))
           .join("");
-        return `<section><h3>${esc(s.name)}</h3>${s.unavailable ? empty(tr("Unavailable")) : fields || (root?.children ? empty(a.query ? tr("No matches") : tr("No visible entries")) : tree(root, [s.name]))}${root?.limited ? `<small>${tr("Preview limit reached. Collapse unused branches.")}</small>` : ""}</section>`;
+        const missing = a.query
+          ? tr("No matches")
+          : storage
+            ? tr("Waiting for a read or write through this library.")
+            : tr("No visible entries");
+        return `<section><h3>${esc(s.name)}</h3>${s.unavailable ? empty(tr("Unavailable")) : fields || (root?.children ? empty(missing) : tree(root, [s.name]))}</section>`;
       })
       .join("");
-    node.innerHTML = `<div class="panelHead"><h2>${view !== "state" ? tr("Current library entries") : tr("Current state")}</h2><div class="liveActions">
-     ${a.visible ? `<button class="link" data-live="refresh" ${a.busy ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
-     ${secure() && allowed() ? `<button class="outline" data-live="reveal">${a.visible ? tr("Hide values") : tr("Show development values")}</button>` : ""}
-    </div></div>${message ? `<p class="liveNote">${message}</p>` : ""}
+    // Retain a reveal only while the same value at the same path stays visible.
+    a.revealed = revealed;
+    a.leaves = leaves;
+    node.innerHTML = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
+     ${a.id ? `<button class="link" data-live="refresh" ${a.busy ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
+    </div>${message ? `<p class="liveNote">${message}</p>` : ""}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
       node.querySelector(".liveTree").scrollTop = old;
-      if (focused) {
+      if (prior?.type === "search" && !prior.isConnected) {
         const field = node.querySelector("input");
         field.focus({ preventScroll: true });
         field.setSelectionRange(prior.selectionStart, prior.selectionEnd);
+      } else if (prior?.dataset.leaf != null) {
+        node
+          .querySelector(`[data-leaf="${prior.dataset.leaf}"]`)
+          ?.focus({ preventScroll: true });
+      } else if (prior?.dataset.branch) {
+        node
+          .querySelector(`[data-branch="${CSS.escape(prior.dataset.branch)}"]`)
+          ?.focus({ preventScroll: true });
       }
     }
   }
   async function refresh() {
     const a = active;
     if (
-      !a?.visible ||
+      !a ||
+      a.busy ||
       !allowed() ||
       a.id !== currentDevice().id ||
       view !== a.view
     )
       return;
-    const ticket = ++sequence;
     a.busy = true;
     a.error = false;
-    paint();
+    const button = a.node.querySelector('[data-live="refresh"]');
+    if (button) button.disabled = true;
     try {
-      const data = await call(
-        a.view,
-        a.id,
-        [...a.expanded].map((key) => JSON.parse(key)),
-      );
-      if (
-        ticket !== sequence ||
-        active !== a ||
-        !allowed() ||
-        currentDevice().id !== a.id
-      )
-        return;
+      const data = await call(a.view, a.id);
+      if (active !== a || !allowed() || currentDevice().id !== a.id) return;
       if (!Array.isArray(data?.stores)) throw Error();
       a.data = data;
-      a.updated = Date.now();
     } catch {
-      if (ticket !== sequence) return;
       a.error = true;
       a.data = null;
     } finally {
-      if (ticket === sequence && a === active) {
+      if (a === active) {
+        a.updated = Date.now();
         a.busy = false;
         paint();
       }
@@ -164,8 +169,8 @@ const previewPanel = (() => {
         node,
         id,
         view,
-        visible: !!id && !secure(),
-        expanded: new Set(),
+        collapsed: new Set(),
+        revealed: new Map(),
         query: "",
       };
       node.oninput = (e) => {
@@ -178,48 +183,39 @@ const previewPanel = (() => {
         const b = e.target.closest("button");
         if (!b || !active || !allowed()) return;
         const a = active;
-        if (b.dataset.live === "reveal") {
-          if (a.visible) return hide();
-          a.visible = true;
-          a.timeout = setTimeout(hide, 60000);
+        if (b.dataset.live === "refresh") return refresh();
+        if (b.dataset.leaf != null) {
+          const { id, value } = a.leaves[b.dataset.leaf];
+          if (!a.revealed.delete(id)) a.revealed.set(id, value);
         } else if (b.dataset.branch) {
-          if (!a.expanded.delete(b.dataset.branch)) {
-            if (a.expanded.size >= 64)
-              return toast(
-                tr("Preview limit reached. Collapse unused branches."),
-              );
-            a.expanded.add(b.dataset.branch);
-          }
+          if (!a.collapsed.delete(b.dataset.branch))
+            a.collapsed.add(b.dataset.branch);
         }
-        refresh();
+        paint();
       };
     }
-    const a = active;
-    slot.replaceChildren(a.node);
+    slot.replaceChildren(active.node);
     paint();
-    if (first && a.visible) refresh();
+    if (first && id) refresh();
   }
   function tick() {
     const a = active;
     if (!a) return;
-    if (!allowed() || a.id !== currentDevice().id) {
-      if (a.id) hide();
-      return;
-    }
+    if (!allowed() || a.id !== currentDevice().id) return mount();
     if (
-      a.visible &&
       !a.busy &&
-      !a.error &&
-      !a.data?.off &&
       polling &&
-      Date.now() - a.updated > (secure() ? 5000 : 1500) &&
+      Date.now() - a.updated > 1500 &&
       !$("#dialog").open
     )
       refresh();
   }
   window.addEventListener("pagehide", clear);
   window.addEventListener("blur", () => {
-    if (active?.visible && secure()) hide();
+    if (active?.revealed.size) {
+      active.revealed.clear();
+      paint();
+    }
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clear();
