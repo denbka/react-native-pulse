@@ -1,10 +1,10 @@
 # @madreir/react-native-pulse
 
-The development agent for [Pulse RN](https://denbka.github.io/react-native-pulse-site/). Measure startup, JS heap usage and frame rate in a development session. Inspect renders, requests, errors, state changes and storage operations. Includes TypeScript declarations and has no runtime dependencies.
+The development agent for [Pulse RN](https://madreir.github.io/react-native-pulse-site/). Measure startup, JS heap usage and frame rate in a development session. Inspect renders, requests, errors, state changes and storage operations. Includes TypeScript declarations and has no runtime dependencies.
 
 ## Connect your app
 
-1. [Download Pulse RN](https://github.com/denbka/react-native-pulse/releases/latest) and open the desktop app.
+1. [Download Pulse RN](https://github.com/madreir/react-native-pulse/releases/latest) and open the desktop app.
 2. Install the agent in your React Native project.
 
 ```sh
@@ -43,7 +43,7 @@ With `pulse.redux` installed as middleware, Timeline includes synchronous except
 
 Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. Disable bodies with `bodies: false` and state values with `stateValues: false`.
 
-[Agent settings](https://denbka.github.io/react-native-pulse-site/docs/agent/) · [State managers](https://denbka.github.io/react-native-pulse-site/docs/state/) · [Storage](https://denbka.github.io/react-native-pulse-site/docs/storage/) · [Source](https://github.com/denbka/react-native-pulse/tree/main/agent)
+[Agent settings](https://madreir.github.io/react-native-pulse-site/docs/agent/) · [State managers](https://madreir.github.io/react-native-pulse-site/docs/state/) · [Storage](https://madreir.github.io/react-native-pulse-site/docs/storage/) · [Source](https://github.com/madreir/react-native-pulse/tree/main/agent)
 
 ## Live desktop trees
 

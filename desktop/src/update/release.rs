@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, fs, path::Path, time::Duration};
 
 use super::Result;
 
-const REPO: &str = "https://github.com/denbka/react-native-pulse";
+const REPO: &str = "https://github.com/madreir/react-native-pulse";
 const INDEX: &str = "latest.json";
 const SIGNATURE: &str = "latest.sigstore.json";
 const LIMIT: u64 = 64 * 1024 * 1024;

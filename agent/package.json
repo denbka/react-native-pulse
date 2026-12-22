@@ -18,12 +18,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/react-native-pulse.git",
+    "url": "git+https://github.com/madreir/react-native-pulse.git",
     "directory": "agent"
   },
-  "homepage": "https://denbka.github.io/react-native-pulse-site/docs/",
+  "homepage": "https://madreir.github.io/react-native-pulse-site/docs/",
   "bugs": {
-    "url": "https://github.com/denbka/react-native-pulse/issues"
+    "url": "https://github.com/madreir/react-native-pulse/issues"
   },
   "keywords": [
     "react-native",

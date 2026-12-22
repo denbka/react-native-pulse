@@ -248,7 +248,7 @@ jobs:
   npm:
     needs: [release, manual-agent]
     if: >-
-      always() && !cancelled() && github.repository == 'denbka/react-native-pulse' &&
+      always() && !cancelled() && github.repository == 'madreir/react-native-pulse' &&
       github.ref_type == 'tag' &&
       (needs.release.result == 'success' || needs.manual-agent.result == 'success')
     concurrency:
@@ -281,7 +281,7 @@ jobs:
             const assert = require("node:assert/strict");
             assert.equal(pkg.name, "@madreir/react-native-pulse");
             assert.equal("v" + pkg.version, process.env.GITHUB_REF_NAME);
-            assert.equal(pkg.repository.url, "git+https://github.com/denbka/react-native-pulse.git");
+            assert.equal(pkg.repository.url, "git+https://github.com/madreir/react-native-pulse.git");
             assert.equal(pkg.publishConfig.registry, "https://registry.npmjs.org/");'
           echo "AGENT_ARCHIVE=$file" >> "$GITHUB_ENV"
       - name: Publish the tested archive to npm with OIDC

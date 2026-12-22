@@ -6,7 +6,7 @@ Step through Hermes, trace slow renders and inspect network traffic, state and s
 
 Pulse RN runs locally on macOS, Windows, and Linux. No account required.
 
-[**Download Pulse RN**](https://github.com/denbka/react-native-pulse/releases/latest) · [Documentation](https://denbka.github.io/react-native-pulse-site/docs/) · [Website](https://denbka.github.io/react-native-pulse-site/)
+[**Download Pulse RN**](https://github.com/madreir/react-native-pulse/releases/latest) · [Documentation](https://madreir.github.io/react-native-pulse-site/docs/) · [Website](https://madreir.github.io/react-native-pulse-site/)
 
 ![Timeline with requests, errors, state and storage events from a test app](docs/network.png)
 
@@ -30,6 +30,10 @@ Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **
 
 The inspector starts with empty views. Select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
+### Updating from builds signed before the repository rename
+
+Install [the current desktop release](https://github.com/madreir/react-native-pulse/releases/latest) once. Older versions pin a different GitHub Actions identity and will reject updates signed under the new account. The application identifier and local data folder are unchanged.
+
 ## Language
 
 Open **Inspector → Settings → Language** to follow the system or choose English, Russian or German. Pulse saves this setting locally. Captured requests, logs, source code and variable names keep their original text.
@@ -37,12 +41,12 @@ Open **Inspector → Settings → Language** to follow the system or choose Engl
 ## Key features
 
 - **Choose visible screens** in **Inspector → Settings** or use the sliders next to the Pulse RN logo. Hide entire views or individual Keychain and Keystore tabs. Settings are saved on this device. Hiding a screen leaves recording unchanged. Use **Show all** to restore the default layout.
-- [**Debug Hermes**](https://denbka.github.io/react-native-pulse-site/docs/debugger/) — attach to a running Metro target, set breakpoints in source files, step through JavaScript and inspect variables. No agent required.
-- [**Inspect re-renders**](https://denbka.github.io/react-native-pulse-site/docs/renders/) — trace component updates to changed props, state and hooks.
+- [**Debug Hermes**](https://madreir.github.io/react-native-pulse-site/docs/debugger/) — attach to a running Metro target, set breakpoints in source files, step through JavaScript and inspect variables. No agent required.
+- [**Inspect re-renders**](https://madreir.github.io/react-native-pulse-site/docs/renders/) — trace component updates to changed props, state and hooks.
 - **Profile your app** — inspect startup, memory, frame rate and screen timings in Overview.
-- [**Inspect network traffic**](https://denbka.github.io/react-native-pulse-site/docs/network/) — search up to 5,000 requests per session. Rust returns short previews for the visible rows and a buffer. Select a request for headers and bodies or export all retained requests to HAR.
+- [**Inspect network traffic**](https://madreir.github.io/react-native-pulse-site/docs/network/) — search up to 5,000 requests per session. Rust returns short previews for the visible rows and a buffer. Select a request for headers and bodies or export all retained requests to HAR.
 - **Timeline** — use checkboxes to combine requests, errors, state changes, storage operations and render commits in timestamp order. Click a row for details. Scroll through retained Timeline events and render commits continuously. Use the fields below a table to include or hide matching entries. Filter by event type and time, render phase, HTTP method, library or WebSocket direction.
 - **Inspect failures** — show or hide Network, Local JS, Redux, Console, Promise and Native independently. Open an error in Timeline for messages, available stacks and related HTTP responses. To record supported bodies in light mode, set `bodies: true` and repeat the request with test data.
-- [**Track state**](https://denbka.github.io/react-native-pulse-site/docs/state/) — expand current Redux, Zustand and other stores in State. See actions in Timeline.
-- [**Inspect storage**](https://denbka.github.io/react-native-pulse-site/docs/storage/) — view observed keys or explicitly shared development entries per library. [Configure live trees](docs/storage.md).
-- [**Automate checks**](https://denbka.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.
+- [**Track state**](https://madreir.github.io/react-native-pulse-site/docs/state/) — expand current Redux, Zustand and other stores in State. See actions in Timeline.
+- [**Inspect storage**](https://madreir.github.io/react-native-pulse-site/docs/storage/) — view observed keys or explicitly shared development entries per library. [Configure live trees](docs/storage.md).
+- [**Automate checks**](https://madreir.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.
