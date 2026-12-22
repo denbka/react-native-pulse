@@ -15,6 +15,7 @@ async function connect(t, options, request) {
   global.__DEV__ = true;
   const events = [],
     headers = [],
+    aliases = [],
     previews = [];
   let reply = {},
     revision = 0,
@@ -32,6 +33,7 @@ async function connect(t, options, request) {
       return request ? request(url, init) : new Response('{"ok":true}');
     if (url.endsWith("/preview")) previews.push(JSON.parse(init.body));
     else {
+      aliases.push(init.headers["X-Pulse-Device"]);
       headers.push(
         init.headers["X-Pulse-Capture"] &&
           JSON.parse(init.headers["X-Pulse-Capture"]),
@@ -66,6 +68,7 @@ async function connect(t, options, request) {
     transport,
     original,
     headers,
+    aliases,
     send,
     apply: (profile) => send({ capture: { profile, revision: ++revision } }),
     read: async (area) => {
@@ -406,6 +409,106 @@ test("an empty local list denies all reads", async (t) => {
   assert.deepEqual((await read("state")).stores, []);
   assert.equal(calls, 0);
   await agent.stop();
+});
+
+test("grouped state fields and read-only storage snapshots stay app-controlled", async (t) => {
+  const { agent, apply, read, headers, events, send } = await connect(t, {
+    statePaths: {
+      "Redux.view": ["theme", "loading"],
+      "Cache.items.#.state": ["status"],
+    },
+    dangerAccess: false,
+  });
+  let restricted = 0;
+  const data = {
+    view: { theme: "mint", loading: true, extra: "denied" },
+    user: "denied",
+  };
+  agent.inspectState("Redux", () => data);
+  agent.inspectState("Cache", () => ({
+    items: [{ state: { status: "ready", data: "denied" }, key: "denied" }],
+  }));
+  agent.inspectState("Private", () => {
+    restricted++;
+    return {};
+  });
+  const remove = agent.inspectStorage("Metadata", () => ({ theme: "mint" }));
+  const secure = { getItem: () => "denied" };
+  agent.storage(secure, { name: "Protected", area: "secure" });
+  await apply({ ...preset("inspect"), enabled: flags });
+  assert.equal(secure.getItem("sensitive"), "denied");
+  agent.state("Redux", "update", data);
+  await send();
+  const state = JSON.stringify(await read("state"));
+  assert.match(state, /mint/);
+  assert.match(state, /loading/);
+  assert.match(state, /ready/);
+  assert.doesNotMatch(state, /denied|extra|user|Private/);
+  assert.equal(restricted, 0);
+  assert.match(JSON.stringify(await read("storage")), /mint/);
+  remove();
+  assert.deepEqual((await read("storage")).stores, []);
+  assert(headers.at(-1).locked.includes("stateValues"));
+  assert(headers.at(-1).locked.includes("secureStorage"));
+  assert.doesNotMatch(JSON.stringify(events), /denied|sensitive|mint/);
+});
+
+test("a local device alias is created once and reused without reading other keys", async (t) => {
+  const values = new Map();
+  const reads = [];
+  let writes = 0;
+  const deviceId = {
+    key: "pulse.test",
+    store: {
+      getString(key) {
+        reads.push(key);
+        return values.get(key);
+      },
+      set(key, value) {
+        writes++;
+        values.set(key, value);
+      },
+    },
+  };
+  for (let n = 0; n < 2; n++) {
+    await t.test("start " + n, async (t) => {
+      const { aliases } = await connect(t, { deviceId });
+      assert.match(aliases[0], /^[a-zA-Z0-9_-]+$/);
+      assert.equal(aliases[0], values.get("pulse.test"));
+    });
+  }
+  assert.equal(writes, 1);
+  assert.deepEqual(reads, ["pulse.test", "pulse.test"]);
+  values.set("pulse.test", "invalid alias");
+  const { aliases } = await connect(t, { deviceId });
+  assert.equal(aliases[0], undefined);
+  assert.equal(writes, 1);
+});
+
+test("a release never accesses the alias store, including on stop", async (t) => {
+  const previous = global.__DEV__;
+  t.after(() => {
+    if (previous === undefined) delete global.__DEV__;
+    else global.__DEV__ = previous;
+  });
+  global.__DEV__ = false;
+  let reads = 0;
+  const agent = start({
+    deviceId: {
+      key: "id",
+      store: {
+        getString() {
+          reads++;
+        },
+      },
+    },
+  });
+  agent.inspectStorage("metadata", () => {
+    reads++;
+    return {};
+  });
+  await agent.stop();
+  assert.equal(reads, 0);
 });
 
 test("state paths never authorize scalar ancestors", async (t) => {

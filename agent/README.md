@@ -48,6 +48,10 @@ Recording control requires a matching agent and desktop, `__DEV__ === true` and 
 
 **Remember** saves preferences on the computer for this app and device. An existing RNDeviceInfo native module can supply the bundle ID, build and device label. No extra dependency is required. If the ID is unavailable, the settings last one session unless you pass `appId` (e.g. `com.example.shop`). Uncheck **Remember** and apply, or reset, to remove saved preferences. On reload the agent starts with the app defaults until it receives the saved settings.
 
+Use **Export JSON** to save the current draft. On another device, choose **Import JSON**, check the switches and filters, then **Apply**. The file contains the preset, switches and filter text. Check that text before sharing. App identifiers, event data, permission rules and the Remember choice stay local.
+
+If an app already uses MMKV, you can reuse a dedicated installation alias across reloads. Pass `deviceId: { store: new MMKV({ id: 'pulse-dev' }), key: 'id' }` in `start`. The agent uses that one key for the opaque label. It never enumerates the store. A plain string works too.
+
 The device picker follows the latest recording for each device. Set `device` to a recognizable name. If two devices share a name, pass a different stable `deviceId` on each, such as a locally generated random string. Avoid hardware identifiers. An idle agent sends a small heartbeat. After seven seconds without contact the next heartbeat check restores app defaults until Pulse reconnects. Calling `await pulse.stop()` also marks it disconnected.
 
 For HTTP debugging in Light, enable **HTTP and socket bodies** and repeat the request. Pulse captures supported fetch and XHR headers and small text or JSON payloads. Binary and oversized bodies are omitted. Inspect a failed request in Timeline to see the response when available. JavaScript errors include their messages and available stacks.
@@ -68,12 +72,14 @@ Open **State** to inspect connected Redux, Zustand and other stores. Use `pulse.
 
 Use `liveState: false` or `liveStorage: false` to block the corresponding tree, and `dangerAccess: false` to block live Keychain and Keystore values. Restrict state leaves with `statePaths: ['Redux.ui.theme', 'Cart.items.#.name']`. An empty app list blocks all state readers. The legacy `allowStatePath(path)` predicate runs before visiting each property. For an app-owned storage view, supply `previewEntries: () => ({theme: readTheme()})` to the storage adapter. This replaces automatic enumeration. Only return test data.
 
+For multiple allowed fields under the same prefix you can use `statePaths: { 'Redux.ui': ['theme', 'locale'], 'Cart.items.#': ['name'] }`. If you only need a live projection of a store, call `pulse?.inspectStorage('Preferences', () => ({theme: readTheme()}))`. The agent only invokes this callback while the corresponding tree is requested. It does not wrap any methods.
+
 **Storage** expands JSON objects and arrays inside stored strings. Click the stars to reveal one value. Click it again to hide it. Values hide when they change or the window loses focus.
 
 ```ts
 const settings = pulse?.observeStorage(SecureStore, {
   name: 'Test preferences',
-  area: Platform.OS === 'ios' ? 'keychain' : 'keystore',
+  area: 'secure', // Keychain on iOS, Keystore on Android
 }) ?? SecureStore
 await settings.getItemAsync('theme')
 ```

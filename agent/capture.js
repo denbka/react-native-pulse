@@ -35,8 +35,9 @@ function valid(profile) {
       (s) =>
         typeof s === "string" &&
         s.length <= 160 &&
-        s.trim() &&
-        !/[\x00-\x1f\x7f]/.test(s),
+        s &&
+        s.trim() === s &&
+        !/[,\x00-\x1f\x7f]/.test(s),
     );
   return (
     profile &&
@@ -66,7 +67,11 @@ function matches(name, pattern) {
 
 function pathRule(paths) {
   if (paths == null) return;
-  const rules = paths.map((s) => s.split("."));
+  const rules = Array.isArray(paths)
+    ? paths.map((s) => s.split("."))
+    : Object.entries(paths).flatMap(([prefix, keys]) =>
+        keys.map((key) => [...prefix.split("."), key]),
+      );
   return (path, leaf) =>
     rules.some(
       (parts) =>

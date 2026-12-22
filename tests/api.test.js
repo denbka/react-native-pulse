@@ -1091,6 +1091,75 @@ test("Health summarizes the last 100 timer intervals without leaking event paylo
   assert.equal(more.recentStalls.at(-1).at, 5000);
 });
 
+test("standalone infers the RN app and classifies secure operations on both platforms", async (t) => {
+  const { runInNewContext } = require("node:vm");
+  const dir = await mkdtemp(join(tmpdir(), "pulse-platform-"));
+  const server = await serve(dir);
+  t.after(async () => {
+    await server.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const script = await (await fetch(server.address + "/pulse-rn.js")).text();
+  for (const os of ["ios", "android"]) {
+    const module = { exports: {} };
+    runInNewContext(script, {
+      module,
+      __DEV__: true,
+      navigator: { product: "ReactNative" },
+      require(name) {
+        assert.equal(name, "react-native");
+        return {
+          Platform: { OS: os },
+          NativeModules: {
+            RNDeviceInfo: {
+              bundleId: "com.example." + os,
+              appName: "Shop",
+              appVersion: "2.4",
+              buildNumber: "31",
+              model: "Test phone",
+              getDeviceNameSync() {
+                if (os === "android") throw Error("no device name");
+                return "Simulator";
+              },
+            },
+          },
+        };
+      },
+      fetch,
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+    });
+    const agent = module.exports.start({
+      endpoint: server.address,
+      dangerAccess: false,
+      errors: false,
+    });
+    t.after(() => agent.stop());
+    const id = agent.session.id;
+    assert.equal(agent.session.build, "Shop 2.4 (31)");
+    assert.equal(
+      agent.session.device,
+      os === "ios" ? "Simulator" : "Test phone",
+    );
+    const store = agent.observeStorage(
+      { getItem: () => "test-value" },
+      { name: "Test", area: "secure" },
+    );
+    assert.equal(store.getItem("test-key"), "test-value");
+    await agent.flush();
+    const capture = await server.read("/capture/" + id);
+    assert.equal(capture.status.app, "com.example." + os);
+    assert(capture.status.locked.includes("secureStorage"));
+    const { events } = await server.read("/events/" + id + "/storage");
+    assert.equal(events.length, 1);
+    assert.equal(events[0].area, os === "ios" ? "keychain" : "keystore");
+    assert.doesNotMatch(JSON.stringify(events), /test-value|test-key/);
+    await agent.stop();
+  }
+});
+
 test("capture settings are scoped to a live agent, versioned and restored only for the same app and device", async (t) => {
   const { preset, flags } = require("../agent/capture");
   const dir = await mkdtemp(join(tmpdir(), "pulse-capture-"));
@@ -1145,6 +1214,8 @@ test("capture settings are scoped to a live agent, versioned and restored only f
   for (const field of [
     { mode: "raw" },
     { components: ["x".repeat(161)] },
+    { components: ["Item,Other"] },
+    { statePaths: [" Name "] },
     { excludeUrls: [""] },
     { statePaths: Array(33).fill("a") },
     { allowMocks: true },

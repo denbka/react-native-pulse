@@ -26,3 +26,10 @@ const limited: import("../agent").Options = {
   allowStatePath: path => !path.includes("billing"),
 };
 void limited;
+
+const projected = start({
+  deviceId: {key: "pulse", store: {getString: () => undefined, set: () => {}}},
+  statePaths: {"Redux.cart": ["count"], "Cart.items.#": ["name"]},
+});
+projected.inspectStorage("Metadata", () => ({theme: "sample"}));
+projected.storage({}, {area: "secure", name: "TestStore"});

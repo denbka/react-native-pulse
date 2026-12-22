@@ -1759,9 +1759,19 @@ dialog:has(#captureForm) .dcontent {
   gap: 8px;
 }
 .captureTarget {
+  flex-wrap: wrap;
   justify-content: space-between;
   color: var(--soft);
   font-size: 13px;
+}
+.captureFiles {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.captureFiles button {
+  font-size: 12px;
 }
 .captureTarget span {
   overflow: hidden;

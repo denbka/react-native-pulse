@@ -80,9 +80,23 @@ const translations = {
     "Настройки изменились. Снова откройте «Запись».",
     "Einstellungen geändert. Öffne „Aufnahme“ erneut.",
   ],
-  "Use up to 32 entries of 160 characters per filter.": [
-    "На фильтр допускается до 32 значений по 160 символов.",
-    "Pro Filter sind bis zu 32 Einträge mit je 160 Zeichen möglich.",
+  "Import JSON": ["Импорт JSON", "JSON importieren"],
+  "Export JSON": ["Экспорт JSON", "JSON exportieren"],
+  "Use up to 32 entries of 160 characters per filter and 24 KiB in total.": [
+    "До 32 значений по 160 символов на фильтр и 24 КиБ в сумме.",
+    "Bis zu 32 Einträge mit je 160 Zeichen pro Filter und 24 KiB insgesamt.",
+  ],
+  "These settings are already selected.": [
+    "Эти параметры уже выбраны.",
+    "Diese Einstellungen sind bereits ausgewählt.",
+  ],
+  "Profile loaded. Review it before applying.": [
+    "Профиль загружен. Проверьте параметры перед применением.",
+    "Profil geladen. Prüfe es vor dem Anwenden.",
+  ],
+  "Choose a valid Pulse recording profile up to 24 KiB.": [
+    "Выберите профиль записи Pulse размером до 24 КиБ.",
+    "Wähle ein gültiges Pulse-Aufnahmeprofil mit höchstens 24 KiB.",
   ],
   "Could not save. Check the connection and reopen Recording.": [
     "Не удалось сохранить. Проверьте соединение и снова откройте «Запись».",

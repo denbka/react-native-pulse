@@ -1,7 +1,8 @@
 export type Cleanup = () => void;
 export type StorageOptions = {
   name?: string;
-  area?: "storage" | "keychain" | "keystore";
+  /** secure chooses Keychain on iOS and Keystore on Android. */
+  area?: "storage" | "keychain" | "keystore" | "secure";
   methods?: string[];
   /** Override live enumeration with an app-owned snapshot reader. */
   previewEntries?: () =>
@@ -27,15 +28,24 @@ export type Options = {
   liveStorage?: boolean;
   /** Allow live inspection of observed secure entries. False cannot be overridden. */
   dangerAccess?: boolean;
-  /** Permit only these live state leaves. [] denies all. * matches a segment and # a numeric index. */
-  statePaths?: readonly string[];
+  /** Live leaves as paths or fields grouped by prefix. Empty denies all. * matches a segment and # a numeric index. */
+  statePaths?: readonly string[] | Readonly<Record<string, readonly string[]>>;
   /** Additional app-owned predicate evaluated before visiting a property. */
   allowStatePath?: (path: readonly string[]) => boolean;
   profileComponent?: (name: string) => boolean;
   build?: string;
   device?: string;
   /** Optional per-install alias to distinguish simulators sharing a name. Use an opaque local ID. */
-  deviceId?: string;
+  deviceId?:
+    | string
+    | {
+        /** A dedicated non-secret key. A missing alias is generated once. */
+        key: string;
+        store: {
+          getString(key: string): string | undefined | null;
+          set(key: string, value: string): unknown;
+        };
+      };
   endpoint?: string;
   /** Maximum wait for a normal batch in milliseconds. Defaults to 75, minimum 40. */
   interval?: number;
@@ -88,6 +98,11 @@ export type Agent = {
   uiFps(value: number): void;
   metric(plugin: string, name: string, value: number, unit?: string): void;
   storage(store: object, options?: StorageOptions): Cleanup;
+  /** Register a read-only projection without wrapping or enumerating the store. */
+  inspectStorage(
+    name: string,
+    read: NonNullable<StorageOptions["previewEntries"]>,
+  ): Cleanup;
   observeStorage<T extends object>(store: T, options: StorageOptions): T;
   scope(
     name: string,

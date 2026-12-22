@@ -1365,6 +1365,17 @@ function navigate(key, keepSettings = false) {
   window.scrollTo(0, 0);
   return load(true);
 }
+function downloadJSON(name, value, indent = 2) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(value, null, indent)], {
+      type: "application/json",
+    }),
+  );
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 async function click(e) {
   const button = e.target.closest("button,tr[tabindex]");
   if (!button) return;
@@ -1466,15 +1477,7 @@ async function click(e) {
       toast(tr("Copied to clipboard"));
       break;
     case "export": {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(
-        new Blob([JSON.stringify({ version: 2, ...report }, null, 2)], {
-          type: "application/json",
-        }),
-      );
-      a.download = "pulse-" + sessionId + ".json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadJSON("pulse-" + sessionId + ".json", { version: 2, ...report });
       break;
     }
   }

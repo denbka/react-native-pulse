@@ -1,6 +1,10 @@
 "use strict";
 
 const capturePanel = (() => {
+  const format = "pulse-recording/v1";
+  const filterKeys = ["components", "excludeUrls", "statePaths"];
+  const maxBytes = 24 * 1024;
+  const fits = (value) => new Blob([JSON.stringify(value)]).size <= maxBytes;
   const title = (mode) => mode[0].toUpperCase() + mode.slice(1);
   function device() {
     const d = currentDevice();
@@ -88,7 +92,13 @@ const capturePanel = (() => {
       tr("Recording"),
       `
       <form id="captureForm" data-session="${esc(d.id)}">
-        <div class="captureTarget"><span>${esc(d.build)} · ${esc(deviceName(d))}</span></div>
+        <div class="captureTarget"><span>${esc(d.build)} · ${esc(deviceName(d))}</span>
+          <div class="captureFiles">
+            <input id="captureFile" type="file" accept=".json,application/json" hidden>
+            <button type="button" class="link" data-import>${tr("Import JSON")}</button>
+            <button type="button" class="link" data-export>${tr("Export JSON")}</button>
+          </div>
+        </div>
         <div class="captureModes">${captureSchema.modes
           .map(
             (mode) =>
@@ -134,6 +144,9 @@ const capturePanel = (() => {
     const apply = form.querySelector('[type="submit"]');
     const reset = form.querySelector("[data-reset]");
     const missing = form.querySelector(".captureMissing");
+    const file = form.querySelector("#captureFile");
+    const importButton = form.querySelector("[data-import]");
+    const exportButton = form.querySelector("[data-export]");
     let mode,
       initial,
       busy = false,
@@ -148,12 +161,29 @@ const capturePanel = (() => {
       };
     }
     const remember = () => !!field("remember")?.checked;
+    const command = (profile) => ({
+      revision: info.revision,
+      remember: remember(),
+      profile,
+    });
+    function validate(profile) {
+      if (!captureSchema.valid(profile) || !fits(command(profile))) {
+        toast(
+          tr(
+            "Use up to 32 entries of 160 characters per filter and 24 KiB in total.",
+          ),
+        );
+        return false;
+      }
+      return true;
+    }
     function updateActions() {
       const dirty =
         JSON.stringify(draft()) !== initial || remember() !== info.remember;
       close.textContent = dirty ? tr("Cancel") : tr("Done");
       apply.disabled = busy || stale || !dirty;
       reset.disabled = busy || stale || !info.profile;
+      importButton.disabled = busy || stale;
     }
     function limitations() {
       const paths = list("statePaths").length;
@@ -185,6 +215,46 @@ const capturePanel = (() => {
     initial = JSON.stringify(draft());
     updateActions();
     form.oninput = limitations;
+    importButton.onclick = () => file.click();
+    file.onchange = async () => {
+      const source = file.files[0];
+      file.value = "";
+      if (!source || busy || stale) return;
+      try {
+        if (source.size > maxBytes) throw Error();
+        const data = JSON.parse(await source.text());
+        if (!form.isConnected || !$("#dialog").open || busy || stale) return;
+        if (
+          data?.format !== format ||
+          Object.keys(data).length !== 2 ||
+          !captureSchema.valid(data.profile) ||
+          !fits(command(data.profile))
+        )
+          throw Error();
+        for (const key of filterKeys)
+          field(key).value = data.profile[key].join(", ");
+        form.querySelector(".captureFilters").open = filterKeys.some(
+          (key) => data.profile[key].length,
+        );
+        choose(data.profile);
+        toast(
+          apply.disabled
+            ? tr("These settings are already selected.")
+            : tr("Profile loaded. Review it before applying."),
+        );
+      } catch {
+        toast(tr("Choose a valid Pulse recording profile up to 24 KiB."));
+      }
+    };
+    exportButton.onclick = () => {
+      const profile = draft();
+      if (!validate(profile)) return;
+      downloadJSON(
+        "pulse-" + profile.mode + ".pulse.json",
+        { format, profile },
+        0,
+      );
+    };
     for (const b of form.querySelectorAll("[data-preset]"))
       b.onclick = () => choose(captureSchema.preset(b.dataset.preset));
     form.dataset.revision = String(info.revision);
@@ -204,12 +274,7 @@ const capturePanel = (() => {
     async function save(useDefaults) {
       if (busy || stale || (!useDefaults && apply.disabled)) return;
       const next = draft();
-      if (!useDefaults && !captureSchema.valid(next)) {
-        note.textContent = tr(
-          "Use up to 32 entries of 160 characters per filter.",
-        );
-        return;
-      }
+      if (!useDefaults && !validate(next)) return;
       if (device()?.id !== d.id) return;
       busy = true;
       updateActions();
@@ -222,11 +287,7 @@ const capturePanel = (() => {
             : {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  revision: info.revision,
-                  remember: remember(),
-                  profile: next,
-                }),
+                body: JSON.stringify(command(next)),
               },
         );
         if (device()?.id !== d.id) return;

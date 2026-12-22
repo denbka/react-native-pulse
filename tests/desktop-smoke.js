@@ -290,7 +290,63 @@
       find("#captureForm [name=stateValues]").checked
     )
       throw Error("App restrictions not enforced");
-    find("#captureForm [name=components]").value = "App, *Screen";
+    stage("importing recording settings");
+    const profileFile = find("#captureFile");
+    const importProfile = async (profile) => {
+      const data = JSON.stringify({ format: "pulse-recording/v1", profile });
+      const files = new DataTransfer();
+      files.items.add(
+        new File([data], "test.pulse.json", { type: "application/json" }),
+      );
+      profileFile.files = files.files;
+      await profileFile.onchange();
+    };
+    const portable = {
+      mode: "inspect",
+      enabled: ["network", "bodies", "stateValues", "renders"],
+      components: ["App", "*Screen"],
+      excludeUrls: [],
+      statePaths: [],
+    };
+    await importProfile({ ...portable, allowMocks: true });
+    if (find("#captureForm [name=components]").value)
+      throw Error("Unexpected import of unsupported options");
+    await importProfile(portable);
+    if (
+      find("#captureForm [name=components]").value !== "App, *Screen" ||
+      find("#captureForm [name=stateValues]").checked ||
+      find("#captureForm [name=remember]")?.checked ||
+      (await contact())
+    )
+      throw Error("Import should preserve app locks and wait for Apply");
+    // Capture the Blob in memory to keep a smoke run out of Downloads.
+    const clickLink = HTMLAnchorElement.prototype.click;
+    const createUrl = URL.createObjectURL;
+    let download, content;
+    try {
+      URL.createObjectURL = (data) => {
+        content = data;
+        return createUrl.call(URL, data);
+      };
+      HTMLAnchorElement.prototype.click = function () {
+        download = this.download;
+      };
+      find("#captureForm [data-export]").click();
+    } finally {
+      HTMLAnchorElement.prototype.click = clickLink;
+      URL.createObjectURL = createUrl;
+    }
+    const exported = JSON.parse(await content.text());
+    if (
+      download !== "pulse-inspect.pulse.json" ||
+      Object.keys(exported).sort().join() !== "format,profile" ||
+      exported.format !== "pulse-recording/v1" ||
+      exported.profile.enabled.includes("stateValues") ||
+      !exported.profile.enabled.includes("bodies") ||
+      JSON.stringify(exported).includes("smoke.test")
+    ) {
+      throw Error("Export must contain only the draft with app restrictions");
+    }
     find("#captureForm [type=submit]").click();
     await ready("#top .captureButton.pending");
     const capture = await contact();

@@ -61,7 +61,9 @@ impl Profile {
                 .all(|items| {
                     items.len() <= 32
                         && items.iter().all(|item| {
-                            !item.trim().is_empty()
+                            !item.is_empty()
+                                && item.trim() == item
+                                && !item.contains(',')
                                 && item.encode_utf16().count() <= 160
                                 && !item.chars().any(|c| c.is_ascii_control())
                         })

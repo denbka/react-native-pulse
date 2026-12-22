@@ -20,9 +20,14 @@ function appInfo() {
     if (globalThis.navigator?.product === "ReactNative") {
       const { NativeModules, Platform } = require("react-native");
       const info = NativeModules?.RNDeviceInfo;
+      let device;
+      try {
+        device = info?.getDeviceNameSync?.();
+      } catch {}
       return {
+        platform: Platform.OS,
         device:
-          info?.getDeviceNameSync?.() ||
+          device ||
           info?.model ||
           Platform.constants?.Model ||
           Platform.constants?.interfaceIdiom ||
@@ -39,6 +44,25 @@ function appInfo() {
     }
   } catch {}
   return {};
+}
+
+function deviceAlias(id) {
+  const valid = (value) =>
+    typeof value === "string" && /^[a-zA-Z0-9_-]{1,96}$/.test(value);
+  if (valid(id)) return id;
+  if (!id?.store || !id.key) return;
+  try {
+    const saved = id.store.getString(id.key);
+    if (valid(saved)) return saved;
+    // Never overwrite an existing value that was not generated as an alias.
+    if (saved != null) return;
+    const alias =
+      Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+    id.store.set(id.key, alias);
+    return alias;
+  } catch {
+    // Read-only and unavailable stores fall back to the device label.
+  }
 }
 
 function start(local = {}) {
@@ -72,11 +96,8 @@ function start(local = {}) {
     "X-Pulse-Presence": "1",
   };
   if (preview.enabled) headers["X-Pulse-Inspect"] = preview.version;
-  if (
-    typeof options.deviceId === "string" &&
-    /^[a-zA-Z0-9_-]{1,96}$/.test(options.deviceId)
-  )
-    headers["X-Pulse-Device"] = options.deviceId;
+  const alias = dev && deviceAlias(options.deviceId);
+  if (alias) headers["X-Pulse-Device"] = alias;
   let lastContact = 0,
     pinging,
     requested = 0,
@@ -454,8 +475,15 @@ function start(local = {}) {
     use(plugin) {
       return register(plugin(api));
     },
+    inspectStorage(name, read) {
+      if (stopped) return () => {};
+      return register(
+        preview.storage({}, { name: label(name), previewEntries: read }),
+      );
+    },
     storage(store, config = {}) {
       if (stopped) return () => {};
+      config = storageConfig(config);
       const remove = preview.storage(store, config);
       const undo = storage.watch(
         store,
@@ -470,8 +498,9 @@ function start(local = {}) {
         undo();
       });
     },
-    observeStorage(store, config) {
+    observeStorage(store, config = {}) {
       if (stopped) return store;
+      config = storageConfig(config);
       const remove = preview.storage(store, config);
       return storage.watch(store, config, emit, time, true, remove.record);
     },
@@ -518,6 +547,13 @@ function start(local = {}) {
       await presence(true);
     },
   };
+  function storageConfig(config) {
+    if (config.area !== "secure") return config;
+    return {
+      ...config,
+      area: info.platform === "ios" ? "keychain" : "keystore",
+    };
+  }
   if (!dev) {
     stopped = true;
     const noop = () => {};
