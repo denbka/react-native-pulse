@@ -26,6 +26,7 @@ function timeline(localStorage, copyText) {
     },
     $: () => ({ close() {} }),
     source: () => "rn",
+    capturePanel: { canMock: () => false },
     toast() {},
     copyText,
     tr: (key) => key,

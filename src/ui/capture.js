@@ -78,7 +78,43 @@ const capturePanel = (() => {
     if (info.revision !== status.applied) return tr("Waiting for the agent…");
     return tr("Active · {0}", title(status.mode));
   }
-  function render(d, info) {
+  function required(key) {
+    if (key === "bodies") return ["network", "bodies"];
+    if (key === "memory") return ["samples", "memory"];
+    return [key];
+  }
+  function offer(key) {
+    const c = device()?.capture;
+    if (!c || !key) return "";
+    const needed = required(key);
+    const unavailable = needed.find((k) => c.missing.includes(k));
+    const disabled = needed.filter((k) => !c.enabled.includes(k));
+    if (!unavailable && !disabled.length) return "";
+    const labels = new Map(groups().flatMap(([, items]) => items));
+    const blocked = disabled.find((k) => c.locked?.includes(k));
+    const content = c.pending
+      ? tr("Waiting for the agent…")
+      : unavailable
+        ? tr("Unavailable in this runtime · {0}", labels.get(unavailable))
+        : blocked
+          ? tr("Locked by the app · {0}", labels.get(blocked))
+          : `${tr("Off · {0}", disabled.map((k) => labels.get(k)).join(", "))} <button type="button" class="link" data-action="capture" data-enable="${key}">${tr("Set up recording")}${icon("arrow", 14)}</button>`;
+    return `<div class="captureOffer">${content}</div>`;
+  }
+  function canMock(clear = false) {
+    const d = device();
+    if (!d || d.id !== sessionId) return false;
+    const c = d.capture;
+    return (
+      !c ||
+      (c.mocks &&
+        (clear ||
+          (!c.pending &&
+            c.enabled.includes("network") &&
+            !c.missing.includes("network"))))
+    );
+  }
+  function render(d, info, enable) {
     const { status } = info;
     const profile = info.profile || {
       ...captureSchema.preset(status.mode),
@@ -213,6 +249,12 @@ const capturePanel = (() => {
     showMissing(status.missing);
     choose(profile);
     initial = JSON.stringify(draft());
+    if (enable && captureSchema.flags.includes(enable)) {
+      for (const key of required(enable)) {
+        if (!field(key).disabled) field(key).checked = true;
+      }
+      field(enable).focus();
+    }
     updateActions();
     form.oninput = limitations;
     importButton.onclick = () => file.click();
@@ -321,7 +363,7 @@ const capturePanel = (() => {
     reset.onclick = () => void save(true);
   }
 
-  async function open() {
+  async function open(enable) {
     const d = device();
     if (!d?.capture) {
       dialog(
@@ -331,7 +373,7 @@ const capturePanel = (() => {
       return;
     }
     const info = await get("/capture/" + d.id);
-    if (device()?.id === d.id) render(d, info);
+    if (device()?.id === d.id) render(d, info, enable);
   }
   function sync() {
     const form = $("#dialog[open] #captureForm");
@@ -342,5 +384,5 @@ const capturePanel = (() => {
       toast(tr("The live session changed. Reopen Recording."));
     } else form.updateStatus(d.capture);
   }
-  return { button, open, sync, device };
+  return { button, open, sync, device, offer, canMock };
 })();

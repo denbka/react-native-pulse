@@ -80,11 +80,7 @@ fn respond(req: Request, status: u16, mime: &str, data: Vec<u8>) {
         ("Cache-Control", "no-store"),
         (
             "Content-Security-Policy",
-            if mime == "text/javascript; worker=wasm" {
-                "default-src 'none'; script-src 'wasm-unsafe-eval'"
-            } else {
-                "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
-            },
+            "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
         ),
     ] {
         reply.add_header(Header::from_bytes(name, value).unwrap());
@@ -547,10 +543,6 @@ impl ServerState {
                 "/debugger.css" => {
                     Some(("text/css; charset=utf-8", include_bytes!("ui/debugger.css")))
                 }
-                "/worker.js" => Some((
-                    "text/javascript; worker=wasm",
-                    include_bytes!("ui/worker.js"),
-                )),
                 "/pulse-rn.d.ts" => Some((
                     "text/plain; charset=utf-8",
                     include_bytes!("../agent/index.d.ts"),
@@ -578,6 +570,8 @@ impl ServerState {
                         include_str!("../agent/capture.js"),
                         "\nreturn module.exports; })();\n",
                         include_str!("ui/capture.js"),
+                        "\n",
+                        include_str!("ui/integrations.js"),
                         "\n",
                         include_str!("ui/app.js")
                     )

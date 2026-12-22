@@ -6,12 +6,17 @@ const cpuPanel = (() => {
   let profiler,
     port = 8081,
     reveal;
+  const hasTimer = (device) =>
+    !device?.capture ||
+    (device.capture.enabled.includes("thread") &&
+      !device.capture.missing.includes("thread"));
   const live = () =>
     nativeDebugger &&
     autoSelect &&
     currentDevice()?.active &&
     currentDevice().id === sessionId &&
-    currentDevice().source === "rn";
+    currentDevice().source === "rn" &&
+    hasTimer(currentDevice());
   const active = () => profiler?.client && !profiler.client.closed;
   const enabled = () => active() && !profiler.sourceOnly;
   function reset() {
@@ -25,6 +30,9 @@ const cpuPanel = (() => {
       profiler &&
       (!autoSelect ||
         device?.id !== profiler.id ||
+        (!device?.capture?.pending &&
+          !hasTimer(device) &&
+          !profiler.sourceOnly) ||
         (!device.active && !profiler.debugger))
     )
       reset();

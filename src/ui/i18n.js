@@ -2,6 +2,135 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  Integrations: ["Интеграции", "Integrationen"],
+  "Browse integrations": ["Открыть интеграции", "Integrationen ansehen"],
+  "Find an integration": ["Найти интеграцию", "Integration suchen"],
+  "View example": ["Показать пример", "Beispiel ansehen"],
+  "Use the pulse instance returned by start(). Attach each adapter once.": [
+    "Используйте объект pulse, который вернул start(). Подключайте каждый адаптер один раз.",
+    "Verwende die von start() zurückgegebene pulse-Instanz. Binde jeden Adapter einmal ein.",
+  ],
+  "Use the local API to read sessions or send events from another tool.": [
+    "Через локальный API можно читать сессии и отправлять события из других инструментов.",
+    "Über die lokale API kannst du Sitzungen lesen und Ereignisse aus anderen Tools senden.",
+  ],
+  "Read-only storage": ["Снимок хранилища", "Speicheransicht"],
+  "Custom state": ["Свой источник состояния", "Eigene Zustandsquelle"],
+  "Native metadata": ["Системные метаданные", "Native Metadaten"],
+  "Plugin SDK": ["SDK плагинов", "Plugin-SDK"],
+  "Off · {0}": ["Выключено · {0}", "Aus · {0}"],
+  "Locked by the app · {0}": [
+    "Запрещено приложением · {0}",
+    "Von der App gesperrt · {0}",
+  ],
+  "Set up recording": ["Настроить запись", "Aufnahme einrichten"],
+  "Interact with a component to see updates. Check the component filter in Recording.":
+    [
+      "Взаимодействуйте с компонентом. Проверьте фильтр компонентов в настройках записи.",
+      "Interagiere mit einer Komponente. Prüfe den Komponentenfilter in den Aufnahmeeinstellungen.",
+    ],
+  "Open a new WebSocket connection after enabling recording.": [
+    "Включите запись WebSocket и откройте новое соединение.",
+    "Öffne nach dem Aktivieren der Aufnahme eine neue WebSocket-Verbindung.",
+  ],
+  "Body recording was off for this request.": [
+    "При отправке этого запроса запись тел была выключена.",
+    "Bei dieser Anfrage war die Aufzeichnung der Inhalte deaktiviert.",
+  ],
+  "Repeat the request to capture a new body.": [
+    "Повторите запрос для записи тела.",
+    "Wiederhole die Anfrage, um den Inhalt aufzuzeichnen.",
+  ],
+  "Standalone matches this inspector. Older npm agents may start in Inspect and require code changes to switch modes.":
+    [
+      "Агент Standalone совместим с этим окном. Старые npm-агенты могут начинать с Inspect и требуют правки кода для смены режима.",
+      "Standalone passt zu dieser Version. Ältere npm-Agenten können in Inspect starten und erfordern zum Umschalten Codeänderungen.",
+    ],
+  "Estimated JS frame interval": [
+    "Интервал кадров JS",
+    "JS-Bildintervall (ca.)",
+  ],
+  "Estimated frame interval": ["Интервал кадров", "Bildintervall (ca.)"],
+  "Fetch mocking is unavailable for this session.": [
+    "Подмена fetch в этой сессии недоступна.",
+    "In dieser Sitzung ist kein Fetch-Mock verfügbar.",
+  ],
+  "Pass screenListeners to the stack navigator. Open a screen to record its transition.":
+    [
+      "Передайте screenListeners навигатору стека. Перейдите на экран, чтобы измерить длительность перехода.",
+      "Übergib screenListeners an den Stack-Navigator. Öffne eine Ansicht, um die Übergangsdauer zu messen.",
+    ],
+  "With the npm agent and Reanimated, render this component once near the root. Enable Startup and FPS in Recording.":
+    [
+      "Для npm-агента с Reanimated добавьте компонент один раз у корня приложения. Включите «Запуск и FPS» в настройках записи.",
+      "Rendere diese Komponente beim npm-Agenten mit Reanimated einmal nahe der Wurzel. Aktiviere „Start und FPS“ in der Aufnahme.",
+    ],
+  "Add this middleware to configureStore. Dispatch an action to see it in Timeline.":
+    [
+      "Добавьте middleware в configureStore. Вызовите действие, чтобы увидеть его в ленте.",
+      "Füge die Middleware zu configureStore hinzu. Löse eine Aktion aus und prüfe sie in der Zeitachse.",
+    ],
+  "Pass a store and a name. Change a field and check the live tree.": [
+    "Передайте стор и его имя. Измените поле и откройте дерево состояния.",
+    "Übergib einen Store und einen Namen. Ändere ein Feld und prüfe den aktuellen Zustand.",
+  ],
+  "Pass the query client. Run a query or mutation to check its status.": [
+    "Передайте клиент и выполните запрос или мутацию, чтобы увидеть статус.",
+    "Übergib den Query-Client. Starte eine Abfrage oder Mutation und prüfe ihren Status.",
+  ],
+  "Choose the line for your library. The live tree can read existing values. History omits values by default.":
+    [
+      "Выберите строку для своей библиотеки. В дереве можно увидеть ранее записанные значения. В историю они по умолчанию не попадают.",
+      "Wähle die Zeile für deine Bibliothek. Der Live-Baum kann vorhandene Werte lesen. Der Verlauf enthält standardmäßig keine Werte.",
+    ],
+  "Provide only the fields you need, without wrapping operations or listing all keys.":
+    [
+      "Передайте только нужные поля. Методы хранилища и полный список ключей для этого не нужны.",
+      "Gib nur die benötigten Felder frei. Methoden und andere Schlüssel bleiben unberührt.",
+    ],
+  "Return a snapshot for the live tree. Call the returned cleanup function when the store closes.":
+    [
+      "Верните снимок состояния. При закрытии стора вызовите полученную функцию отписки.",
+      "Gib eine Momentaufnahme für die Live-Ansicht zurück. Rufe beim Schließen des Stores die Abmeldefunktion auf.",
+    ],
+  "Pass spy for actions and a snapshot reader for live values.": [
+    "Передайте spy для действий и функцию чтения для дерева значений.",
+    "Übergib spy für Aktionen und eine Lesefunktion für die Live-Werte.",
+  ],
+  "Pass the active store and the atom to watch. Give each atom its own label.":
+    [
+      "Передайте активный стор и атом для наблюдения. Дайте каждому атому отдельное имя.",
+      "Übergib den aktiven Store und das gewünschte Atom. Gib jedem Atom einen eigenen Namen.",
+    ],
+  "Watch a query and its variables. Update the normalized cache to see the result.":
+    [
+      "Укажите запрос и переменные. Обновите нормализованный кэш, чтобы увидеть результат.",
+      "Wähle eine Abfrage und ihre Variablen aus. Aktualisiere den normalisierten Cache, um das Ergebnis zu sehen.",
+    ],
+  "Pass an actor and trigger a transition.": [
+    "Передайте актор и вызовите переход.",
+    "Übergib einen Actor und löse einen Übergang aus.",
+  ],
+  "Pass the form instance. Change a field to inspect validation errors and state.":
+    [
+      "Передайте экземпляр формы. Измените поле, чтобы проверить состояние и ошибки валидации.",
+      "Übergib das Formular. Ändere ein Feld, um Zustand und Validierungsfehler zu prüfen.",
+    ],
+  "Request a service list without reading passwords. Run this in an async function on iOS.":
+    [
+      "Запросите список сервисов без чтения паролей. Выполните в асинхронной функции на iOS.",
+      "Lies die Dienstliste ohne Passwörter in einer asynchronen Funktion unter iOS.",
+    ],
+  "Install the optional pulse-rn-secure-metadata module and rebuild the native app. Call from an async function.":
+    [
+      "Установите дополнительный модуль pulse-rn-secure-metadata и пересоберите приложение. Вызовите из асинхронной функции.",
+      "Installiere das optionale Modul pulse-rn-secure-metadata und erstelle einen neuen nativen Build. Rufe es in einer asynchronen Funktion auf.",
+    ],
+  "Register a named metric. Return a cleanup function from setup to release resources on stop.":
+    [
+      "Зарегистрируйте свою метрику. Для освобождения ресурсов при остановке верните функцию очистки из setup.",
+      "Registriere einen eigenen Messwert. Gib in setup eine Funktion zurück, die beim Beenden Ressourcen freigibt.",
+    ],
   Recording: ["Запись", "Aufnahme"],
   Performance: ["Производительность", "Leistung"],
   "Startup and FPS": ["Запуск и FPS", "Start und FPS"],
@@ -129,14 +258,6 @@ const translations = {
     "Дополнительно · Время открытия экранов",
     "Optional · Ladezeiten von Ansichten",
   ],
-  "Enable WebSocket in Recording, then open a new connection.": [
-    "Включите WebSocket в разделе «Запись» и откройте новое соединение.",
-    "Aktiviere WebSocket unter „Aufnahme“ und öffne eine neue Verbindung.",
-  ],
-  "No body was recorded. Enable bodies in Recording and repeat the request.": [
-    "Тело не записано. Включите запись тел в разделе «Запись» и повторите запрос.",
-    "Kein Inhalt erfasst. Aktiviere Inhalte unter „Aufnahme“ und wiederhole die Anfrage.",
-  ],
   "Average JS FPS": ["Средний JS FPS", "Ø JS FPS"],
   "Average UI FPS": ["Средний UI FPS", "Ø UI FPS"],
   "Latest sample": ["Последний замер", "Letzte Messung"],
@@ -204,10 +325,6 @@ const translations = {
   ],
   "Live only": ["Без записи", "Nur live"],
 
-  "Maximum module size 64 KiB": [
-    "Максимальный размер модуля 64 КиБ",
-    "Maximale Modulgröße 64 KiB",
-  ],
   "Memory & FPS": ["Память и FPS", "Speicher & FPS"],
   Insights: ["Подсказки", "Hinweise"],
   Timeline: ["События", "Zeitachse"],
@@ -263,7 +380,6 @@ const translations = {
   State: ["Состояние", "Zustand"],
   Storage: ["Хранилища", "Datenspeicher"],
   Errors: ["Ошибки", "Fehler"],
-  Plugins: ["Плагины", "Plugins"],
   Debugger: ["Отладчик", "Debugger"],
   "Request failed": ["Ошибка запроса", "Anfrage fehlgeschlagen"],
   "Copy failed": ["Не удалось скопировать", "Kopieren fehlgeschlagen"],
@@ -332,11 +448,6 @@ const translations = {
     "Добавьте screenListeners агента в навигатор и откройте экран.",
     "Ergänze die screenListeners des Agenten im Navigator und öffne eine Ansicht.",
   ],
-  "Use Inspect or Profile mode and interact with a component to see its updates.":
-    [
-      "Выберите режим Inspect или Profile и вызовите обновление компонента.",
-      "Wähle Inspect oder Profile und löse ein Komponenten-Update aus.",
-    ],
   "Connect a state manager to the agent and trigger a state change.": [
     "Подключите менеджер состояния к агенту и измените данные.",
     "Verbinde die Zustandsverwaltung mit dem Agenten und ändere den Zustand.",
@@ -360,10 +471,6 @@ const translations = {
   "Select a recording to import a CPU profile.": [
     "Выберите запись для импорта профиля CPU.",
     "Wähle zum Import eines CPU-Profils eine Aufnahme.",
-  ],
-  "Connect the agent to start collecting plugin metrics.": [
-    "Подключите агент, чтобы собирать метрики плагинов.",
-    "Verbinde den Agenten, um Plugin-Messwerte zu erfassen.",
   ],
   "Waiting for events": ["Ждём события", "Warte auf Ereignisse"],
   "No app connected": ["Приложение не подключено", "Keine App verbunden"],
@@ -405,26 +512,7 @@ const translations = {
   Plugin: ["Плагин", "Plugin"],
   Metric: ["Метрика", "Messwert"],
   Samples: ["Замеры", "Messungen"],
-  "No custom metrics in this session.": [
-    "В этой сессии нет пользовательских метрик.",
-    "Keine eigenen Messwerte in dieser Sitzung.",
-  ],
-  "Local WebAssembly analyzer": [
-    "Локальный анализатор WebAssembly",
-    "Lokale WebAssembly-Analyse",
-  ],
-  "Runs in a temporary worker with four numeric metrics. No host imports. Select frame-ms.wasm to compute milliseconds per frame.":
-    [
-      "Запускается в отдельном воркере с четырьмя числовыми метриками без импорта функций хоста. Выберите frame-ms.wasm для расчёта времени кадра.",
-      "Läuft in einem separaten Worker mit vier Messwerten ohne Host-Importe. Wähle frame-ms.wasm, um die Zeit pro Bild zu berechnen.",
-    ],
-  "Run .wasm": ["Запустить .wasm", ".wasm ausführen"],
   "Local HTTP API · v1": ["Локальный HTTP API · v1", "Lokale HTTP-API · v1"],
-  "External tools can read the same JSON as this inspector. Send batches to POST /api/v1/events using a unique session ID. See README.md for the event schema.":
-    [
-      "Внешние инструменты могут читать тот же JSON, что и инспектор. Отправляйте события пачками через POST /api/v1/events с уникальным ID сессии. Схема событий есть в README.md.",
-      "Externe Tools können dieselben JSON-Daten lesen. Sende Ereignisse mit einer eindeutigen Sitzungs-ID an POST /api/v1/events. Das Schema steht in README.md.",
-    ],
   "Hide matching…": ["Скрыть совпадения…", "Treffer ausblenden…"],
   "· Live": ["· В эфире", "· Live"],
   "Delete session": ["Удалить сессию", "Sitzung löschen"],
@@ -539,7 +627,6 @@ const translations = {
       "Используйте только тестовые данные. Pulse RN не маскирует токены и пароли. Даже в режиме light они могут попасть в записи и экспорт из URL, заголовков и сообщений об ошибках.",
       "Nutze nur Testdaten. Pulse RN maskiert weder Tokens noch Passwörter. Selbst im Modus light können Zugangsdaten aus URLs, Headern und Fehlermeldungen in Aufzeichnungen und Exporten erscheinen.",
     ],
-  "Explore plugins": ["Открыть плагины", "Plugins ansehen"],
   "Opening debugger…": ["Открываем отладчик…", "Debugger öffnen…"],
   "Loading device…": ["Загружаем устройство…", "Gerät laden…"],
   "Latest ↓": ["К новым ↓", "Aktuell ↓"],
@@ -719,7 +806,6 @@ const translations = {
   operations: ["операций", "Vorgänge"],
   Completed: ["Завершение", "Abschluss"],
   Operation: ["Операция", "Vorgang"],
-  Result: ["Результат", "Ergebnis"],
   Duration: ["Длительность", "Dauer"],
   "Use pulse.observeStorage with this area to see library operations.": [
     "Используйте pulse.observeStorage с нужной областью для записи вызовов.",
@@ -765,11 +851,6 @@ const translations = {
   Inclusive: ["Включая дочерние", "Inklusive"],
   Self: ["Собственное", "Eigen"],
   "Self %": ["Свои %", "Eigen %"],
-  "Execution timed out": [
-    "Время выполнения истекло",
-    "Zeitlimit überschritten",
-  ],
-  "Analyzer failed": ["Ошибка анализатора", "Analyse fehlgeschlagen"],
   "End must follow start": [
     "Конец должен быть не раньше начала",
     "Ende muss nach dem Start liegen",

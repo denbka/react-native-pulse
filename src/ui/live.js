@@ -115,12 +115,23 @@ const previewPanel = (() => {
       })
       .join("");
     const message = status(a, stores, limited);
+    const key = {
+      state: "liveState",
+      storage: "liveStorage",
+      keychain: "secureStorage",
+      keystore: "secureStorage",
+    }[a.view];
+    const action = a.data?.off
+      ? capturePanel.offer(key)
+      : !rows && a.data && !a.error
+        ? guidance(a.view)
+        : "";
     // Retain a reveal only while the same value at the same path stays visible.
     a.revealed = revealed;
     a.leaves = leaves;
     node.innerHTML = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
      ${a.id ? `<button class="link" data-live="refresh" ${a.busy ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
-    </div>${message ? `<p class="liveNote">${message}</p>` : ""}
+    </div>${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
       node.querySelector(".liveTree").scrollTop = old;

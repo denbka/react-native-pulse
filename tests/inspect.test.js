@@ -4,7 +4,16 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 
 function healthPage(source = "rn", desktop = false) {
-  const script = ["i18n", "virtual", "cpu", "inspect", "live", "capture", "app"]
+  const script = [
+    "i18n",
+    "virtual",
+    "cpu",
+    "inspect",
+    "live",
+    "capture",
+    "integrations",
+    "app",
+  ]
     .map((file) => fs.readFileSync("src/ui/" + file + ".js", "utf8"))
     .join("\n");
   const context = vm.createContext({
@@ -38,7 +47,9 @@ function healthPage(source = "rn", desktop = false) {
     report = { session: { source: sessionSource } };
     load = () => logUrl(sessionId);
     logFilters.set("timeline", ["old", "excluded"]);
-    ({ click, inspector, cpuPanel, pin:()=>{autoSelect=false;} })
+    ({ click, inspector, cpuPanel, capturePanel, networkDetails,
+       setCapture: (options={})=>{currentDevice().capture={enabled:[],missing:[],locked:[],...options};},
+       pin:()=>{autoSelect=false;} })
   `,
     context,
   );
@@ -51,6 +62,92 @@ test("CPU sampling is opt-in and only offered for live RN sessions on desktop", 
   assert.equal(cpuPanel.status(), "");
   assert.equal(healthPage().cpuPanel.status(), "");
   assert.equal(healthPage("android", true).cpuPanel.status(), "");
+});
+
+test("disabled sources offer recording setup only for a compatible live device", () => {
+  const page = healthPage("rn", true);
+  assert.equal(page.capturePanel.offer("renders"), "");
+  page.setCapture();
+  for (const key of [
+    "renders",
+    "bodies",
+    "sockets",
+    "thread",
+    "liveState",
+    "liveStorage",
+  ]) {
+    const html = page.capturePanel.offer(key);
+    assert.match(html, /data-action="capture"/);
+    assert(html.includes('data-enable="' + key + '"'));
+  }
+  assert.equal(page.cpuPanel.status(), "");
+  page.setCapture({
+    locked: ["bodies"],
+    missing: ["renders"],
+    enabled: ["thread"],
+  });
+  assert.match(page.cpuPanel.status(), /data-cpu="toggle"/);
+  assert.equal(page.capturePanel.offer("thread"), "");
+  for (const key of ["bodies", "renders"]) {
+    assert(page.capturePanel.offer(key));
+    assert.doesNotMatch(page.capturePanel.offer(key), /button/);
+  }
+  page.setCapture({ pending: true });
+  assert.doesNotMatch(page.capturePanel.offer("sockets"), /button/);
+  page.pin();
+  assert.equal(page.capturePanel.offer("renders"), "");
+  assert.equal(page.cpuPanel.status(), "");
+});
+
+test("request actions account for app permissions, missing bodies and archived sessions", () => {
+  const page = healthPage("rn", true);
+  const response = { bodyState: "disabled", body: null };
+  const render = () =>
+    page.networkDetails({
+      url: "https://example.test",
+      method: "POST",
+      ms: 5,
+      status: 200,
+      request: response,
+      response,
+    });
+  page.setCapture({ enabled: ["network"] });
+  assert.equal(render().match(/data-enable="bodies"/g)?.length, 1);
+  assert.doesNotMatch(render(), /data-inspect="mock"/);
+  page.setCapture({ enabled: ["network", "bodies"], mocks: true });
+  assert.doesNotMatch(render(), /data-enable="bodies"/);
+  assert.match(render(), /data-inspect="mock"/);
+  page.setCapture({ enabled: [], mocks: true });
+  assert.doesNotMatch(render(), /data-inspect="mock"/);
+  assert.match(page.inspector.logTools("timeline"), /clearMock/);
+  page.pin();
+  assert.doesNotMatch(render(), /data-inspect="mock"|data-enable/);
+  assert.doesNotMatch(page.inspector.logTools("timeline"), /clearMock/);
+});
+
+test("frame interval is estimated from sampled mean FPS and unavailable at zero or without samples", () => {
+  const { inspector, setCapture } = healthPage();
+  setCapture();
+  const render = (samples) => {
+    inspector.accept({
+      samples,
+      ui: [],
+      trends: [],
+      stalls: [],
+      recentStalls: [],
+    });
+    return inspector.renderView();
+  };
+  const html = render([
+    [0, null, 50],
+    [1000, 3, 70],
+  ]);
+  assert.match(html, /≈ 16,7 мс/);
+  assert.match(html, /data-enable="thread"/);
+  assert.match(html, /data-example="frames"/);
+  for (const samples of [[], [[1000, null, 0]], [[1, 1, null]]]) {
+    assert.doesNotMatch(render(samples), /Infinity|NaN|≈/);
+  }
 });
 
 test("jumping from a delay clears saved timeline filters and opens the surrounding range", async () => {

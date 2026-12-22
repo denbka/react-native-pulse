@@ -34,6 +34,30 @@
   async function run() {
     stage("waiting for empty state");
     await ready("#main .waiting [data-action=help]");
+    stage("checking integration examples before connecting");
+    find("#main .waiting [data-action=help]").click();
+    find("#dialog [data-nav=plugins]").click();
+    const search = await ready("#integrationSearch");
+    if (
+      document.querySelectorAll("#adapterChoices button").length < 16 ||
+      find("#main").textContent.includes("undefined") ||
+      !find("#adapterDetails pre").textContent.includes("screenListeners")
+    )
+      throw Error("Integration examples require a session");
+    search.value = "tanstack";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    if (
+      document.querySelectorAll("#adapterChoices button").length !== 1 ||
+      !find("#adapterDetails pre").textContent.includes("pulse?.query")
+    )
+      throw Error("Integration search");
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    find('#adapterChoices [data-example="read-storage"]').click();
+    if (!find("#adapterDetails pre").textContent.includes("inspectStorage"))
+      throw Error("Read-only projection not available");
+    find("#rail [data-nav=overview]").click();
+    await ready("#main .waiting [data-action=help]");
     stage("posting first batch");
     if (!/^v\d+\.\d+\.\d+$/.test(find(".brand .appVersion")?.textContent))
       throw Error("Unexpected inspector state");
@@ -55,7 +79,7 @@
             status: 200,
             ms: 10,
             request: {},
-            response: {},
+            response: { bodyState: "disabled" },
           })),
         ],
       }),
@@ -278,8 +302,41 @@
       return (await result.json()).capture;
     }
     await contact();
-    (await ready('#top [data-action="capture"]')).click();
-    const inspect = await ready('#captureForm [data-preset="inspect"]');
+    await ready('#top [data-action="capture"]');
+    stage("checking suggestions from empty panels");
+    for (const [view, source] of [
+      ["renders", "renders"],
+      ["socket", "sockets"],
+      ["health", "thread"],
+    ]) {
+      stage("checking suggestion for " + source);
+      find("#rail [data-nav=" + view + "]").click();
+      await ready("#rail .on[data-nav=" + view + "]");
+      (await ready('#main [data-enable="' + source + '"]')).click();
+      const field = await ready(
+        '#dialog[open] #captureForm [name="' + source + '"]',
+      );
+      if (!field.checked || find("#captureForm [type=submit]").disabled)
+        throw Error("Missing suggested setting: " + source);
+      find("#dialog [data-action=close]").click();
+    }
+    find("#rail [data-nav=timeline]").click();
+    stage("checking suggestion for bodies");
+    (await ready('#rows [data-kind="network"]')).click();
+    (await ready('#dialog[open] [data-enable="bodies"]')).click();
+    if (
+      !(await ready('#dialog[open] #captureForm [name="bodies"]')).checked ||
+      (await contact())
+    )
+      throw Error("Recording should require explicit Apply");
+    find("#dialog [data-action=close]").click();
+    find("#rail [data-nav=overview]").click();
+    await ready("#main [data-action=export]");
+    await ready("#plot svg");
+    find('#top [data-action="capture"]').click();
+    const inspect = await ready(
+      '#dialog[open] #captureForm [data-preset="inspect"]',
+    );
     const apply = find("#captureForm [type=submit]");
     if (!apply.disabled) throw Error("No changes to save");
     inspect.click();

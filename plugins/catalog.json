@@ -1,14 +1,114 @@
 [
-  {"id":"redux","name":"Redux Toolkit","description":"Add the middleware to configureStore.","example":"middleware: getDefault => pulse ? getDefault().concat(pulse.redux) : getDefault()"},
-  {"id":"zustand","name":"Zustand","description":"Observe a named store.","example":"pulse?.zustand(useCartStore, 'Cart')"},
-  {"id":"mobx","name":"MobX","description":"Track actions and observable updates.","example":"import { spy } from 'mobx'\npulse?.mobx(spy)"},
-  {"id":"query","name":"TanStack Query","description":"Queries, mutations, observers, failure counts and stale status.","example":"pulse?.query(queryClient)"},
-  {"id":"jotai","name":"Jotai","description":"Observe an atom in the active store.","example":"pulse?.jotai(store, cartAtom, 'cart')"},
-  {"id":"apollo","name":"Apollo Client","description":"Observe normalized cache results for a query.","example":"pulse?.apollo(client, PRODUCTS_QUERY, variables)"},
-  {"id":"xstate","name":"XState","description":"Track actor transitions.","example":"pulse?.xstate(actor)"},
-  {"id":"form","name":"React Hook Form","description":"Observe validation errors and changed fields.","example":"pulse?.form(form)"},
-  {"id":"storage","name":"AsyncStorage & MMKV","description":"Inspect live entries. Recording values in Timeline is off by default.","example":"pulse?.storage(AsyncStorage, {name:'Cache'})\npulse?.storage(mmkv, {name:'Settings'})"},
-  {"id":"keychain","name":"Keychain","description":"List generic password services without accessing passwords.","example":"await pulse?.keychain(Keychain, {name:'Auth'})"},
-  {"id":"keystore","name":"Native metadata","description":"Requires the optional pulse-rn-secure-metadata native module.","example":"if (pulse) await require('pulse-rn-secure-metadata').snapshot(pulse)"},
-  {"id":"custom","name":"Plugin SDK","description":"Register a namespaced metric and release any resources on stop.","example":"pulse?.install({ id:'cache', api:1, setup({metric}) {\n  metric('Size', cache.size, 'items')\n} })"}
+  {
+    "id": "navigation",
+    "name": "React Navigation",
+    "description": "Pass screenListeners to the stack navigator. Open a screen to record its transition.",
+    "example": "<Stack.Navigator screenListeners={pulse?.screenListeners}>\n  <Stack.Screen name=\"Cart\" component={Cart} />\n</Stack.Navigator>",
+    "target": "screens"
+  },
+  {
+    "id": "frames",
+    "name": "Reanimated · UI FPS",
+    "description": "With the npm agent and Reanimated, render this component once near the root. Enable Startup and FPS in Recording.",
+    "example": "const Frames = __DEV__\n  ? require('@madreir/react-native-pulse/reanimated').PulseUIFrames\n  : null\n\nfunction FrameMonitor() {\n  return Frames && pulse ? <Frames pulse={pulse} /> : null\n}",
+    "target": "health"
+  },
+  {
+    "id": "redux",
+    "name": "Redux Toolkit",
+    "description": "Add this middleware to configureStore. Dispatch an action to see it in Timeline.",
+    "example": "middleware: getDefault => pulse ? getDefault().concat(pulse.redux) : getDefault()",
+    "target": "state"
+  },
+  {
+    "id": "zustand",
+    "name": "Zustand",
+    "description": "Pass a store and a name. Change a field and check the live tree.",
+    "example": "pulse?.zustand(useCartStore, 'Cart')",
+    "target": "state"
+  },
+  {
+    "id": "query",
+    "name": "TanStack Query",
+    "description": "Pass the query client. Run a query or mutation to check its status.",
+    "example": "pulse?.query(queryClient)",
+    "target": "state"
+  },
+  {
+    "id": "storage",
+    "name": "AsyncStorage & MMKV",
+    "description": "Choose the line for your library. The live tree can read existing values. History omits values by default.",
+    "example": "pulse?.storage(AsyncStorage, {name:'Cache'})\npulse?.storage(mmkv, {name:'Settings'})",
+    "target": "storage"
+  },
+  {
+    "id": "read-storage",
+    "name": "Read-only storage",
+    "description": "Provide only the fields you need, without wrapping operations or listing all keys.",
+    "example": "pulse?.inspectStorage('Preferences', () => ({\n  theme: settings.getString('theme'),\n}))",
+    "target": "storage"
+  },
+  {
+    "id": "read-state",
+    "name": "Custom state",
+    "description": "Return a snapshot for the live tree. Call the returned cleanup function when the store closes.",
+    "example": "pulse?.inspectState('Cart', () => ({\n  count: cart.items.length,\n}))",
+    "target": "state"
+  },
+  {
+    "id": "mobx",
+    "name": "MobX",
+    "description": "Pass spy for actions and a snapshot reader for live values.",
+    "example": "import { spy, toJS } from 'mobx'\npulse?.mobx(spy, () => toJS(cartStore))",
+    "target": "state"
+  },
+  {
+    "id": "jotai",
+    "name": "Jotai",
+    "description": "Pass the active store and the atom to watch. Give each atom its own label.",
+    "example": "pulse?.jotai(store, cartAtom, 'cart')",
+    "target": "state"
+  },
+  {
+    "id": "apollo",
+    "name": "Apollo Client",
+    "description": "Watch a query and its variables. Update the normalized cache to see the result.",
+    "example": "pulse?.apollo(client, PRODUCTS_QUERY, variables)",
+    "target": "state"
+  },
+  {
+    "id": "xstate",
+    "name": "XState",
+    "description": "Pass an actor and trigger a transition.",
+    "example": "pulse?.xstate(actor)",
+    "target": "state"
+  },
+  {
+    "id": "form",
+    "name": "React Hook Form",
+    "description": "Pass the form instance. Change a field to inspect validation errors and state.",
+    "example": "pulse?.form(form)",
+    "target": "state"
+  },
+  {
+    "id": "keychain",
+    "name": "Keychain",
+    "description": "Request a service list without reading passwords. Run this in an async function on iOS.",
+    "example": "await pulse?.keychain(Keychain, {name:'Auth'})",
+    "target": "keychain"
+  },
+  {
+    "id": "keystore",
+    "name": "Native metadata",
+    "description": "Install the optional pulse-rn-secure-metadata module and rebuild the native app. Call from an async function.",
+    "example": "if (pulse) await require('pulse-rn-secure-metadata').snapshot(pulse)",
+    "target": "storage"
+  },
+  {
+    "id": "custom",
+    "name": "Plugin SDK",
+    "description": "Register a named metric. Return a cleanup function from setup to release resources on stop.",
+    "example": "pulse?.install({ id:'cache', api:1, setup({metric}) {\n  metric('Size', cache.size, 'items')\n} })",
+    "target": "plugins"
+  }
 ]

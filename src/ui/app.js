@@ -89,7 +89,7 @@ const translatedTitles = () => ({
   state: tr("State"),
   storage: tr("Storage"),
   socket: "WebSocket",
-  plugins: tr("Plugins"),
+  plugins: tr("Integrations"),
 });
 const titles = translatedTitles();
 const nativeDebugger = window.__TAURI_INTERNALS__?.invoke;
@@ -303,7 +303,7 @@ function shell() {
     `<button class="icon" data-action="menu" aria-label="${tr("Toggle sidebar")}">${icon("panel")}</button>
     <span class="divider"></span><span class="crumb">${tr("Workspace")} ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
     ${deviceButton()}${connectionStatus()}${capturePanel.button()}
-    ${report || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}${tr("Connect app")}</button>` : ""}`;
+    ${report || view === "debugger" || view === "plugins" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}${tr("Connect app")}</button>` : ""}`;
 }
 
 function connectionStatus() {
@@ -347,9 +347,9 @@ const translatedHints = () => ({
     "Add the agent’s screenListeners to your navigator and open a screen.",
   ),
   renders: tr(
-    "Use Inspect or Profile mode and interact with a component to see its updates.",
+    "Interact with a component to see updates. Check the component filter in Recording.",
   ),
-  socket: tr("Enable WebSocket in Recording, then open a new connection."),
+  socket: tr("Open a new WebSocket connection after enabling recording."),
   state: tr("Connect a state manager to the agent and trigger a state change."),
   storage: tr(
     "Connect a storage library to the agent and perform a read or write.",
@@ -357,10 +357,23 @@ const translatedHints = () => ({
   keychain: tr("Observe Keychain operations or request a metadata snapshot."),
   keystore: tr("Observe Keystore operations or request a metadata snapshot."),
   profile: tr("Select a recording to import a CPU profile."),
-  plugins: tr("Connect the agent to start collecting plugin metrics."),
 });
 const waitingFor = translatedHints();
 
+function guidance(key) {
+  const setting = { renders: "renders", socket: "sockets", health: "samples" }[
+    key
+  ];
+  if (setting) return capturePanel.offer(setting);
+  const example = {
+    screens: "navigation",
+    state: "redux",
+    storage: "storage",
+    keychain: "keychain",
+    keystore: "keystore",
+  }[key];
+  return example ? integrations.link(example) : "";
+}
 function waitingPage() {
   return (
     pageTitle(titles[view]) +
@@ -368,6 +381,7 @@ function waitingPage() {
     <div class="connectionArt" aria-hidden="true">${icon("screens", 30)}${icon("health", 38)}${icon("panel", 32)}</div>
     <h2>${currentDevice()?.active ? tr("Waiting for events") : tr("No app connected")}</h2>
     <p>${currentDevice()?.active ? tr("The agent is connected.") : currentDevice() ? tr("Waiting for {0}. Select another device above or reopen the app.", esc(currentDevice().device)) : tr("Start the Pulse RN agent in your development build.")} ${waitingFor[view]}</p>
+    ${guidance(view)}
     <button class="primary" data-action="help">${icon("plug", 16)}${tr("Connect app")}</button>
     ${visible("sessions") ? `<button class="link" data-nav="sessions">${tr("Open saved sessions")} ${icon("arrow", 14)}</button>` : ""}
   </section>`
@@ -563,48 +577,15 @@ function inspectTable(mode, brief = false) {
           : ["auto", "80px", "110px", "110px"],
         titles[mode],
       )
-    : empty(!brief && filter ? tr("No matches") : waitingFor[mode]);
+    : empty(
+        !brief && filter ? tr("No matches") : waitingFor[mode] + guidance(mode),
+      );
   return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${titles[mode]}</h2><button class="link" data-nav="${mode}">${tr("View all")} ${icon("arrow", 14)}</button>` : `<h2>${titles[mode]}</h2><span class="muted">${tr(render ? "{0} components" : "{0} screens", items.length)}</span>`}</div>
   <div class="results">${rows}</div></section>`;
 }
 
 const code = (s) =>
   `<div class="code"><pre>${esc(s)}</pre><button class="icon" data-action="copy" aria-label="${tr("Copy snippet")}">${icon("copy", 16)}</button></div>`;
-function plugins() {
-  const examples = inspector
-    .catalog()
-    .map((p) => [p.name, p.description, p.example]);
-  return (
-    pageTitle(tr("Plugins")) +
-    `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Plugin metrics")}</h2></div>
-    ${
-      selected().metrics.length
-        ? resultTable(
-            selected().metrics,
-            (m) =>
-              `<tr><td>${esc(m.plugin)}</td><td>${esc(m.name)}</td><td>${m.stats.count}</td><td>${fmt(m.stats.mean)} ${esc(m.unit)}</td><td>${fmt(m.stats.p95)} ${esc(m.unit)}</td></tr>`,
-            `<th>${tr("Plugin")}</th><th>${tr("Metric")}</th><th>${tr("Samples")}</th><th>${tr("Mean")}</th><th>p95</th>`,
-            ["22%", "auto", "100px", "130px", "130px"],
-            tr("Plugin metrics"),
-            (m) =>
-              [
-                m.plugin,
-                m.name,
-                m.stats.count,
-                fmt(m.stats.mean),
-                fmt(m.stats.p95),
-                m.unit,
-              ].join(" "),
-          )
-        : empty(tr("No custom metrics in this session."))
-    }</section>
-    <section class="panel prose"><h2>${tr("Local WebAssembly analyzer")}</h2><p>${tr("Runs in a temporary worker with four numeric metrics. No host imports. Select frame-ms.wasm to compute milliseconds per frame.")}</p><div class="chips"><label class="outline">${tr("Run .wasm")}<input type="file" id="wasm" accept=".wasm" hidden></label><span id="wasmResult"></span></div></section>
-    <div class="two integrations">${examples.map(([name, desc, s]) => `<section class="panel prose"><h2>${name}</h2><p>${desc}</p>${code(s)}</section>`).join("")}</div>
-    <section class="panel prose"><h2>${tr("Local HTTP API · v1")}</h2><p>${tr("External tools can read the same JSON as this inspector. Send batches to POST /api/v1/events using a unique session ID. See README.md for the event schema.")}</p>
-    ${code(`curl ${location.origin}/api/v1/sessions\ncurl ${location.origin}/api/v1/summary/${sessionId}\ncurl ${location.origin}/api/v1/events/${sessionId}/render`)}</section>`
-  );
-}
-
 function resultTable(items, row, header, columns, label, searchText) {
   if (items.length <= 50)
     return `<div class="overflow"><table><thead><tr>${header}</tr></thead><tbody>${items.map(row).join("")}</tbody></table></div>`;
@@ -752,7 +733,7 @@ function mountLogs() {
     root.innerHTML = empty(
       filter || exclude || inspector.filterBy()
         ? tr("No matches")
-        : waitingFor[view],
+        : waitingFor[view] + guidance(view),
     );
     return;
   }
@@ -799,7 +780,12 @@ function render() {
   shell();
   if (!report) {
     $("#main").innerHTML =
-      view === "sessions" && sessions.length ? sessionsPage() : waitingPage();
+      view === "plugins"
+        ? integrations.render()
+        : view === "sessions" && sessions.length
+          ? sessionsPage()
+          : waitingPage();
+    if (view === "plugins") integrations.mount();
     if (
       currentDevice()?.active &&
       autoSelect &&
@@ -827,7 +813,7 @@ function render() {
   let html;
   if (inspector.views.has(view)) html = inspector.renderView();
   else if (view === "sessions") html = sessionsPage();
-  else if (view === "plugins") html = plugins();
+  else if (view === "plugins") html = integrations.render();
   else if (kinds[view]) html = logs();
   else {
     html =
@@ -849,6 +835,7 @@ function render() {
         `<p class="note">${view === "renders" ? tr("Select a component to see individual commits and likely triggers. Times include children and exclude mounts.") : tr("Times show mean opening duration. Select a screen for sample counts and p95.")}</p>`;
   }
   $("#main").innerHTML = html;
+  if (view === "plugins") integrations.mount();
   mountTable();
   if (kinds[view]) mountLogs();
   previewPanel.mount();
@@ -920,7 +907,7 @@ function networkPart(e, key) {
       : `<p>${!request && !e.status ? tr("No HTTP response received.") : tr("No headers recorded.")}</p>`;
   let content;
   if (part.bodyState === "disabled")
-    content = `<p>${tr("No body was recorded. Enable bodies in Recording and repeat the request.")}</p>`;
+    content = `<p>${tr("Body recording was off for this request.")}</p>`;
   else if (part.body != null && part.body !== "")
     content = code(
       typeof part.body === "string"
@@ -939,7 +926,11 @@ function networkPart(e, key) {
   return `<h3>${request ? tr("Request headers") : tr("Response headers")}</h3>${headers}<h3>${request ? tr("Request body") : tr("Response body")}</h3>${content}`;
 }
 function networkDetails(e, linked = false) {
-  return `${inspector.networkTools(e)}<p>${esc(e.method)} · ${e.status || tr("Failed")} · ${fmt(e.ms, 2)} ${tr("ms")}</p>${code(e.url)}${!linked && e.response?.failure ? `<h3>${tr("Transport error")}</h3>${code(e.response.failure)}` : ""}${(linked ? ["response", "request"] : ["request", "response"]).map((key) => networkPart(e, key)).join("")}`;
+  const disabled = [e.request, e.response].some(
+    (part) => part?.bodyState === "disabled",
+  );
+  const offer = disabled ? capturePanel.offer("bodies") : "";
+  return `${inspector.networkTools(e)}${offer}${disabled && capturePanel.device() && !offer ? `<p>${tr("Repeat the request to capture a new body.")}</p>` : ""}<p>${esc(e.method)} · ${e.status || tr("Failed")} · ${fmt(e.ms, 2)} ${tr("ms")}</p>${code(e.url)}${!linked && e.response?.failure ? `<h3>${tr("Transport error")}</h3>${code(e.response.failure)}` : ""}${(linked ? ["response", "request"] : ["request", "response"]).map((key) => networkPart(e, key)).join("")}`;
 }
 function failureDescription(request) {
   const response = request.response;
@@ -1101,6 +1092,7 @@ function help(install = "npm") {
     `${visible("debugger") ? `<p>${tr("For breakpoints and stepping, open")} <button class="outline" data-nav="debugger">${tr("Debugger")}</button> ${tr("with a Hermes development build running in Metro. You can skip the agent setup below.")}</p>` : ""}
     <div class="seg"><button data-install="npm" class="${local ? "" : "active"}">npm</button><button data-install="standalone" class="${local ? "active" : ""}">${tr("Standalone")}</button></div>
     <p>${tr("Run one setup command in your React Native project. Start the agent only once.")}</p>
+    ${!local ? `<p class="note">${tr("Standalone matches this inspector. Older npm agents may start in Inspect and require code changes to switch modes.")}</p>` : ""}
     ${code(local ? "curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts" : "npm install -D @madreir/react-native-pulse")}
     <h3>${tr("1 · Connect the development device")}</h3>
     <p>${tr("iOS Simulator uses the local server directly. For Android, run")}</p>
@@ -1113,7 +1105,7 @@ function help(install = "npm") {
     <p>${tr("For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.")}</p>
     ${code("<Stack.Navigator screenListeners={pulse?.screenListeners}>")}
     <p>${tr("Use test data only. Pulse RN does not mask tokens or passwords. Even in light mode, URLs, headers and errors can expose credentials in recordings and exports.")}</p>
-    ${visible("plugins") ? `<button class="outline" data-nav="plugins">${icon("plugins", 16)}${tr("Explore plugins")}</button>` : ""}`,
+    ${visible("plugins") ? `<button class="outline" data-nav="plugins">${icon("plugins", 16)}${tr("Browse integrations")}</button>` : ""}`,
     true,
   );
 }
@@ -1222,6 +1214,8 @@ async function load(fresh = false) {
         recordingsChanged ||
         renderedView !== view
       ) {
+        if (view === "plugins") await integrations.loadCatalog();
+        if (n !== generation) return;
         inspector.accept({});
         render();
       }
@@ -1234,7 +1228,9 @@ async function load(fresh = false) {
         $("#dialog").open ||
         $(".virtual")?.scrollTop > 0 ||
         searchRequest ||
-        document.activeElement?.matches("textarea, #crashTime"));
+        document.activeElement?.matches(
+          "textarea, #crashTime, #integrationSearch",
+        ));
     if (reading()) {
       if (
         !fresh &&
@@ -1390,6 +1386,10 @@ async function click(e) {
     $(".dcontent").scrollTop = top;
     return;
   }
+  if (d.example) {
+    if (!d.nav) return integrations.select(d.example);
+    integrations.choose(d.example);
+  }
   if (d.nav) return navigate(d.nav);
   if (d.action === "pick") return showDevices();
   if (d.device) return chooseDevice(d.device);
@@ -1443,7 +1443,7 @@ async function click(e) {
       polling = true;
       return load(true);
     case "capture":
-      return capturePanel.open();
+      return capturePanel.open(d.enable);
     case "settings":
       document.body.classList.remove("open");
       settings();

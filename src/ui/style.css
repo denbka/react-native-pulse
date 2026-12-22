@@ -583,6 +583,102 @@ tr[tabindex]:hover {
   text-align: center;
   color: var(--muted);
 }
+.captureOffer,
+.adapterHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.captureOffer {
+  font-size: 13px;
+  color: var(--soft);
+}
+.empty > .link,
+.empty .captureOffer,
+.dcontent .captureOffer {
+  margin-top: 12px;
+  justify-content: center;
+}
+.panel > .captureOffer,
+.liveValues > .link {
+  margin: 12px 21px 18px;
+}
+.adapterPicker {
+  display: grid;
+  grid-template-columns: minmax(230px, 26%) minmax(0, 1fr);
+  overflow: hidden;
+}
+.adapterBrowser {
+  border-right: 1px solid var(--border);
+  padding: 12px;
+}
+.adapterBrowser label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--rail);
+  border-radius: 7px;
+  margin-bottom: 10px;
+}
+.adapterBrowser input {
+  border: none;
+  min-width: 0;
+  width: 100%;
+  background: none;
+  color: var(--fg);
+  font-size: 13px;
+}
+#adapterChoices {
+  position: relative;
+  overflow-y: auto;
+  max-height: clamp(245px, 43vh, 470px);
+}
+#adapterChoices button {
+  width: 100%;
+  justify-content: space-between;
+  padding: 10px;
+  text-align: left;
+  border-radius: 6px;
+  color: var(--soft);
+  font-size: 13px;
+  white-space: normal;
+}
+#adapterChoices button:hover {
+  background: var(--border);
+}
+#adapterChoices button:focus-visible {
+  outline-offset: -2px;
+}
+#adapterChoices [aria-pressed="true"] {
+  background: #63e9b716;
+  color: var(--mint);
+}
+.adapterHeading {
+  justify-content: space-between;
+}
+#adapterDetails small {
+  display: block;
+  margin-top: 16px;
+}
+.captureToggle:focus-within {
+  color: var(--mint);
+}
+@media (max-width: 640px) {
+  .adapterPicker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adapterBrowser {
+    border: none;
+    border-bottom: 1px solid var(--border);
+  }
+  #adapterChoices {
+    max-height: 135px;
+  }
+}
 .waiting {
   display: flex;
   flex-direction: column;
@@ -912,7 +1008,7 @@ pre {
   .kpi {
     padding: 16px;
   }
-  .two:not(.integrations) {
+  .two {
     grid-template-columns: minmax(0, 1fr);
   }
 }

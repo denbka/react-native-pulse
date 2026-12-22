@@ -1091,6 +1091,44 @@ test("Health summarizes the last 100 timer intervals without leaking event paylo
   assert.equal(more.recentStalls.at(-1).at, 5000);
 });
 
+test("integration examples are available before recording and no analyzer worker is served", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-integrations-"));
+  const server = await serve(dir);
+  t.after(async () => {
+    await server.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+  assert.deepEqual(await server.read("/sessions"), []);
+  const examples = await server.read("/plugins");
+  assert.deepEqual(examples, require("../plugins/catalog.json"));
+  const ids = new Set(examples.map((p) => p.id));
+  for (const id of [
+    "redux",
+    "zustand",
+    "mobx",
+    "query",
+    "jotai",
+    "apollo",
+    "xstate",
+    "form",
+    "storage",
+    "keychain",
+    "keystore",
+    "custom",
+    "navigation",
+    "frames",
+    "read-state",
+    "read-storage",
+  ]) {
+    assert(ids.has(id), id);
+  }
+  assert.equal((await fetch(server.address + "/worker.js")).status, 404);
+  const ui = await fetch(server.address + "/app.js");
+  assert.doesNotMatch(ui.headers.get("content-security-policy"), /unsafe-eval/);
+  assert.doesNotMatch(await ui.text(), /wasmResult|new Worker\(/);
+  assert.deepEqual(await server.read("/sessions"), []);
+});
+
 test("standalone infers the RN app and classifies secure operations on both platforms", async (t) => {
   const { runInNewContext } = require("node:vm");
   const dir = await mkdtemp(join(tmpdir(), "pulse-platform-"));

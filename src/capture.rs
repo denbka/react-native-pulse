@@ -182,7 +182,8 @@ impl Capture {
 
     pub fn summary(&self) -> Value {
         json!({"revision":self.revision,"pending":self.status.applied != self.revision,
-               "mode":self.status.mode,"enabled":self.status.enabled,"missing":self.status.missing,"mocks":self.status.mocks})
+               "mode":self.status.mode,"enabled":self.status.enabled,"missing":self.status.missing,
+               "locked":self.status.locked,"mocks":self.status.mocks})
     }
 
     pub fn details(&self) -> Value {

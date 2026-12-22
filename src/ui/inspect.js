@@ -13,7 +13,6 @@ const inspector = (() => {
     "health",
   ]);
   const routes = {
-    plugins: () => "plugins",
     profile: (id) => "profile/" + id,
     keychain: (id) => "vault/" + id + "/keychain",
     keystore: (id) => "vault/" + id + "/keystore",
@@ -21,6 +20,7 @@ const inspector = (() => {
     insights: (id) => "analysis/" + id,
   };
   async function fetchView(key, id) {
+    if (key === "plugins") return integrations.loadCatalog();
     const route = routes[key]?.(id);
     return route ? get("/" + route) : {};
   }
@@ -244,6 +244,12 @@ const inspector = (() => {
       ? values.reduce((a, b) => a + b, 0) / values.length
       : null;
     const end = Math.max(js.at(-1)?.[0] ?? 0, data.ui.at(-1)?.[0] ?? 0);
+    const interval =
+      avg > 0 && Number.isFinite(1000 / avg)
+        ? "≈ " + fmt(1000 / avg) + " " + tr("ms")
+        : "—";
+    const timer = rn ? capturePanel.offer("thread") : "";
+    const sampleOffer = rn ? capturePanel.offer("samples") : "";
     const summary = (points) => {
       const row = points.at(-1);
       return row && end - row[0] < 4000 ? fmt(row[2]) : "—";
@@ -261,16 +267,30 @@ const inspector = (() => {
           mem.length ? fmt(mem.at(-1)) + " MiB" : tr("Unavailable"),
         ],
       ]) +
+      sampleOffer +
+      (rn && !sampleOffer ? capturePanel.offer("memory") : "") +
       chartPanel() +
-      `<p class="note">${rn ? tr("JS FPS counts requestAnimationFrame callbacks over about one second. UI FPS uses a separate Reanimated callback. The two threads can run at different rates.") + (data.ui.length ? "" : " " + tr("Mount PulseUIFrames in a development build to measure UI FPS.")) : android ? tr("Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.") : ""} ${mem.length ? "" : tr("Memory samples are unavailable from this runtime.")}</p>` +
+      `<p class="note">${rn ? tr("JS FPS counts requestAnimationFrame callbacks over about one second. UI FPS uses a separate Reanimated callback. The two threads can run at different rates.") + (data.ui.length ? "" : " " + tr("Mount PulseUIFrames in a development build to measure UI FPS.") + " " + integrations.link("frames")) : android ? tr("Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.") : ""} ${mem.length || sampleOffer || (rn && capturePanel.offer("memory")) ? "" : tr("Memory samples are unavailable from this runtime.")}</p>` +
       metrics([
+        [
+          rn
+            ? tr("Estimated JS frame interval")
+            : tr("Estimated frame interval"),
+          interval,
+        ],
         [
           android ? tr("Peak process PSS") : tr("Peak sampled memory"),
           mem.length ? fmt(Math.max(...mem)) + " MiB" : "—",
         ],
         [
           android ? tr("Missed deadlines") : tr("Delays ≥ 50 ms"),
-          android ? (list.length ? total : "—") : list.length,
+          android
+            ? list.length
+              ? total
+              : "—"
+            : timer && !list.length
+              ? "—"
+              : list.length,
         ],
         [tr("Latest sample"), end ? timestamp(end) : "—"],
       ]) +
@@ -297,8 +317,9 @@ const inspector = (() => {
       }</section>` +
       `<section class="panel tableBox"><div class="panelHead"><h2>${android ? tr("HWUI missed deadlines") : tr("JS event loop delays")}</h2>${rn ? cpuPanel.status() : ""}</div>
       ${rn ? cpuPanel.message() : ""}
+      ${timer}
       ${!android && list.length ? `<p class="note stallNote">${tr("Activity covers the last timer interval (100 ms plus the delay). Timing alone cannot establish the cause.")}</p>` : ""}
-      ${delayTable(android)}</section>
+      ${!timer || list.length ? delayTable(android) : ""}</section>
       <p class="note">${android ? tr("Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.") : tr("A delayed timer may also reflect suspension or debugger activity. Rising checkpoints are a retention signal, not proof of a leak.")}</p>`
     );
   }
@@ -329,7 +350,7 @@ const inspector = (() => {
   function logTools(mode) {
     if (mode !== "timeline") return "";
     return `<div class="timelineTools"><button class="link" data-inspect="summary">${tr("Session summary")}</button><button class="link" data-inspect="har">${icon("export", 14)}${tr("HAR · all requests")}</button><button class="link" data-inspect="endpoints">${tr("Top endpoints")}</button>
-      ${source() === "rn" ? `<button class="link" data-inspect="clearMock">${tr("Remove mock")}</button>` : ""}</div>`;
+      ${capturePanel.canMock(true) ? `<button class="link" data-inspect="clearMock">${tr("Remove mock")}</button>` : ""}</div>`;
   }
   async function sessionSummary() {
     const id = sessionId;
@@ -360,7 +381,7 @@ const inspector = (() => {
   function networkTools(e) {
     activeRequest = e;
     return `<div class="chips"><button class="outline" data-inspect="curl">${tr("Copy cURL")}</button>
-    ${source() === "rn" ? `<button class="outline" data-inspect="mock">${tr("Mock fetch")}</button>` : ""}</div>`;
+    ${capturePanel.canMock() ? `<button class="outline" data-inspect="mock">${tr("Mock fetch")}</button>` : ""}</div>`;
   }
   const quote = (s) => "'" + String(s).replaceAll("'", "'\\''") + "'";
   async function har() {
@@ -432,6 +453,8 @@ const inspector = (() => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   async function setRule(value) {
+    if (!capturePanel.canMock(value === null))
+      return toast(tr("Fetch mocking is unavailable for this session."));
     await get("/mock/" + sessionId, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -473,7 +496,7 @@ const inspector = (() => {
       return;
     }
     if (action === "clearMock") return setRule(null);
-    if (action === "mock") {
+    if (action === "mock" && capturePanel.canMock()) {
       return dialog(
         tr("Mock fetch"),
         `<p>${tr("Exact method and URL, one rule per session. Requires allowMocks: true. Status 0 simulates offline. Use test data only.")}</p>
@@ -650,31 +673,6 @@ const inspector = (() => {
     } catch (err) {
       toast(err.message);
     }
-  });
-  document.addEventListener("change", async (e) => {
-    if (e.target.id !== "wasm") return;
-    const file = e.target.files[0],
-      out = $("#wasmResult");
-    if (!file) return;
-    if (file.size > 65536) {
-      out.textContent = tr("Maximum module size 64 KiB");
-      return;
-    }
-    const worker = new Worker("/worker.js");
-    const finish = (value) => {
-      clearTimeout(timer);
-      worker.terminate();
-      out.textContent = value;
-    };
-    const timer = setTimeout(() => finish(tr("Execution timed out")), 1500);
-    worker.onmessage = (e) =>
-      finish(e.data.error || tr("Result") + " · " + fmt(e.data.result, 3));
-    worker.onerror = () => finish(tr("Analyzer failed"));
-    const s = selected();
-    worker.postMessage({
-      bytes: await file.arrayBuffer(),
-      metrics: [s.startup, s.memory, s.fps, s.screen].map((x) => x ?? NaN),
-    });
   });
   function renderView() {
     const fn = {
