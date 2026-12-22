@@ -18,9 +18,19 @@ const connectionPanel = (() => {
       </details></div>`;
   }
 
+  function canInspect(d) {
+    return (
+      d.capture?.enabled?.includes("liveState") &&
+      !d.capture.pending &&
+      nativeDebugger &&
+      visible("state")
+    );
+  }
+
   function row(d, selected) {
-    // A revision counts history changes, not individual events.
-    const recorded = d.revision > 0;
+    // Older servers only expose a revision, which may count loss reports.
+    const recorded = d.hasEvents ?? d.revision > 0;
+    const skipped = !recorded && d.revision > 0;
     const c = d.capture;
     const name = esc(deviceName(d));
     const build = selected ? "" : `<span>${esc(d.build)}</span>`;
@@ -31,7 +41,9 @@ const connectionPanel = (() => {
       : "";
     const receipt = recorded
       ? tr("Events received")
-      : tr("Waiting for the first event");
+      : skipped
+        ? tr("Only skipped events reported")
+        : tr("Waiting for the first event");
     const prompt = !c
       ? tr("Recording controls need a compatible local development agent.")
       : c.pending
@@ -39,7 +51,7 @@ const connectionPanel = (() => {
         : recorded
           ? ""
           : tr("Try an action in the app or choose a source in Recording.");
-    return `<div class="connectionRow" data-progress="${recorded ? "recorded" : "connected"}">
+    return `<div class="connectionRow" data-progress="${recorded ? "recorded" : skipped ? "skipped" : "connected"}">
         <div class="connectionName"><strong>${name}</strong>${build}</div>
         <div class="connectionState">
           <span class="deviceState connected"><i></i>${tr("Connected")}${mode}</span>
@@ -47,7 +59,7 @@ const connectionPanel = (() => {
         </div>
         ${prompt ? `<p>${prompt}</p>` : ""}
         <div class="connectionActions">
-        ${recorded ? action("open", tr("Open session")) : ""}
+        ${recorded ? action("open", tr("Open session")) : canInspect(d) ? action("state", tr("Open State")) : ""}
         ${c ? action("record", tr("Recording")) : ""}
         </div></div>`;
   }
@@ -92,13 +104,19 @@ const connectionPanel = (() => {
       online &&
       devices.some(
         (d) =>
-          d.key === device && d.id === session && d.active && d.source === "rn",
+          d.key === device &&
+          d.id === session &&
+          d.active &&
+          d.source === "rn" &&
+          (connection !== "state" || canInspect(d)),
       );
     const stale = () =>
       toast(tr("The live session changed. Select the app again."));
     if (!current()) return stale();
     const destination =
-      ["overview", "timeline", "health"].find(visible) || homeScreen();
+      connection === "state"
+        ? "state"
+        : ["overview", "timeline", "health"].find(visible) || homeScreen();
     await chooseDevice(device, destination);
     if ($("#dialog").open) return;
     if (!current() || currentDevice()?.id !== session) return stale();

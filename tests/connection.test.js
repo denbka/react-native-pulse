@@ -208,3 +208,52 @@ test("a delayed recording response never replaces a newer dialog", async () => {
   request.resolve({});
   await open;
 });
+
+test("a loss marker still permits opening the live State tree without confirming a recording", async () => {
+  for (const [lang, loss, label] of [
+    ["en", "Only skipped events reported", "Open State"],
+    ["ru", "Только отчёт о пропусках", "Открыть состояние"],
+    ["de", "Nur ausgelassene Ereignisse gemeldet", "Zustand öffnen"],
+  ]) {
+    const { context, render, follow, calls } = mount(lang);
+    const d = device({
+      capture: { app: "selected", mode: "light", enabled: ["liveState"] },
+      hasEvents: false,
+    });
+    context.devices = [d];
+    context.nativeDebugger = () => {};
+    assert.ok(render().includes(label));
+    d.revision = 7;
+    const html = render();
+    assert.ok(html.includes(loss));
+    assert.match(html, /data-progress="skipped"/);
+    assert.match(html, /data-connection="state"/);
+    assert.doesNotMatch(html, /data-connection="open"/);
+    await follow("state");
+    assert.deepEqual(calls.at(-1), ["choose", "demo-key", "state"]);
+    d.hasEvents = true;
+    assert.match(render(), /data-progress="recorded"/);
+    assert.doesNotMatch(render(), /data-connection="state"/);
+  }
+});
+
+test("opening State respects the selected session, active sources and desktop visibility", async () => {
+  for (const reason of ["web", "hidden", "pending", "disabled", "replaced"]) {
+    const { context, render, follow, calls } = mount();
+    const d = device({
+      capture: { app: "selected", mode: "light", enabled: ["liveState"] },
+    });
+    context.devices = [d];
+    context.nativeDebugger = () => {};
+    assert.match(render(), /data-connection="state"/);
+    if (reason === "web") context.nativeDebugger = undefined;
+    if (reason === "hidden") context.visible = (key) => key !== "state";
+    if (reason === "pending") d.capture.pending = true;
+    if (reason === "disabled") d.capture.enabled = [];
+    if (reason === "replaced") d.id = "new";
+    if (reason !== "replaced")
+      assert.doesNotMatch(render(), /data-connection="state"/);
+    await follow("state");
+    assert.ok(!calls.some(Array.isArray));
+  }
+});

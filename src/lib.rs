@@ -130,7 +130,7 @@ impl ServerState {
             header(req, "X-Pulse-Device").filter(|s| valid_id(s)),
             status.as_ref(),
             fast,
-            self.live.revision(id)?,
+            self.live.history_status(id)?,
         ) {
             return Ok(false);
         }

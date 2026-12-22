@@ -791,22 +791,23 @@ function render() {
   pendingTable = null;
   shell();
   if (!report) {
-    $("#main").innerHTML =
-      view === "plugins"
-        ? integrations.render()
-        : view === "sessions" && sessions.length
-          ? sessionsPage()
-          : waitingPage();
-    if (view === "plugins") integrations.mount();
-    if (
-      currentDevice()?.active &&
+    const device = currentDevice();
+    const live =
       autoSelect &&
-      ["state", "storage", "keychain", "keystore"].includes(view)
-    )
-      $("#main").insertAdjacentHTML(
-        "afterbegin",
-        '<div id="livePreview"></div>',
-      );
+      device?.active &&
+      device.source === "rn" &&
+      ["state", "storage", "keychain", "keystore"].includes(view);
+    if (live) {
+      // A live tree is usable before the agent writes any history.
+      inspector.accept({ events: [], operations: [] });
+      $("#main").innerHTML = inspector.renderView();
+    } else if (view === "plugins") {
+      $("#main").innerHTML = integrations.render();
+      integrations.mount();
+    } else {
+      $("#main").innerHTML =
+        view === "sessions" && sessions.length ? sessionsPage() : waitingPage();
+    }
     mountTable();
     previewPanel.mount();
     return;

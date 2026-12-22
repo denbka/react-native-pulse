@@ -89,7 +89,13 @@
     find("#rail [data-nav=overview]").click();
     await ready("#main [data-action=export]");
     await ready("#plot svg");
-    async function liveTree(area, value, version = "2", control) {
+    async function liveTree(
+      area,
+      value,
+      version = "2",
+      control,
+      session = { id: "smoke", build: "Test", device: "Test", source: "rn" },
+    ) {
       stage("checking live " + area + " v" + version);
       await ready('#main [data-live="refresh"]:disabled');
       const headers = {
@@ -105,12 +111,7 @@
         const response = await fetch("/api/v1/presence", {
           method: "POST",
           headers,
-          body: JSON.stringify({
-            id: "smoke",
-            build: "Test",
-            device: "Test",
-            source: "rn",
-          }),
+          body: JSON.stringify(session),
         });
         if (!response.ok) throw Error("Heartbeat HTTP " + response.status);
         request = (await response.json()).preview;
@@ -159,9 +160,9 @@
         method: "POST",
         headers,
         body: JSON.stringify({
-          id: "smoke",
+          id: session.id,
           ticket: request.ticket,
-          data: { stores, filtered: !!control },
+          data: { stores, filtered: !!control && session.id === "smoke" },
         }),
       });
       if (!delivery.ok) throw Error("Preview delivery failed");
@@ -363,6 +364,16 @@
       device: "Demo phone",
       source: "rn",
     };
+    const demoAgent = {
+      v: 1,
+      app: example.app,
+      enabled: ["samples", "liveState", "liveStorage", "secureStorage"],
+      mode: "light",
+      locked: [],
+      missing: [],
+      mocks: false,
+      applied: 0,
+    };
     async function demoContact(events) {
       const result = await fetch(
         "/api/v1/" + (events ? "events" : "presence"),
@@ -371,16 +382,7 @@
           headers: {
             "Content-Type": "application/json",
             "X-Pulse-Presence": "1",
-            "X-Pulse-Capture": JSON.stringify({
-              v: 1,
-              app: example.app,
-              enabled: ["samples"],
-              mode: "light",
-              locked: [],
-              missing: [],
-              mocks: false,
-              applied: 0,
-            }),
+            "X-Pulse-Capture": JSON.stringify(demoAgent),
           },
           body: JSON.stringify(
             events ? { session: demoSession, events } : demoSession,
@@ -395,6 +397,26 @@
     );
     if (find('#projectStatus [data-connection="open"]'))
       throw Error("No events yet");
+    stage("checking skipped reports without an app event");
+    const lossTimer = setTimeout(
+      () =>
+        fail(
+          "Expected loss report, got " +
+            find("#projectStatus")
+              ?.textContent?.trim()
+              .replace(/\s+/g, " ")
+              .slice(0, 148),
+        ),
+      6000,
+    );
+    await demoContact([{ type: "dropped", at: 0, count: 42 }]);
+    await ready(
+      '#projectStatus [data-progress="skipped"] [data-connection="state"]',
+    );
+    clearTimeout(lossTimer);
+    stage("recording the first sample after skipped events");
+    if (find('#projectStatus [data-connection="open"]'))
+      throw Error("A loss report alone cannot confirm a recording");
     await demoContact([
       { type: "sample", at: 1, fps: 60 },
       { type: "sample", at: 2, fps: 59 },
@@ -402,6 +424,7 @@
     await ready(
       '#projectStatus [data-progress="recorded"] [data-connection="open"]',
     );
+    stage("disconnecting after an app event");
     await fetch("/api/v1/presence/" + demoSession.id, { method: "DELETE" });
     await ready('#projectStatus [data-progress="disconnected"]');
     if (find("#projectStatus [data-device]"))
@@ -729,6 +752,37 @@
     ).click();
     await ready('#captureForm[data-session="setup-smoke"]');
     find("#dialog [data-action=close]").click();
+    stage("opening live Redux before the first event");
+    demoSession.id = "setup-empty";
+    await demoContact();
+    find("#top [data-action=help]").click();
+    find("#dialog [data-install=standalone]").click();
+    (
+      await ready(
+        '#projectStatus [data-connection=state][data-session="setup-empty"]',
+      )
+    ).click();
+    await liveTree("state", "fresh-state", "2", demoAgent, demoSession);
+    if (
+      !find("#livePreview .liveTree").textContent.includes("fresh-state") ||
+      !find("#livePreview .sliceHeader") ||
+      find("#main .waiting") ||
+      (await (await fetch("/api/v1/sessions")).json()).some(
+        (row) => row.id === demoSession.id,
+      )
+    )
+      throw Error("Live-only State requires no recording");
+    for (const area of ["storage", "keychain", "keystore"]) {
+      const root = area === "storage" ? "#rail" : "#main";
+      find(root + " [data-nav=" + area + "]").click();
+      await liveTree(area, "masked-test", "2", demoAgent, demoSession);
+      if (
+        find("#main .waiting") ||
+        !find("#livePreview [data-leaf]") ||
+        find("#livePreview").innerHTML.includes("masked-test")
+      )
+        throw Error("Live-only storage must hide values and keep navigation");
+    }
     find("#rail [data-nav=debugger]").click();
     stage("checking debugger");
     await ready("#dbg-connect");

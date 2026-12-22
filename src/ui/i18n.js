@@ -2,6 +2,11 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Only skipped events reported": [
+    "Только отчёт о пропусках",
+    "Nur ausgelassene Ereignisse gemeldet",
+  ],
+  "Open State": ["Открыть состояние", "Zustand öffnen"],
   "Values hidden by the app": [
     "Значения скрыты приложением",
     "Werte durch die App ausgeblendet",

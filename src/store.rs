@@ -13,6 +13,13 @@ pub fn now() -> u64 {
         .as_millis() as u64
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct HistoryStatus {
+    pub created: u64,
+    pub revision: u64,
+    pub has_events: bool,
+}
+
 pub struct Store(Connection);
 impl Store {
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self> {
@@ -193,15 +200,25 @@ impl Store {
         Ok(json!(all))
     }
 
-    pub fn revision(&self, id: &str) -> Result<Option<(u64, u64)>> {
-        Ok(self
-            .0
-            .query_row(
-                "SELECT created,revision FROM sessions WHERE id=?",
-                [id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?)
+    pub fn history_status(&self, id: &str) -> Result<HistoryStatus> {
+        // Two range probes against recent(id,kind,seq) avoid scanning a
+        // session whose only events are repeated delivery loss reports.
+        let mut stmt = self.0.prepare_cached(
+            "SELECT created,revision,
+                    EXISTS(SELECT 1 FROM events WHERE id=?1 AND kind>'dropped')
+                    OR EXISTS(SELECT 1 FROM events WHERE id=?1 AND kind<'dropped')
+             FROM sessions WHERE id=?1",
+        )?;
+        Ok(stmt
+            .query_row([id], |row| {
+                Ok(HistoryStatus {
+                    created: row.get(0)?,
+                    revision: row.get(1)?,
+                    has_events: row.get(2)?,
+                })
+            })
+            .optional()?
+            .unwrap_or_default())
     }
 
     pub fn session(&self, id: &str) -> Result<Option<Session>> {

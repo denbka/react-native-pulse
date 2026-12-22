@@ -314,3 +314,45 @@ test("a permanent rejection discards just the rejected batch and keeps the norma
     ["valid", 1],
   );
 });
+
+test("repeated loss reports cannot acknowledge an app recording before or after a heartbeat", async () => {
+  const session = {
+    id: "only-loss",
+    device: "Loss probe",
+    build: "Test",
+    source: "rn",
+  };
+  const current = async () =>
+    (await server.read("/devices")).find((d) => d.id === session.id);
+  const ping = async () =>
+    server.read("/presence", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(session),
+    });
+  const loss = { type: "dropped", at: 1, count: 19 };
+  const real = {
+    type: "metric",
+    name: "Live",
+    plugin: "App",
+    at: 10,
+    value: 1,
+    unit: "count",
+  };
+  await ping();
+  assert.equal((await current()).hasEvents, false);
+  for (const [events, expected] of [
+    [[loss], false],
+    [[loss, loss], false],
+    [[loss, real], true],
+    [[loss], true],
+  ]) {
+    assert.equal((await server.post(session, events)).status, 200);
+    const before = await current();
+    assert.ok(before.revision > 0);
+    assert.equal(before.hasEvents, expected);
+    await ping();
+    assert.equal((await current()).hasEvents, expected);
+  }
+  assert.equal((await server.read("/summary/only-loss")).summary.dropped, 95);
+});

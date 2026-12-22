@@ -1,6 +1,6 @@
 use crate::capture::{Capture, Status};
 use crate::model::{Session, Source};
-use crate::store::Store;
+use crate::store::{HistoryStatus, Store};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -39,8 +39,7 @@ struct Device {
     timeout: Duration,
     connected: bool,
     capture: Option<Capture>,
-    created: u64,
-    revision: u64,
+    history: HistoryStatus,
 }
 
 impl Device {
@@ -58,7 +57,7 @@ impl Devices {
         alias: Option<&str>,
         status: Option<&Status>,
         fast: bool,
-        recording: Option<(u64, u64)>,
+        history: HistoryStatus,
     ) -> bool {
         let now = Instant::now();
         self.replaced
@@ -76,7 +75,6 @@ impl Devices {
             Some(id) => format!("{source}:id:{id}"),
             None => format!("{source}:label:{}", session.device),
         };
-        let (created, revision) = recording.unwrap_or_default();
         let app = status.and_then(Status::app);
         let timeout = Duration::from_secs(if fast { 7 } else { 15 });
         if let Some((existing, device)) = self
@@ -87,8 +85,7 @@ impl Devices {
             if device.session != *session {
                 return false;
             }
-            device.created = created;
-            device.revision = revision;
+            device.history = history;
             if let Some(capture) = &device.capture {
                 if device_key != device.device_key || !status.is_some_and(|s| capture.accepts(s)) {
                     return false;
@@ -120,8 +117,7 @@ impl Devices {
                 timeout,
                 connected: true,
                 capture: None,
-                created,
-                revision,
+                history,
             },
         );
         true
@@ -179,7 +175,7 @@ impl Devices {
             .values()
             .find(|d| d.session.id == id && d.active())
             .map(|d| Revision {
-                events: d.revision,
+                events: d.history.revision,
                 recording: d.capture.as_ref().map(Capture::progress),
             })
     }
@@ -198,8 +194,11 @@ impl Devices {
                 .into_iter()
                 .map(|(key, d)| {
                     let s = &d.session;
-                    let mut row = json!({"key":key,"id":s.id,"device":s.device,"source":s.source,"build":s.build,
-             "active":d.active(),"created":d.created,"revision":d.revision});
+                    let mut row = json!({
+                        "key": key, "id": s.id, "device": s.device, "source": s.source, "build": s.build,
+                        "active": d.active(), "created": d.history.created, "revision": d.history.revision,
+                        "hasEvents": d.history.has_events
+                    });
                     if let Some(capture) = &d.capture {
                         row["capture"] = capture.summary();
                     }
@@ -243,16 +242,21 @@ mod tests {
             build: "dev".into(),
             source: Source::Rn,
         };
-        devices.touch(&session, None, None, true, Some((4, 1)));
+        let history = |created| HistoryStatus {
+            created,
+            revision: 1,
+            has_events: true,
+        };
+        devices.touch(&session, None, None, true, history(4));
         session.id = "new".into();
-        devices.touch(&session, None, None, true, Some((5, 1)));
+        devices.touch(&session, None, None, true, history(5));
         devices.disconnect("old");
         assert!(devices.active("new"));
         assert!(!devices.active("old"));
         assert_eq!(devices.list().as_array().unwrap().len(), 1);
         devices.devices.values_mut().next().unwrap().seen -= Duration::from_secs(8);
         assert!(!devices.active("new"));
-        devices.touch(&session, None, None, true, Some((5, 1)));
+        devices.touch(&session, None, None, true, history(5));
         assert!(devices.active("new"));
     }
 }
