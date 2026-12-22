@@ -1,0 +1,462 @@
+#main.debugging {
+  height: calc(100vh - 64px);
+  max-width: unset;
+  padding: 16px 20px;
+  gap: 12px;
+  --dbg-line: 22px;
+}
+.debugging [hidden] {
+  display: none !important;
+}
+.debugging input,
+.debugging select {
+  font:
+    13px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+}
+.debugging button:disabled,
+.debugging select:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.dbg-connect,
+.dbg-connect form,
+.dbg-connect label,
+.dbg-bar,
+.dbg-hints,
+.dbg-eval,
+.dbg-work header,
+#dbg-eval {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.dbg-connect label {
+  color: var(--soft);
+  font-size: 13px;
+}
+.dbg-connect input {
+  width: 85px;
+  font-family: var(--mono);
+}
+.dbg-connect select {
+  flex: 1;
+}
+#dbg-connect {
+  min-width: 86px;
+}
+.dbg-alert {
+  border-left: 2px solid #e8b568;
+  color: #e8c48e;
+  padding: 5px 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  max-height: 70px;
+  overflow: auto;
+  background: #ffbc5d08;
+}
+.dbg-start,
+.dbg-work {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel);
+  min-height: 0;
+}
+.dbg-start {
+  text-align: center;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  padding: 24px;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 50% 30%, #63e9b708, transparent 58%), var(--rail);
+}
+.dbg-symbol {
+  background: #63e9b710;
+  border: 1px solid #63e9b745;
+  border-radius: 15px;
+  color: var(--mint);
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+}
+.dbg-symbol svg {
+  width: 26px;
+  height: 26px;
+}
+.dbg-start p {
+  color: var(--soft);
+  max-width: 420px;
+  line-height: 1.55;
+}
+.dbg-hints {
+  gap: 20px;
+  margin-top: 24px;
+  font-size: 12px;
+  color: var(--soft);
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.dbg-hints b {
+  font: 12px var(--mono);
+  color: var(--mint);
+  margin-right: 8px;
+}
+.dbg-bar {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  gap: 4px;
+}
+.dbg-bar button {
+  color: var(--soft);
+  height: 30px;
+  font-size: 12px;
+  gap: 5px;
+  border-radius: 5px;
+  padding: 0 8px;
+}
+.dbg-bar button:hover:enabled,
+.dbg-work button:not(:disabled):hover {
+  background: #ffffff09;
+  color: white;
+}
+.dbg-bar select {
+  font-size: 12px;
+  height: 30px;
+  color: var(--soft);
+}
+#dbg-status {
+  font-size: 12px;
+  margin-right: 6px;
+  color: var(--mint);
+  min-width: 74px;
+}
+#dbg-status:before,
+#dbg-breaks [data-locate]:before {
+  content: "";
+  display: inline-block;
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+#dbg-status.paused {
+  color: #ffcb78;
+}
+#dbg-status.paused + button {
+  background: var(--mint);
+  color: #08251c;
+  font-weight: 600;
+}
+.dbg-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(162px, 18%, 252px) minmax(0, 1fr) clamp(
+      220px,
+      25%,
+      350px
+    );
+  background: #111419;
+}
+.dbg-grid > div {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dbg-files {
+  border-right: 1px solid var(--border);
+}
+.dbg-inspect {
+  border-left: 1px solid var(--border);
+}
+.dbg-grid header,
+.dbg-center footer {
+  flex: none;
+  padding: 0 12px;
+  height: 36px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  font-weight: 550;
+  color: var(--muted);
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: #16191e;
+  text-transform: uppercase;
+}
+.dbg-grid header:not(:first-child) {
+  border-top: 1px solid var(--border);
+}
+.dbg-grid header button {
+  color: var(--soft);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.dbg-center header {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.dbg-center footer {
+  font: 11px/28px var(--mono);
+  height: 28px;
+  letter-spacing: 0;
+  border-bottom: 0;
+  border-top: 1px solid var(--border);
+  text-transform: none;
+}
+#dbg-goto {
+  height: 23px;
+  width: 62px;
+  font: 11px var(--mono);
+  flex-shrink: 0;
+}
+#dbg-filter {
+  margin: 9px;
+  flex-shrink: 0;
+  font-size: 12px;
+  height: 30px;
+}
+#dbg-tree,
+#dbg-breaks,
+#dbg-stack,
+#dbg-scopes,
+#dbg-result {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+#dbg-tree,
+#dbg-scopes {
+  flex: 1;
+}
+#dbg-stack {
+  max-height: 31%;
+  flex-shrink: 0;
+}
+#dbg-breaks {
+  max-height: 26%;
+  flex-shrink: 0;
+}
+#dbg-tree button,
+#dbg-breaks button,
+#dbg-stack button {
+  font-size: 12px;
+  padding: 7px 10px;
+  text-align: left;
+  width: 100%;
+  justify-content: start;
+  color: var(--soft);
+}
+#dbg-tree button svg {
+  color: var(--muted);
+}
+#dbg-tree span,
+#dbg-stack span,
+#dbg-path,
+.dbg-center footer,
+.dbg-work small,
+#dbg-breaks button {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dbg-work small {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+#dbg-tree .chosen,
+#dbg-stack .chosen {
+  color: var(--mint);
+  background: #63e9b712;
+  box-shadow: inset 2px 0 var(--mint);
+}
+#dbg-breaks > div {
+  display: flex;
+  align-items: center;
+}
+#dbg-breaks button {
+  display: block;
+  width: auto;
+}
+#dbg-breaks [data-locate] {
+  flex: 1;
+}
+#dbg-breaks [data-locate]:before {
+  background: var(--muted);
+}
+#dbg-breaks .bound:before {
+  background: var(--red);
+}
+.dbg-muted {
+  color: var(--muted);
+  font:
+    12px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+#dbg-code {
+  position: relative;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  outline: none;
+  background: #0e1013;
+  tab-size: 2;
+}
+#dbg-code > div {
+  position: relative;
+}
+.dbg-line {
+  position: absolute;
+  white-space: pre;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  height: var(--dbg-line);
+  font: 12.5px/var(--dbg-line) var(--mono);
+  color: #e1e4eb;
+}
+.dbg-line button {
+  position: sticky;
+  left: 0;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  color: #858f9e;
+  min-width: 58px;
+  background: #13161b;
+  padding: 0 10px 0 19px;
+  margin-right: 12px;
+  border-right: 1px solid var(--border);
+}
+.dbg-line button:disabled {
+  opacity: 1;
+  color: #58606b;
+}
+.dbg-line button:hover:enabled:before,
+.dbg-line.set button:before,
+.dbg-line.pending button:before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.dbg-line.pending button:before {
+  background: var(--muted);
+}
+.dbg-line.set {
+  background: #ff858d09;
+}
+.dbg-line.cursor {
+  background: #ab95ff13;
+}
+.dbg-line.executing {
+  background: #ffca7824;
+  box-shadow:
+    inset 0 1px #ffca7844,
+    inset 0 -1px #ffca7844;
+}
+.dbg-line.executing button {
+  color: #ffd184;
+  border-right: 3px solid #ffd184;
+}
+.dbg-work .comment {
+  color: #85919f;
+}
+.dbg-work .keyword {
+  color: #c6a9ff;
+}
+.dbg-work .string {
+  color: #8ee4bf;
+}
+#dbg-scopes,
+#dbg-result {
+  padding: 7px 10px;
+  color: var(--soft);
+  font: 12px/21px var(--mono);
+}
+.dbg-inspect details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.dbg-inspect summary {
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--fg);
+}
+.dbg-scope > summary {
+  font:
+    600 12px/26px -apple-system,
+    sans-serif;
+  text-transform: capitalize;
+}
+.dbg-inspect details > div {
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+.dbg-var {
+  white-space: nowrap;
+}
+#dbg-eval {
+  padding: 8px;
+  gap: 2px;
+  border-top: 1px solid var(--border);
+}
+#dbg-eval input {
+  flex: 1;
+  font: 12px var(--mono);
+  height: 30px;
+}
+#dbg-eval button {
+  width: 22px;
+  color: var(--mint);
+}
+#dbg-result {
+  max-height: 23%;
+  padding-top: 0;
+}
+#dbg-result:empty {
+  display: none;
+}
+@media (max-width: 1130px) {
+  .dbg-bar button span {
+    display: none;
+  }
+  #main.debugging {
+    padding: 10px;
+  }
+  .dbg-grid {
+    grid-template-columns: 150px minmax(0, 1fr) 212px;
+  }
+  .dbg-line {
+    font-size: 12px;
+  }
+}

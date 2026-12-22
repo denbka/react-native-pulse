@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod hermes;
 mod update;
 
 use pulse_rn::{configured_port, Inspector};
@@ -145,6 +146,13 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
     let port = inspector.port();
     let url = Url::parse(&format!("http://127.0.0.1:{port}/"))?;
     let origin = url.origin();
+    app.add_capability(
+        tauri::ipc::CapabilityBuilder::new("desktop-debugger")
+            .local(false)
+            .window("main")
+            .remote(url.to_string())
+            .permission("allow-hermes"),
+    )?;
     thread::Builder::new()
         .name("pulse-collector".into())
         .spawn(move || inspector.run())?;
@@ -156,6 +164,11 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         .center()
         .background_color(Color(14, 16, 19, 255))
         .on_navigation(move |url| is_inspector(url, port))
+        .on_page_load(|window, event| {
+            if matches!(event.event(), tauri::webview::PageLoadEvent::Started) {
+                window.state::<hermes::Debugger>().disconnect();
+            }
+        })
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_download(move |webview, event| match event {
             DownloadEvent::Requested { url, .. } => {
@@ -209,6 +222,8 @@ fn main() {
         .nth(1)
         .is_some_and(|arg| arg == "--smoke-test");
     tauri::Builder::default()
+        .manage(hermes::Debugger::default())
+        .invoke_handler(tauri::generate_handler![hermes::hermes])
         .setup(move |app| {
             if let Err(error) = start(app, smoke) {
                 if smoke { return Err(error); }

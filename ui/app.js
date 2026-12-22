@@ -42,6 +42,8 @@ const paths = {
 paths.profile = "M4 20h16M4 16h10m2 0h4M4 12h6m2 0h2M4 8h4M4 4h2";
 paths.storage = paths.state;
 paths.socket = paths.live;
+paths.debugger =
+  "M8 7h8a2 2 0 0 1 2 2v6a6 6 0 0 1-12 0V9a2 2 0 0 1 2-2M9 7V5a3 3 0 0 1 6 0v2M3 6l3 3m15-3-3 3M2 13h4m12 0h4M3 20l4-3m14 3-4-3m-5-5v9";
 const icon = (key, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
 const esc = (s) =>
@@ -90,6 +92,9 @@ const titles = {
   errors: "Errors",
   plugins: "Plugins",
 };
+const nativeDebugger = window.__TAURI_INTERNALS__?.invoke;
+if (nativeDebugger) titles.debugger = "Debugger";
+let leaveDebugger;
 const kinds = {
   storage: "storage",
   socket: "socket",
@@ -164,14 +169,14 @@ function shell() {
     `<div class="brand"><img src="/logo.svg" width="34" height="34">Pulse <b>RN</b></div>
     <div class="navlabel">Workspace</div>${nav("compare")}${nav("insights")}${nav("sessions")}
     <div class="navlabel">Inspector</div>${["timeline", "health", "screens", "renders", "network", "socket", "state", "storage", "errors"].map(nav).join("")}
-    <div class="navlabel">Developer</div>${nav("profile")}${nav("plugins")}
+    <div class="navlabel">Developer</div>${nativeDebugger ? nav("debugger") : ""}${nav("profile")}${nav("plugins")}
     <div class="below"><button class="nav" data-action="help">${icon("help")}Quick start</button>
     <button class="server" data-action="copyhost"><i class="light ${online ? "" : "off"}"></i><span>${online ? "Server online" : "Disconnected"}<small>${esc(location.host)}</small></span>${icon("copy", 14)}</button></div>`;
   const demoMode = ids.some((_, i) => demo(i));
   $("#top").innerHTML =
     `<button class="icon" data-action="menu" aria-label="Toggle sidebar">${icon("panel")}</button>
     <span class="divider"></span><span class="crumb">Workspace ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
-    ${demoMode ? `<button class="demo" data-nav="sessions">${icon("state", 14)}Demo data</button>` : `<button class="demo" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`}
+    ${view === "debugger" ? '<span class="muted">Hermes · Metro</span>' : demoMode ? `<button class="demo" data-nav="sessions">${icon("state", 14)}Demo data</button>` : `<button class="demo" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`}
     <button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>`;
 }
 
@@ -611,7 +616,8 @@ async function component(name, more = false) {
 function help(mode = "light") {
   dialog(
     "Connect your app",
-    `<p>Run this in your React Native app folder to download the local agent and TypeScript definitions.</p>
+    `${nativeDebugger ? '<p>For breakpoints and stepping, open <button class="outline" data-nav="debugger">Debugger</button> with a Hermes development build running in Metro. You can skip the agent setup below.</p>' : ""}
+    <p>Run this in your React Native app folder to download the local agent and TypeScript definitions.</p>
     ${code("curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts")}
     <h3>1 · Connect the development device</h3>
     <p>iOS Simulator uses the local server directly. For Android, run</p>
@@ -632,6 +638,15 @@ function help(mode = "light") {
 
 async function load(fresh = false) {
   const n = ++generation;
+  if (view === "debugger") {
+    if (leaveDebugger) return;
+    shell();
+    const root = $("#main");
+    root.innerHTML = empty("Opening debugger…");
+    const { mount } = await import("./debugger.js");
+    if (n === generation) leaveDebugger = mount(root, nativeDebugger);
+    return;
+  }
   const list = await get("/sessions");
   if (n !== generation) return;
   const live = list.filter((s) => s.source !== "demo");
@@ -695,6 +710,10 @@ function failure(err) {
 function navigate(key) {
   $("#dialog").close();
   document.body.classList.remove("open");
+  if (key !== "debugger") {
+    leaveDebugger?.();
+    leaveDebugger = null;
+  }
   view = key;
   inspector.reset();
   filter = "";
@@ -850,6 +869,7 @@ load(true).catch(failure);
 async function poll() {
   try {
     if (
+      view !== "debugger" &&
       polling &&
       !document.hidden &&
       !$("#dialog").open &&

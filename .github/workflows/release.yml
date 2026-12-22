@@ -190,6 +190,8 @@ jobs:
           cat > notes.md <<'EOF'
           Local performance inspector for React Native. Compare startup, memory, FPS and screen timings. Inspect React commits, requests, errors and storage operations.
 
+          **New in 0.5 · Hermes debugger** — Start a Hermes development build with Metro. Open **Developer → Debugger** and attach to your target. Set breakpoints in original sources when Metro provides a source map, step into or out of functions, expand variables and evaluate expressions in a selected stack frame. No Pulse agent or project changes are needed for debugging.
+
           **Automatic desktop updates from GitHub Releases.** Install once if upgrading from 0.3 or earlier. From 0.4 onwards, Pulse RN checks at launch and daily, downloads a verified update, and lets you restart when ready. Use **Inspector → Check for updates** or turn off **Automatic updates**. The update manifest is signed with Sigstore by this repository's release workflow. The standalone CLI does not check for updates.
 
           - **macOS 12+** • Choose arm64 for Apple silicon or x64 for Intel. Quit the old menu bar app. Drag Pulse RN from the DMG to Applications and open it. ZIPs also include a CLI shortcut.

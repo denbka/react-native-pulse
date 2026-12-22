@@ -12,6 +12,7 @@ Pulse RN runs locally on macOS, Windows, and Linux. No account required.
 
 ## Key features
 
+- [**Debug Hermes**](https://denbka.github.io/react-native-pulse-site/docs/debugger/) — attach to a running Metro target, set breakpoints in source files, step through JavaScript and inspect variables. No agent required.
 - [**Compare builds**](https://denbka.github.io/react-native-pulse-site/docs/compare/) — spot changes in startup time, memory usage, FPS, and screen transitions.
 - [**Debug re-renders**](https://denbka.github.io/react-native-pulse-site/docs/renders/) — see which components updated and which props, hooks, or context changed.
 - [**Inspect network traffic**](https://denbka.github.io/react-native-pulse-site/docs/network/) — explore requests, responses, and errors.

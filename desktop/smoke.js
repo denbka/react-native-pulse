@@ -11,7 +11,22 @@ window.addEventListener("DOMContentLoaded", () => {
     const network = setInterval(() => {
       if (!find("[data-inspect=har]") || !find("#rows tr")) return;
       clearInterval(network);
-      document.title = "Pulse RN smoke passed";
+      find("#rail [data-nav=debugger]").click();
+      const debug = setInterval(async () => {
+        if (!find("#dbg-connect")) return;
+        clearInterval(debug);
+        // Check the webview capability without attaching to a device.
+        try {
+          await window.__TAURI_INTERNALS__.invoke("hermes", {
+            session: 0,
+            request: { op: "targets", port: 1 },
+          });
+        } catch (error) {
+          if (String(error).includes("Choose a Metro port")) {
+            document.title = "Pulse RN smoke passed";
+          }
+        }
+      }, 100);
     }, 100);
   }, 100);
 });

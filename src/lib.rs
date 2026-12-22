@@ -66,7 +66,7 @@ fn respond(req: Request, status: u16, mime: &str, data: Vec<u8>) {
             if mime == "text/javascript; worker=wasm" {
                 "default-src 'none'; script-src 'wasm-unsafe-eval'"
             } else {
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+                "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
             },
         ),
     ] {
@@ -331,6 +331,18 @@ impl ServerState {
                 );
             }
             let asset: Option<(&str, &[u8])> = match req.url() {
+                "/debugger.js" => Some((
+                    "text/javascript; charset=utf-8",
+                    include_bytes!("../ui/debugger.js"),
+                )),
+                "/hermes.mjs" => Some((
+                    "text/javascript; charset=utf-8",
+                    include_bytes!("../ui/hermes.mjs"),
+                )),
+                "/debugger.css" => Some((
+                    "text/css; charset=utf-8",
+                    include_bytes!("../ui/debugger.css"),
+                )),
                 "/worker.js" => Some((
                     "text/javascript; worker=wasm",
                     include_bytes!("../ui/worker.js"),
