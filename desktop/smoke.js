@@ -5,7 +5,24 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!find("#main [data-action=export]") || !find("#plot svg")) return;
     clearInterval(wait);
     find("#top [data-action=help]").click();
-    if (!find("#dialog[open]")?.textContent.includes(location.origin)) return;
+    const help = find("#dialog[open]");
+    if (
+      !help?.textContent.includes("npm install -D @madreir/react-native-pulse")
+    )
+      return;
+    find("#dialog [data-install=standalone]").click();
+    find("#dialog [data-mode=profile]").click();
+    if (
+      !help.textContent.includes(location.origin + "/pulse-rn.js") ||
+      !help.textContent.includes("require('./pulse-rn')")
+    )
+      return;
+    find("#dialog [data-install=npm]").click();
+    if (
+      !help.textContent.includes("require('@madreir/react-native-pulse')") ||
+      !help.textContent.includes("mode: 'profile'")
+    )
+      return;
     find("#dialog [data-action=close]").click();
     find("#rail [data-nav=network]").click();
     const network = setInterval(() => {

@@ -1,9 +1,9 @@
 # Две библиотеки в одном приложении
 
-Сначала запустите Pulse RN и откройте **Storage**. В корне приложения установите JS-агент из папки инспектора. Подставьте свой путь.
+Сначала запустите Pulse RN и откройте **Storage**. В корне приложения установите JS-агент, если он ещё не подключён.
 
 ```sh
-npm install -D --install-links "/path/to/Pulse RN/agent"
+npm install -D @madreir/react-native-pulse
 ```
 
 На Android с ADB выполните `adb reverse tcp:7391 tcp:7391`. Для iOS Simulator достаточно локального адреса.

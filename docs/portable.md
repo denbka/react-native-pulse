@@ -24,9 +24,15 @@ CLI читает `pulse.sqlite` в текущей папке. Чтобы раб�
 export PULSE_DB="$HOME/Library/Application Support/Pulse RN/pulse.sqlite"
 ```
 
-## Подключение из папки
+## Подключение агента
 
-Для установки из папки откройте терминал в корне приложения. Замените путь на расположение распакованного архива.
+В корне приложения установите пакет из npm.
+
+```sh
+npm install -D @madreir/react-native-pulse
+```
+
+Для локальной установки вместо команды выше укажите путь к папке агента в распакованном архиве Pulse RN версии 0.5.1 или новее.
 
 ```sh
 npm install -D --install-links "/path/to/Pulse RN/agent"
@@ -35,8 +41,8 @@ npm install -D --install-links "/path/to/Pulse RN/agent"
 Создайте `inspector.ts` и добавьте `import './inspector'` первым импортом точки входа. Для сравнения используйте разные метки сборок и одинаковое имя устройства.
 
 ```ts
-export const pulse: import('pulse-rn-agent').Agent | undefined = __DEV__
-  ? require('pulse-rn-agent').start({ mode: 'light', build: 'dev', device: 'Pixel 8' })
+export const pulse: import('@madreir/react-native-pulse').Agent | undefined = __DEV__
+  ? require('@madreir/react-native-pulse').start({ mode: 'light', build: 'dev', device: 'Pixel 8' })
   : undefined
 ```
 

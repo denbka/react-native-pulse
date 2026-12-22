@@ -613,19 +613,21 @@ async function component(name, more = false) {
   );
   if (more) $(".dcontent").scrollTop = previous;
 }
-function help(mode = "light") {
+function help(mode = "light", install = "npm") {
+  const local = install === "standalone";
   dialog(
     "Connect your app",
     `${nativeDebugger ? '<p>For breakpoints and stepping, open <button class="outline" data-nav="debugger">Debugger</button> with a Hermes development build running in Metro. You can skip the agent setup below.</p>' : ""}
-    <p>Run this in your React Native app folder to download the local agent and TypeScript definitions.</p>
-    ${code("curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts")}
+    <div class="seg"><button data-install="npm" class="${local ? "" : "active"}">npm</button><button data-install="standalone" class="${local ? "active" : ""}">Standalone</button></div>
+    <p>Run one setup command in your React Native project. Start the agent only once.</p>
+    ${code(local ? "curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts" : "npm install -D @madreir/react-native-pulse")}
     <h3>1 · Connect the development device</h3>
     <p>iOS Simulator uses the local server directly. For Android, run</p>
     ${code("adb reverse tcp:" + location.port + " tcp:" + location.port)}
     <h3>2 · Select a capture mode</h3>
     <div class="seg">${["light", "inspect", "profile"].map((k) => `<button data-mode="${k}" class="${mode === k ? "active" : ""}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>
     <p>${mode === "light" ? "Startup, FPS, JS heap, errors and HTTP metadata. No render inspection or request bodies by default." : mode === "inspect" ? "Adds component renders, JS delays, request bodies and state values." : "Adds reference comparisons and estimated self time. Restrict profileComponent to your target."}</p>
-    ${code(`const pulse = __DEV__\n  ? require('./pulse-rn').start({\n    mode: '${mode}', build: 'v1.0.0', device: 'Pixel 8'${mode === "profile" ? ",\n    profileComponent: name => name.startsWith('Product')" : ""}${location.port === "7391" ? "" : ",\n    endpoint: '" + location.origin + "'"}\n  })\n  : undefined`)}
+    ${code(`const pulse = __DEV__\n  ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start({\n    mode: '${mode}', build: 'v1.0.0', device: 'Pixel 8'${mode === "profile" ? ",\n    profileComponent: name => name.startsWith('Product')" : ""}${location.port === "7391" ? "" : ",\n    endpoint: '" + location.origin + "'"}\n  })\n  : undefined`)}
     <p>Reload the app. Each launch creates a new session. Change the build name for your next recording. The server stores local development data in SQLite.</p>
     <h3>3 · Add screen timings</h3>
     <p>For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.</p>
@@ -728,9 +730,12 @@ async function click(e) {
   const d = button.dataset;
   if (d.inspect || d.jump || d.trace || d.zoom)
     return inspector.click(d, button);
-  if (d.mode) {
+  if (d.mode || d.install) {
     const top = $(".dcontent").scrollTop;
-    help(d.mode);
+    help(
+      d.mode || $("#dialog [data-mode].active")?.dataset.mode,
+      d.install || $("#dialog [data-install].active")?.dataset.install,
+    );
     $(".dcontent").scrollTop = top;
     return;
   }

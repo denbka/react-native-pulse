@@ -1,11 +1,11 @@
 // Import this module before registering the root component. Start Pulse only once.
-import type { Agent } from "pulse-rn-agent";
+import type { Agent } from "@madreir/react-native-pulse";
 import { Platform } from "react-native";
 import * as Keychain from "react-native-keychain";
 import * as SecureStore from "expo-secure-store";
 
 export const pulse: Agent | undefined = __DEV__
-  ? require("pulse-rn-agent").start({
+  ? require("@madreir/react-native-pulse").start({
       mode: "light",
       build: "dev",
       device: Platform.OS,

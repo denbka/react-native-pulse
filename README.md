@@ -10,6 +10,24 @@ Pulse RN runs locally on macOS, Windows, and Linux. No account required.
 
 ![Pulse RN comparing startup time, memory, FPS, screen load times, and re-renders across two demo builds](docs/comparison.png)
 
+## Connect a React Native app
+
+Install the [development agent](https://www.npmjs.com/package/@madreir/react-native-pulse) in your app.
+
+```sh
+npm install -D @madreir/react-native-pulse
+```
+
+In the entry file, start it once before registering your root component.
+
+```js
+if (__DEV__) {
+  require('@madreir/react-native-pulse').start({ mode: 'light', build: 'dev' })
+}
+```
+
+Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **Connect app** for the standalone setup. You can use the Hermes debugger without installing the agent.
+
 ## Key features
 
 - [**Debug Hermes**](https://denbka.github.io/react-native-pulse-site/docs/debugger/) — attach to a running Metro target, set breakpoints in source files, step through JavaScript and inspect variables. No agent required.

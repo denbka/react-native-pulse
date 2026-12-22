@@ -1,0 +1,40 @@
+# @madreir/react-native-pulse
+
+The development agent for [Pulse RN](https://denbka.github.io/react-native-pulse-site/). Compare startup, JS heap and frame rate across builds. Inspect renders, requests, errors, state changes and storage operations. Includes TypeScript declarations and has no runtime dependencies.
+
+## Connect your app
+
+1. [Download Pulse RN](https://github.com/denbka/react-native-pulse/releases/latest) and open the desktop app.
+2. Install the agent in your React Native project.
+
+```sh
+npm install --save-dev @madreir/react-native-pulse
+```
+
+3. Create `inspector.ts` next to your entry file.
+
+```ts
+import type { Agent } from '@madreir/react-native-pulse'
+
+export const pulse: Agent | undefined = __DEV__
+  ? require('@madreir/react-native-pulse').start({
+      mode: 'light',
+      build: 'dev',
+      device: 'iOS Simulator',
+    })
+  : undefined
+```
+
+4. Put `import './inspector'` first in your entry file. Use your own device name and build label. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Reload your app and open **Sessions** in Pulse RN.
+
+Start the agent once. Use either the npm package or the standalone agent from **Connect app**. The Hermes debugger works independently of the agent.
+
+## Choose a recording mode
+
+- `light` collects startup, available JS samples, request metadata and errors.
+- `inspect` adds renders, request and response bodies, state values and JS delays.
+- `profile` adds timing details for component updates.
+
+Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. Disable bodies with `bodies: false` and state values with `stateValues: false`.
+
+[Agent settings](https://denbka.github.io/react-native-pulse-site/docs/agent/) · [State managers](https://denbka.github.io/react-native-pulse-site/docs/state/) · [Storage](https://denbka.github.io/react-native-pulse-site/docs/storage/) · [Source](https://github.com/denbka/react-native-pulse/tree/main/agent)

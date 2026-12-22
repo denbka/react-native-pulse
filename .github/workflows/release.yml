@@ -5,16 +5,21 @@ on:
     tags: ['v*']
     paths:
       - '.github/workflows/release.yml'
+      - 'agent/**'
+      - 'scripts/pack-agent.mjs'
       - 'scripts/package*'
       - 'scripts/macos/**'
       - 'desktop/**'
       - 'ui/**'
   workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 
 jobs:
   package:
+    if: github.event_name != 'release'
     strategy:
       fail-fast: false
       matrix:
@@ -101,7 +106,7 @@ jobs:
           npm ci --ignore-scripts
           npm run typecheck
           npm test
-          npm pack ./agent --ignore-scripts --pack-destination dist
+          node scripts/pack-agent.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: pulse-${{ matrix.target }}
@@ -190,7 +195,9 @@ jobs:
           cat > notes.md <<'EOF'
           Local performance inspector for React Native. Compare startup, memory, FPS and screen timings. Inspect React commits, requests, errors and storage operations.
 
-          **New in 0.5 · Hermes debugger** — Start a Hermes development build with Metro. Open **Developer → Debugger** and attach to your target. Set breakpoints in original sources when Metro provides a source map, step into or out of functions, expand variables and evaluate expressions in a selected stack frame. No Pulse agent or project changes are needed for debugging.
+          **React Native agent** — Install with `npm install -D @madreir/react-native-pulse` or choose **Connect app → Standalone**. Existing integrations can stay as they are.
+
+          **Hermes debugger** — Start a Hermes development build with Metro. Open **Developer → Debugger** and attach to your target. Set breakpoints in original sources when Metro provides a source map, step into or out of functions, expand variables and evaluate expressions in a selected stack frame. No Pulse agent or project changes are needed for debugging.
 
           **Automatic desktop updates from GitHub Releases.** Install once if upgrading from 0.3 or earlier. From 0.4 onwards, Pulse RN checks at launch and daily, downloads a verified update, and lets you restart when ready. Use **Inspector → Check for updates** or turn off **Automatic updates**. The update manifest is signed with Sigstore by this repository's release workflow. The standalone CLI does not check for updates.
 
@@ -205,3 +212,90 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --latest --title "Pulse RN $GITHUB_REF_NAME" \
             --notes-file notes.md "${files[@]}" SHA256SUMS
+
+  # A release created with GITHUB_TOKEN does not fire release:published.
+  # For a manually published stable release, prepare the same agent from its tag.
+  manual-agent:
+    if: github.event_name == 'release' && !github.event.release.prerelease && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: node --test tests/agent.test.js
+      - run: node scripts/pack-agent.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pulse-agent
+          path: dist/pulse-rn-agent-*.tgz
+          if-no-files-found: error
+
+  npm:
+    needs: [release, manual-agent]
+    if: >-
+      always() && !cancelled() && github.repository == 'denbka/react-native-pulse' &&
+      github.ref_type == 'tag' &&
+      (needs.release.result == 'success' || needs.manual-agent.result == 'success')
+    concurrency:
+      group: publish-pulse-agent
+      cancel-in-progress: false
+    environment: npm
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ github.event_name == 'release' && 'pulse-agent' || 'pulse-Linux-x64' }}
+          path: dist
+      - name: Confirm the stable release and verify the agent tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')" = "$GITHUB_REF_NAME"
+          file="dist/pulse-rn-agent-${GITHUB_REF_NAME#v}.tgz"
+          tar -xOzf "$file" package/package.json | node -e '
+            const pkg = JSON.parse(require("fs").readFileSync(0));
+            const assert = require("node:assert/strict");
+            assert.equal(pkg.name, "@madreir/react-native-pulse");
+            assert.equal("v" + pkg.version, process.env.GITHUB_REF_NAME);
+            assert.equal(pkg.repository.url, "git+https://github.com/denbka/react-native-pulse.git");
+            assert.equal(pkg.publishConfig.registry, "https://registry.npmjs.org/");'
+          echo "AGENT_ARCHIVE=$file" >> "$GITHUB_ENV"
+      - name: Publish the tested archive to npm with OIDC
+        run: |
+          set -euo pipefail
+          npm --version
+          expected="sha512-$(openssl dgst -sha512 -binary "$AGENT_ARCHIVE" | openssl base64 -A)"
+          package="@madreir/react-native-pulse@${GITHUB_REF_NAME#v}"
+          integrity() { npm view "$package" dist.integrity --prefer-online --fetch-retries=1 --registry=https://registry.npmjs.org/; }
+          if current="$(integrity 2>/dev/null)"; then
+            test "$current" = "$expected"
+            echo "$package already has this exact archive."
+            exit 0
+          fi
+          if ! npm publish "./$AGENT_ARCHIVE" --registry=https://registry.npmjs.org/ --access public --ignore-scripts --provenance; then
+            echo "::error::npm publish failed for $package. Check the registry and the release.yml trusted publisher in the npm environment."
+            exit 1
+          fi
+          for delay in 2 5 10 20 30 60 90 120 120 120 120; do
+            sleep "$delay"
+            if current="$(integrity 2>/dev/null)"; then
+              test "$current" = "$expected"
+              exit 0
+            fi
+          done
+          echo "::error::Could not confirm $package on the public registry"
+          exit 1

@@ -1,10 +1,39 @@
 {
-  "name": "pulse-rn-agent",
-  "version": "0.5.0",
+  "name": "@madreir/react-native-pulse",
+  "version": "0.5.1",
   "description": "Development-only React Native instrumentation for Pulse RN",
   "main": "./index.js",
   "types": "./index.d.ts",
-  "files": ["*.js", "*.d.ts"],
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "errors.js",
+    "network.js",
+    "privacy.js",
+    "renders.js",
+    "sockets.js",
+    "storage.js",
+    "stores.js"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denbka/react-native-pulse.git",
+    "directory": "agent"
+  },
+  "homepage": "https://denbka.github.io/react-native-pulse-site/docs/",
+  "bugs": {
+    "url": "https://github.com/denbka/react-native-pulse/issues"
+  },
+  "keywords": [
+    "react-native",
+    "performance",
+    "debugging",
+    "pulse-rn"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "sideEffects": false,
   "license": "MIT"
 }
