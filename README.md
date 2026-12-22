@@ -12,11 +12,13 @@ Step through JavaScript in Hermes, find out why a component re-rendered and insp
 
 **Use test data only.** Pulse RN records values without masking passwords, tokens or cookies. Even in light mode, URLs, headers and errors can contain credentials. Review recordings, HAR files and copied cURL commands before sharing them.
 
-**Source preview** · The Recording controls require both the desktop app and the agent from this checkout. For a local trial, use **Connect app → Standalone** or install the local `agent` folder. With older builds, use `start({ mode: 'light' })` explicitly. The npm command installs the published agent.
+**Source preview** · The Recording controls require both the desktop app and the agent from this checkout. Start the desktop app with `cargo run --locked --manifest-path desktop/Cargo.toml`. In your React Native project, point npm to that checkout.
 
 ```sh
-npm install -D @madreir/react-native-pulse
+npm install -D --install-links "/path/to/ReactNativePerformanceInspector/agent"
 ```
+
+Alternatively, use **Connect app → Standalone** and substitute `./pulse-rn` for the package name below. For published builds, install `npm install -D @madreir/react-native-pulse` and specify `start({ mode: 'light' })` if the version predates these controls.
 
 In the entry file, start it once before registering your root component.
 
@@ -24,7 +26,7 @@ In the entry file, start it once before registering your root component.
 const pulse = __DEV__ ? require('@madreir/react-native-pulse').start() : undefined
 ```
 
-Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **Connect app** for the standalone setup. You can use the Hermes debugger without installing the agent.
+For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Reload the app once. You can use the Hermes debugger without installing the agent.
 
 Select the live device and click **Light** at the top. In **Recording**, choose **Inspect** for request bodies and re-renders or **Profile** for component timing and references. Click **Apply**, wait for the agent to confirm, then repeat the action. The same session keeps recording. When a panel shows an inactive source, **Set up recording** opens the editor with that source selected for review. You can also change individual switches, [narrow the recording](agent/README.md#choose-a-recording-mode) or restore the app defaults.
 
