@@ -19,16 +19,16 @@ window.addEventListener("DOMContentLoaded", () => {
           events: [
             { type: "sample", at: 1, memory: 12, fps: 60 },
             { type: "sample", at: 1001, memory: 13, fps: 58 },
-            {
+            ...Array.from({ length: 210 }, (_, i) => ({
               type: "network",
-              at: 12,
+              at: 12 + i,
               method: "GET",
               url: "https://example.test/",
               status: 200,
               ms: 10,
               request: {},
               response: {},
-            },
+            })),
           ],
         }),
       });
@@ -86,6 +86,19 @@ window.addEventListener("DOMContentLoaded", () => {
     stage("waiting for network events");
     const network = setInterval(() => {
       if (!find("[data-inspect=har]") || !find("#rows tr")) return;
+      const list = find("#rows");
+      if (
+        !find('#rows [aria-rowcount="210"]') ||
+        list.querySelectorAll("tr").length > 40
+      )
+        return;
+      if (!find('#rows [data-event="3"]')) {
+        stage("jumping to oldest request");
+        find("#rows tr").dispatchEvent(
+          new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+        );
+        return;
+      }
       clearInterval(network);
       stage("hiding the current screen");
       find("#rail [data-action=settings]").click();

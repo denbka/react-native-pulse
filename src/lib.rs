@@ -207,6 +207,46 @@ impl ServerState {
                 };
                 db.activity(id, at)?
             }
+            (Method::Get, ["api", "v1", "event", id, seq]) if valid_id(id) => {
+                let Ok(seq) = seq.parse() else {
+                    return error(400, "invalid sequence");
+                };
+                let Some(event) = self.live.event(id, seq)? else {
+                    return error(404, "Event expired. Refresh the list.");
+                };
+                event
+            }
+            (Method::Get, ["api", "v1", "endpoints", id]) if valid_id(id) => {
+                self.live.endpoints(id)?
+            }
+            (
+                Method::Get,
+                ["api", "v1", "rows", id, kind @ ("network" | "state" | "storage" | "socket" | "error")],
+            ) if valid_id(id) => {
+                let bound = |key, default| param(key).map_or(Ok(default), |v| v.parse::<i64>());
+                let (Ok(offset), Ok(anchor)) = (bound("offset", 0), bound("anchor", i64::MAX))
+                else {
+                    return error(400, "invalid window");
+                };
+                let query = param("q").unwrap_or_default();
+                if offset < 0 || anchor < 0 || query.len() > 1024 {
+                    return error(400, "invalid window");
+                }
+                if self.live.session(id)?.is_none() {
+                    return error(404, "unknown session");
+                }
+                self.live.log_window(
+                    id,
+                    kind,
+                    store::LogWindow {
+                        offset,
+                        anchor,
+                        query,
+                        name: param("name").unwrap_or_default(),
+                        method: param("method").unwrap_or_default(),
+                    },
+                )?
+            }
             (Method::Get, ["api", "v1", "events", id, kind]) if valid_id(id) => {
                 let db = &self.live;
                 if db.session(id)?.is_none() {
@@ -343,6 +383,10 @@ impl ServerState {
                 "/" => Some((
                     "text/html; charset=utf-8",
                     include_bytes!("../ui/index.html"),
+                )),
+                "/virtual.js" => Some((
+                    "text/javascript; charset=utf-8",
+                    include_bytes!("../ui/virtual.js"),
                 )),
                 "/inspect.js" => Some((
                     "text/javascript; charset=utf-8",

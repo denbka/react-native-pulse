@@ -58,6 +58,10 @@ curl -fsS http://127.0.0.1:7391/api/v1/events \
 |---|---|---|
 | GET | `/sessions` | Массив записей с `created` и `updated` в Unix мс и номером пакета `revision`. Признак `active` равен `true`, если текущий процесс принял события этой сессии за последние 15 секунд. В новой базе возвращается пустой массив |
 | GET | `/summary/{id}` | Объект `{session,summary}` |
+| GET | `/rows/{id}/{type}` | До 96 кратких строк для network, state, storage, error или socket. Ответ содержит `total`, `anchor` и `events`. Передавайте тот же `anchor` и смещение `offset` при прокрутке. Новые записи не двигают строки, вытеснение старых уменьшает `total` |
+| GET | `/rows/{id}/network?method=failed&q=timeout` | Поиск `q` по JSON сохранённых событий, включая тела. Фильтр `method` принимает HTTP-метод или `failed` для статуса 0 или от 400. Для state и storage доступен `name` |
+| GET | `/event/{id}/{seq}` | Одно полное событие по номеру `seq`. Ответ 404, если запись вытеснена или принадлежит другой сессии |
+| GET | `/endpoints/{id}` | До 25 частых сочетаний метода и URL без параметров запроса с числом вызовов и средним временем |
 | GET | `/events/{id}/{type}` | До 50 событий от последних записанных к более ранним. Каждое содержит дополнительный `seq` |
 | GET | `/events/{id}/render?name=ProductCard` | История компонента по точному имени с URL-кодированием |
 | GET | `/activity/{id}?at=1200` | До 12 последних событий state, screen, network и error в диапазоне от 700 до 1200 мс включительно |
@@ -86,7 +90,7 @@ curl -fsS http://127.0.0.1:7391/api/v1/events \
 | sample | `memory` в МиБ и/или `fps` от 0 до 1000 | 7200 |
 | screen | `name`, `ms` | 2000 |
 | render | `name`, `instance` и `commit` как целые без знака, `phase` равна `mount` или `update`, `ms` или `null`, `reasons` — массив до 16 меток, опционально `detail: {parent,self_ms,refs}` | 20000 |
-| network | `method`, `url`, числовой `status`, `ms`, объекты `request` и `response` с `headers` и `body` | 500 |
+| network | `method`, `url`, числовой `status`, `ms`, объекты `request` и `response` с `headers` и `body` | 5 000 |
 | error | `name`, `message`, `stack` как строка или `null` | 500 |
 | state | `plugin`, `name`, `changes` в формате JSON | 500 |
 | metric | `plugin`, `name`, число `value` и строка `unit` до 32 байт | 2000 |

@@ -8,6 +8,8 @@ Pulse RN runs locally on macOS, Windows, and Linux. No account required.
 
 [**Download Pulse RN**](https://github.com/denbka/react-native-pulse/releases/latest) · [Documentation](https://denbka.github.io/react-native-pulse-site/docs/) · [Website](https://denbka.github.io/react-native-pulse-site/)
 
+![Network inspector showing a synthetic recording with 5,000 requests](docs/network.png)
+
 ## Connect a React Native app
 
 Install the [development agent](https://www.npmjs.com/package/@madreir/react-native-pulse) in your app.
@@ -34,7 +36,7 @@ The inspector starts with empty views. The first accepted batch opens a live rec
 - [**Debug Hermes**](https://denbka.github.io/react-native-pulse-site/docs/debugger/) — attach to a running Metro target, set breakpoints in source files, step through JavaScript and inspect variables. No agent required.
 - [**Inspect re-renders**](https://denbka.github.io/react-native-pulse-site/docs/renders/) — trace component updates to changed props, state and hooks.
 - **Profile your app** — inspect startup, memory, frame rate and screen timings in Overview.
-- [**Inspect network traffic**](https://denbka.github.io/react-native-pulse-site/docs/network/) — explore requests, responses, and errors.
+- [**Inspect network traffic**](https://denbka.github.io/react-native-pulse-site/docs/network/) — search up to 5,000 requests per session. Rust returns short previews for the visible rows and a buffer. Select a request for headers and bodies or export all retained requests to HAR.
 - [**Track state**](https://denbka.github.io/react-native-pulse-site/docs/state/) — follow updates in Redux, Zustand, MobX, and more.
 - [**Inspect storage**](https://denbka.github.io/react-native-pulse-site/docs/storage/) — see reads and writes across multiple storage libraries in one place.
 - [**Automate checks**](https://denbka.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.

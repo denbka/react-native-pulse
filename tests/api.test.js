@@ -200,6 +200,72 @@ test("RN agent sends real HTTP requests without capturing its own telemetry", as
   assert.equal(page.events[0].changes.token, "[redacted]");
 });
 
+test("Virtual request windows stay anchored and expose payloads only on demand", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-rows-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "logs", source: "rn", device: "test", build: "dev" };
+  const request = (at) => ({
+    type: "network",
+    method: at % 2 ? "POST" : "GET",
+    at,
+    ms: 13,
+    status: at === 150 ? 0 : at === 152 ? 501 : 200,
+    url: "https://api.test/path?page=" + at,
+    request: {
+      headers: { "X-Trace": "private-header" },
+      body: { query: "query GetItems($id: String!) { items }" },
+    },
+    response: { body: "payload-" + at + "!" },
+  });
+  for (let start = 1; start <= 5000; start += 250) {
+    assert.equal(
+      (
+        await s.post(
+          session,
+          Array.from({ length: 250 }, (_, i) => request(start + i)),
+        )
+      ).status,
+      200,
+    );
+  }
+  const path = "/rows/logs/network";
+  const page = await s.read(path);
+  assert.equal(page.total, 5000);
+  assert.equal(page.events.length, 96);
+  const first = page.events[0];
+  assert.equal(first.operationName, "GetItems");
+  assert.equal(first.seq, page.anchor);
+  assert.doesNotMatch(
+    JSON.stringify(page),
+    /private-header|payload-|String!|request|response/,
+  );
+  const item = await s.read("/event/logs/" + first.seq);
+  assert.equal(item.response.body, "payload-5000!");
+  assert.equal(item.request.headers["X-Trace"], "private-header");
+  assert.equal((await fetch(s.api + "/event/other/" + first.seq)).status, 404);
+  assert.equal((await fetch(s.api + path + "?offset=-1")).status, 400);
+  assert.equal((await s.read(path + "?method=failed")).total, 2);
+  assert.equal(
+    (await s.read(path + "?method=GET&q=PAYLOAD-150!")).events[0].at,
+    150,
+  );
+  assert.equal((await s.read(path + "?method=POST&q=payload-150!")).total, 0);
+  assert.equal((await s.post(session, [request(5001)])).status, 200);
+  const next = await s.read(path + "?offset=96&anchor=" + page.anchor);
+  assert.equal(next.events[0].at, 4904);
+  assert.equal(next.total, 4999);
+  assert.equal((await s.read(path + "?offset=4999")).events[0].at, 2);
+  assert.equal((await s.read("/summary/logs")).summary.evicted, 1);
+  const groups = await s.read("/endpoints/logs");
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].count, 2500);
+  assert.equal(groups[0].url, "https://api.test/path");
+});
+
 test("Collector reports evicted payloads and keeps the most recent 500 errors", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pulse-limit-"));
   const s = await serve(dir);

@@ -82,7 +82,8 @@ impl Store {
                 "keychain" | "keystore" => 20,
                 "render" => 20000,
                 "sample" => 7200,
-                "network" | "state" | "error" | "storage" | "socket" => 500,
+                "network" => 5_000,
+                "state" | "error" | "storage" | "socket" => 500,
                 _ => 2000,
             };
             let removed=tx.execute("DELETE FROM events WHERE id=?1 AND kind=?2 AND seq <= (
@@ -281,6 +282,134 @@ impl Store {
         snapshots["operations"] = Value::Array(operations);
         Ok(snapshots)
     }
+    pub fn event(&self, id: &str, seq: i64) -> Result<Option<Value>> {
+        let raw: Option<String> = self
+            .0
+            .query_row(
+                "SELECT event FROM events WHERE id=? AND seq=?",
+                params![id, seq],
+                |row| row.get(0),
+            )
+            .optional()?;
+        raw.map(|raw| {
+            let mut item: Value = serde_json::from_str(&raw)?;
+            item["seq"] = json!(seq);
+            Ok(item)
+        })
+        .transpose()
+    }
+
+    pub fn endpoints(&self, id: &str) -> Result<Value> {
+        let mut stmt = self.0.prepare(
+            "WITH requests AS (SELECT json_extract(event,'$.method') AS method,
+              json_extract(event,'$.url') AS url,json_extract(event,'$.ms') AS ms
+              FROM events WHERE id=? AND kind='network')
+             SELECT method,substr(url,1,instr(url||'?','?')-1),count(*),avg(ms)
+             FROM requests GROUP BY 1,2 ORDER BY 3 DESC,4 DESC LIMIT 25",
+        )?;
+        let mut rows = stmt.query([id])?;
+        let mut items = Vec::new();
+        while let Some(row) = rows.next()? {
+            items.push(
+                json!({"method":row.get::<_,String>(0)?, "url":row.get::<_,String>(1)?,
+                "count":row.get::<_,i64>(2)?, "mean":row.get::<_,f64>(3)?}),
+            );
+        }
+        Ok(Value::Array(items))
+    }
+
+    // Freeze the upper sequence number while scrolling so inserts cannot shift offsets.
+    // Resolve offsets against the covering index before reading any potentially large bodies.
+    pub fn log_window(&self, id: &str, kind: &str, window: LogWindow) -> Result<Value> {
+        let mut predicate = String::from("id=?1 AND kind=?2 AND seq<=?3");
+        let mut args: Vec<rusqlite::types::Value> = vec![
+            id.to_owned().into(),
+            kind.to_owned().into(),
+            window.anchor.into(),
+        ];
+        if !window.query.is_empty() {
+            predicate.push_str(" AND instr(lower(event),lower(?))>0");
+            args.push(window.query.into());
+        }
+        if !window.name.is_empty() {
+            predicate.push_str(
+                " AND coalesce(json_extract(event,'$.plugin'),json_extract(event,'$.name'))=?",
+            );
+            args.push(window.name.into());
+        }
+        if !window.method.is_empty() {
+            if window.method == "failed" {
+                predicate.push_str(" AND (json_extract(event,'$.status')=0 OR json_extract(event,'$.status')>=400)");
+            } else {
+                predicate.push_str(" AND json_extract(event,'$.method')=?");
+                args.push(window.method.into());
+            }
+        }
+        let (total, anchor): (usize, Option<i64>) = self.0.query_row(
+            &format!("SELECT count(*),max(seq) FROM events WHERE {predicate}"),
+            rusqlite::params_from_iter(&args),
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        args.push(window.offset.into());
+        let mut stmt = self.0.prepare_cached(&format!(
+            "SELECT seq,event FROM events WHERE seq IN (
+              SELECT seq FROM events WHERE {predicate} ORDER BY seq DESC LIMIT 96 OFFSET ?
+            ) ORDER BY seq DESC"
+        ))?;
+        let mut rows = stmt.query(rusqlite::params_from_iter(&args))?;
+        let mut items = Vec::new();
+        while let Some(row) = rows.next()? {
+            let mut e: Value = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
+            let operation = e
+                .pointer("/request/body/operationName")
+                .and_then(Value::as_str)
+                .or_else(|| {
+                    let mut words = e
+                        .pointer("/request/body/query")?
+                        .as_str()?
+                        .split_whitespace();
+                    match words.next()? {
+                        "query" | "mutation" | "subscription" => {
+                            words.next()?.split(['(', '{']).next()
+                        }
+                        _ => None,
+                    }
+                })
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 100
+                        && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                })
+                .map(str::to_owned);
+            let mocked = e.pointer("/response/mocked") == Some(&Value::Bool(true));
+            let obj = e.as_object_mut().ok_or("invalid event")?;
+            for key in ["request", "response", "changes", "value", "stack", "body"] {
+                obj.remove(key);
+            }
+            if kind == "network" {
+                e["operationName"] = json!(operation);
+                e["mocked"] = json!(mocked);
+            }
+            for field in ["url", "message"] {
+                if let Some(text) = e[field].as_str().filter(|s| s.len() > 512) {
+                    e[field] = json!(text.chars().take(512).collect::<String>());
+                }
+            }
+            e["seq"] = json!(row.get::<_, i64>(0)?);
+            items.push(e);
+        }
+        let mut page = json!({"total":total,"anchor":anchor,"events":items});
+        if window.offset == 0 {
+            let errors: i64 = self.0.query_row(
+                "SELECT count(*) FROM events WHERE id=? AND kind='error'",
+                [id],
+                |r| r.get(0),
+            )?;
+            page["summary"] = json!({"counts":{"error":errors},"duration":self.duration(id)?});
+        }
+        Ok(page)
+    }
+
     pub fn page(&self, id: &str, kind: &str, before: i64, name: Option<&str>) -> Result<Value> {
         let mut stmt=self.0.prepare("SELECT seq,event FROM events WHERE id=?1 AND kind=?2 AND seq<?3 AND (?4 IS NULL OR name=?4
         OR (kind='storage' AND json_extract(event,'$.name')=?4)
@@ -299,4 +428,12 @@ impl Store {
         }
         Ok(json!({"events":events,"before":next}))
     }
+}
+
+pub struct LogWindow {
+    pub anchor: i64,
+    pub offset: i64,
+    pub query: String,
+    pub name: String,
+    pub method: String,
 }

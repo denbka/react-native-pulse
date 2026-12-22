@@ -149,12 +149,15 @@ let sessions = [],
   view = "overview",
   renderedView,
   chart = "memory",
-  events = [],
-  cursor,
+  logPage,
+  searchTimer,
+  searchRequest,
+  pendingTable,
   filter = "",
   renderEvents = [],
   renderName,
-  renderCursor;
+  renderCursor,
+  renderHistory = [];
 let generation = 0,
   timer,
   tick,
@@ -464,20 +467,28 @@ function inspectTable(mode, brief = false) {
     : items.filter(([name]) =>
         name.toLowerCase().includes(filter.toLowerCase()),
       );
-  const rows = matches
-    .map(
-      ([
-        name,
-        row,
-      ]) => `<tr data-${render ? "component" : "screen"}="${esc(name)}" tabindex="0">
+  const renderRow = ([
+    name,
+    row,
+  ]) => `<tr data-${render ? "component" : "screen"}="${esc(name)}" tabindex="0">
     <td><div class="rowname">${icon(render ? "code" : "screens", 15)}<strong>${esc(name)}</strong></div></td>
     <td>${render ? row.updates : row.count}</td>
     <td>${fmt(render ? row.timing.mean : row.mean, 2)} ms</td>
-    ${brief ? "" : `<td>${fmt(render ? row.timing.p95 : row.p95, 2)} ms</td>${render ? `<td>${row.mounts}</td><td>${fmt(row.timing.total, 2)} ms</td>` : ""}`}</tr>`,
-    )
-    .join("");
+    ${brief ? "" : `<td>${fmt(render ? row.timing.p95 : row.p95, 2)} ms</td>${render ? `<td>${row.mounts}</td><td>${fmt(row.timing.total, 2)} ms</td>` : ""}`}</tr>`;
+  const header = `<th>${render ? "Component" : "Screen"}</th><th>${render ? "Updates" : "Opens"}</th><th>Mean</th>${brief ? "" : "<th>p95</th>" + (render ? "<th>Mounts</th><th>Total</th>" : "")}`;
+  const rows = matches.length
+    ? resultTable(
+        matches,
+        renderRow,
+        header,
+        render
+          ? ["auto", "80px", "92px", "90px", "75px", "105px"]
+          : ["auto", "80px", "110px", "110px"],
+        titles[mode],
+      )
+    : empty(!brief && filter ? "No matches" : waitingFor[mode]);
   return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${titles[mode]}</h2><button class="link" data-nav="${mode}">View all ${icon("arrow", 14)}</button>` : `<label class="search">${icon("search", 16)}<input type="search" id="search" placeholder="Find a ${render ? "component" : "screen"}…" value="${esc(filter)}"></label><span class="muted">${items.length} ${render ? "components" : "screens"}</span>`}</div>
-  <div class="results">${rows ? `<div class="overflow"><table><thead><tr><th>${render ? "Component" : "Screen"}</th><th>${render ? "Updates" : "Opens"}</th><th>Mean</th>${brief ? "" : "<th>p95</th>" + (render ? "<th>Mounts</th><th>Total</th>" : "")}</tr></thead><tbody>${rows}</tbody></table></div>` : empty(!brief && filter ? "No matches" : waitingFor[mode])}</div></section>`;
+  <div class="results">${rows}</div></section>`;
 }
 
 const code = (s) =>
@@ -506,34 +517,86 @@ function plugins() {
   );
 }
 
+function resultTable(items, row, header, columns, label) {
+  if (items.length <= 50)
+    return `<div class="overflow"><table><thead><tr>${header}</tr></thead><tbody>${items.map(row).join("")}</tbody></table></div>`;
+  pendingTable = { items, row, columns, label, total: items.length };
+  return `<table class="windowHead"><colgroup>${columns.map((width) => `<col style="width:${width}">`).join("")}</colgroup><thead><tr>${header}</tr></thead></table><div id="longList"></div>`;
+}
+
+function mountTable() {
+  virtualTable.dispose();
+  if (pendingTable) virtualTable.mount($("#longList"), pendingTable);
+  pendingTable = null;
+}
+
 function sessionsPage() {
+  const row = (s) => `<tr>
+  <td><button class="link" data-select="${s.id}">${esc(s.build)} ${s.active ? "· Live" : ""} ${icon("right", 14)}</button></td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${date(s.created)}</td><td><button class="icon" aria-label="Delete session" data-remove="${s.id}">${icon("trash", 15)}</button></td></tr>`;
+  const header =
+    "<th>Build</th><th>Device</th><th>Source</th><th>Recorded</th><th></th>";
   return (
     pageTitle("Sessions") +
-    `<section class="panel tableBox"><div class="overflow"><table class="sessiontable"><thead><tr><th>Build</th><th>Device</th><th>Source</th><th>Recorded</th><th></th></tr></thead><tbody>${sessions
-      .map(
-        (s) => `<tr>
-  <td><button class="link" data-select="${s.id}">${esc(s.build)} ${s.active ? "· Live" : ""} ${icon("right", 14)}</button></td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${date(s.created)}</td><td><button class="icon" aria-label="Delete session" data-remove="${s.id}">${icon("trash", 15)}</button></td></tr>`,
-      )
-      .join("")}</tbody></table></div></section>`
+    `<section class="panel tableBox sessiontable">${resultTable(sessions, row, header, ["auto", "24%", "130px", "180px", "64px"], "Sessions")}</section>`
   );
 }
 
-function eventRows() {
-  const minTime = Math.min(...events.map((e) => e.at - (e.ms || 0)));
-  const windowSize = Math.max(
-    1,
-    Math.max(...events.map((e) => e.at)) - minTime,
-  );
-  const matches = events
-    .map((e, i) => ({ e, i }))
-    .filter(({ e }) => inspector.matches(e))
-    .filter(
-      ({ e }) =>
-        !filter ||
-        JSON.stringify(e).toLowerCase().includes(filter.toLowerCase()),
+function logUrl(id) {
+  return `/rows/${id}/${kinds[view]}?q=${encodeURIComponent(filter)}&${inspector.filterBy()}`;
+}
+function cancelSearch() {
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  searchRequest = null;
+}
+function refreshLog(delay = 0) {
+  cancelSearch();
+  const url = logUrl(sessionId);
+  const request = new AbortController();
+  searchRequest = request;
+  searchTimer = setTimeout(async () => {
+    try {
+      const page = await get(url, { signal: request.signal });
+      if (request.signal.aborted || url !== logUrl(sessionId)) return;
+      logPage = { ...page, url };
+      mountLogs();
+    } catch (e) {
+      if (!request.signal.aborted) toast(e.message);
+    } finally {
+      if (searchRequest === request) searchRequest = null;
+    }
+  }, delay);
+}
+
+function mountLogs() {
+  const root = $("#rows"),
+    page = logPage;
+  if (!root || !page) return;
+  $("#matches").textContent =
+    `${page.total.toLocaleString()} ${page.total === 1 ? "event" : "events"}`;
+  if (!page.total) {
+    virtualTable.dispose();
+    root.classList.remove("virtual");
+    root.innerHTML = empty(
+      filter || inspector.filterBy() ? "No matches" : waitingFor[view],
     );
-  const content = matches
-    .map(({ e, i }) => {
+    return;
+  }
+  const windowSize = Math.max(1, page.summary.duration);
+  virtualTable.mount(root, {
+    total: page.total,
+    label: titles[view],
+    columns: [
+      "110px",
+      view === "network" ? "100px" : "145px",
+      "auto",
+      ...(view === "network" ? ["86px", "95px"] : []),
+      "50px",
+    ],
+    first: page.events,
+    loadPage: (offset, signal) =>
+      get(`${page.url}&anchor=${page.anchor}&offset=${offset}`, { signal }),
+    row(e) {
       const badge =
         view === "socket"
           ? e.direction
@@ -544,36 +607,30 @@ function eventRows() {
               : view === "state"
                 ? e.plugin
                 : e.name;
-      return `<tr tabindex="0" data-event="${i}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag">${esc(badge)}</span></td>
-      <td class="stretch"><strong>${esc(inspector.eventName(e))}</strong>${view === "network" ? `<div class="waterfall"><i style="left:${(100 * (e.at - e.ms - minTime)) / windowSize}%;width:${(100 * e.ms) / windowSize}%"></i></div>` : ""}</td>
+      return `<tr tabindex="0" data-event="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag">${esc(badge)}</span></td>
+      <td class="stretch"><strong>${esc(inspector.eventName(e))}</strong>${view === "network" ? `<div class="waterfall"><i style="left:${(100 * Math.max(e.at - e.ms, 0)) / windowSize}%;width:${(100 * e.ms) / windowSize}%"></i></div>` : ""}</td>
       ${view === "network" ? `<td><span class="delta ${e.status >= 400 || !e.status ? "bad" : "good"}">${e.status || "Failed"}</span></td><td>${fmt(e.ms)} ms</td>` : ""}
       <td>${icon("right", 15)}</td></tr>`;
-    })
-    .join("");
-  return (
-    (content
-      ? `<div class="overflow"><table class="logs"><tbody>${content}</tbody></table></div>`
-      : empty(filter ? "No matches in loaded events" : waitingFor[view])) +
-    (cursor
-      ? '<button class="more" data-action="more">Load older events</button>'
-      : "")
-  );
+    },
+  });
 }
 function logs() {
   return (
     pageTitle(titles[view]) +
     inspector.logTools(view) +
     `<section class="panel tableBox">
-    <div class="panelHead"><label class="search">${icon("search", 16)}<input type="search" id="search" autocomplete="off" placeholder="Filter loaded events…" value="${esc(filter)}"></label><span class="muted">${events.length} of ${selected().counts[kinds[view]] || 0}</span></div>
-    <div id="rows">${eventRows()}</div></section>`
+    <div class="panelHead"><label class="search">${icon("search", 16)}<input type="search" id="search" autocomplete="off" maxlength="256" placeholder="Search all retained events…" value="${esc(filter)}"></label><span class="muted" id="matches"></span></div>
+    <div id="rows"></div></section>`
   );
 }
 function render() {
   renderedView = view;
+  pendingTable = null;
   shell();
   if (!report) {
     $("#main").innerHTML =
       view === "sessions" && sessions.length ? sessionsPage() : waitingPage();
+    mountTable();
     return;
   }
   const notices = [
@@ -612,6 +669,8 @@ function render() {
         `<p class="note">${view === "renders" ? "Select a component to see individual commits and likely triggers. Times include children and exclude mounts." : "Times show mean opening duration. Select a screen for sample counts and p95."}</p>`;
   }
   $("#main").innerHTML = html;
+  mountTable();
+  if (kinds[view]) mountLogs();
   if (!visible("timeline")) {
     for (const jump of document.querySelectorAll("#main [data-jump]")) {
       jump.removeAttribute("data-jump");
@@ -666,19 +725,26 @@ function showScreen(name) {
   );
 }
 
-async function component(name, more = false) {
+async function component(name, direction) {
+  const cursors =
+    direction === "next"
+      ? [...renderHistory, renderCursor]
+      : direction === "back"
+        ? renderHistory.slice(0, -1)
+        : [];
+  const cursor = cursors.at(-1);
   renderName = name;
   const id = sessionId;
   const r = await get(
-    `/events/${id}/render?name=${encodeURIComponent(name)}${more ? "&before=" + renderCursor : ""}`,
+    `/events/${id}/render?name=${encodeURIComponent(name)}${cursor ? "&before=" + cursor : ""}`,
   );
   if (id !== sessionId || renderName !== name) return;
-  renderEvents = more ? renderEvents.concat(r.events) : r.events;
+  renderHistory = cursors;
+  renderEvents = r.events;
   renderCursor = r.before;
   const c = Object.hasOwn(selected().renders, name)
     ? selected().renders[name]
     : null;
-  const previous = $(".dcontent")?.scrollTop;
   dialog(
     name,
     `${
@@ -691,12 +757,12 @@ async function component(name, more = false) {
       .join("")}</div>
     <p>Likely triggers from React DevTools. Select a row for preceding events. Timing alone does not establish cause.</p>
     <div class="overflow"><table><thead><tr><th>Time</th><th>Commit</th><th>Instance</th><th>Phase</th><th>Duration</th><th>Changes</th></tr></thead><tbody>${renderEvents.map((e) => `<tr tabindex="0" data-at="${e.at}"><td class="mono">${timestamp(e.at)}</td><td>#${e.commit}</td><td>#${e.instance}</td><td>${e.phase}</td><td>${fmt(e.ms, 2)} ms</td><td class="wrap">${e.reasons.map(esc).join("<br>") || "—"}${e.detail ? `<small>${e.detail.refs.map(esc).join(" · ")}<br>Parent ${esc(e.detail.parent || "—")} · Self ≈ ${fmt(e.detail.self_ms, 2)} ms</small>` : ""}</td></tr>`).join("")}</tbody></table></div>
-    ${renderCursor ? '<button class="more" data-action="moreRenders">Load older renders</button>' : ""}`
+    ${renderHistory.length ? '<button class="more" data-action="backRenders">Newer renders</button>' : ""}${renderCursor ? '<button class="more" data-action="moreRenders">Load older renders</button>' : ""}`
         : empty("Component absent from this session")
     }`,
     true,
   );
-  if (more) $(".dcontent").scrollTop = previous;
+  $(".dcontent").scrollTop = 0;
 }
 function help(mode = "light", install = "npm") {
   const local = install === "standalone";
@@ -746,7 +812,7 @@ async function load(fresh = false) {
     sessions = list;
     sessionId = undefined;
     report = undefined;
-    events = [];
+    logPage = undefined;
     filter = "";
     inspector.reset();
     inspector.accept({});
@@ -756,17 +822,23 @@ async function load(fresh = false) {
     return;
   }
   const target = next.id;
-  const changed =
-    target !== report?.session.id || next.revision !== meta()?.revision;
+  const reading = () =>
+    !fresh &&
+    target === report?.session.id &&
+    ($(".virtual")?.scrollTop > 0 ||
+      searchRequest ||
+      inspector.readingTimeline());
+  if (reading()) return;
+  const url = kinds[view] ? logUrl(target) : null;
   const [summary, page, details] = await Promise.all([
-    fresh || changed ? get("/summary/" + target) : report,
-    kinds[view] && (fresh || changed)
-      ? get(`/events/${target}/${kinds[view]}?${inspector.filterBy()}`)
-      : null,
+    url ? null : get("/summary/" + target),
+    url ? get(url) : null,
     inspector.fetchView(view, target),
   ]);
   if (
     n !== generation ||
+    reading() ||
+    (url && url !== logUrl(target)) ||
     (!fresh &&
       ($("#dialog").open ||
         document.activeElement?.matches("input,select,textarea")))
@@ -774,12 +846,9 @@ async function load(fresh = false) {
     return;
   sessions = list;
   sessionId = target;
-  report = summary;
+  report = summary || { session: next, summary: page.summary };
   inspector.accept(details);
-  if (page) {
-    events = page.events;
-    cursor = page.before;
-  }
+  logPage = page && { ...page, url };
   online = true;
   render();
 }
@@ -797,11 +866,13 @@ function navigate(key, keepSettings = false) {
     leaveDebugger?.();
     leaveDebugger = null;
   }
+  cancelSearch();
+  virtualTable.dispose();
   view = key;
   renderedView = undefined;
   inspector.reset();
   filter = "";
-  events = [];
+  logPage = undefined;
   if (keepSettings) {
     history.replaceState(null, "", "#" + key);
     shell();
@@ -830,7 +901,13 @@ async function click(e) {
   if (d.component) return component(d.component);
   if (d.screen) return showScreen(d.screen);
   if (d.at) return nearby(button);
-  if (d.event) return showEvent(events[d.event]);
+  if (d.event) {
+    const id = sessionId,
+      previous = view;
+    const event = await get(`/event/${id}/${d.event}`);
+    if (id === sessionId && previous === view) showEvent(event);
+    return;
+  }
   if (d.remove)
     return dialog(
       "Delete session?",
@@ -890,21 +967,10 @@ async function click(e) {
       );
       toast("Copied to clipboard");
       break;
-    case "more": {
-      const current = view,
-        id = sessionId;
-      const page = await get(
-        `/events/${id}/${kinds[view]}?before=${cursor}&${inspector.filterBy()}`,
-      );
-      if (view !== current || id !== sessionId) return;
-      events.push(...page.events);
-      cursor = page.before;
-      polling = false;
-      render();
-      break;
-    }
     case "moreRenders":
-      return component(renderName, true);
+      return component(renderName, "next");
+    case "backRenders":
+      return component(renderName, "back");
     case "export": {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
@@ -925,11 +991,12 @@ document.addEventListener("click", (e) =>
 document.addEventListener("input", (e) => {
   if (e.target.id === "search") {
     filter = e.target.value;
-    if (kinds[view]) $("#rows").innerHTML = eventRows();
+    if (kinds[view]) refreshLog(160);
     else {
       const holder = document.createElement("template");
       holder.innerHTML = inspectTable(view);
       $(".results").replaceWith(holder.content.querySelector(".results"));
+      mountTable();
     }
   }
 });

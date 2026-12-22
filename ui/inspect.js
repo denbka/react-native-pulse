@@ -2,7 +2,8 @@
 const inspector = (() => {
   let data = {},
     range = { from: 0, to: "", kind: "" },
-    rangeId;
+    rangeId,
+    historyCursors = [];
   const views = new Set([
     "profile",
     "keychain",
@@ -35,6 +36,7 @@ const inspector = (() => {
       rangeId = id;
       range = { from: 0, to: "", kind: "" };
     }
+    if (key === "timeline") historyCursors = [];
     const route = routes[key]?.(id);
     return route ? get("/" + route) : {};
   }
@@ -92,7 +94,7 @@ const inspector = (() => {
       <label>To <input id="to" type="number" min="0" max="1000000000" placeholder="End" value="${range.to}"> ms</label>
       <button class="outline">Apply</button><button type="button" class="link" data-inspect="reset">Reset</button></form>
       ${rows.length ? `<div class="overflow"><table class="trace"><thead><tr><th>Session time</th><th>Event</th><th>Details</th><th>Duration</th></tr></thead><tbody>${rows.map((e, i) => `<tr tabindex="0" data-trace="${i}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag ${e.type}">${esc(e.type)}</span></td><td class="stretch"><strong>${esc(description(e))}</strong></td><td>${e.ms == null ? "—" : `<span class="length" style="width:${(e.ms / max) * 75}px"></span> ${fmt(e.ms, 2)} ms`}</td></tr>`).join("")}</tbody></table></div>` : empty("No events in this range.")}
-      ${data.after ? '<button class="more" data-inspect="next">Next events</button>' : ""}</section>`;
+      ${historyCursors.length ? '<button class="more" data-inspect="back">Previous events</button>' : ""}${data.after ? '<button class="more" data-inspect="next">Next events</button>' : ""}</section>`;
   }
   function health() {
     const mem = selected()
@@ -154,15 +156,6 @@ const inspector = (() => {
     providerFilter = "";
     zoom = null;
   };
-  function matches(e) {
-    if (providerFilter && e.type === "storage")
-      return e.name === providerFilter;
-    if (providerFilter && e.type === "state")
-      return e.plugin === providerFilter;
-    if (e.type !== "network" || !networkFilter) return true;
-    if (networkFilter === "failed") return !e.status || e.status >= 400;
-    return e.method === networkFilter;
-  }
   function eventName(e) {
     if (e.type === "storage")
       return (
@@ -177,12 +170,12 @@ const inspector = (() => {
         (e.ok ? "" : " · failed")
       );
     if (e.type === "network") {
-      const b = e.request?.body;
+      const b = e.request?.body || e;
       const op =
         b?.operationName ||
         b?.query?.match?.(/(?:query|mutation|subscription)\s+(\w+)/)?.[1];
       return (
-        (e.response?.mocked ? "Mock · " : "") +
+        (e.mocked || e.response?.mocked ? "Mock · " : "") +
         (op ? "GraphQL · " + op + " · " : "") +
         e.url
       );
@@ -191,17 +184,9 @@ const inspector = (() => {
   }
   function logTools(mode) {
     if (mode === "network") {
-      const endpoints = new Map();
-      for (const e of events) {
-        const key = e.method + " " + e.url.split("?")[0];
-        const stats = endpoints.get(key) || { count: 0, total: 0 };
-        stats.count++;
-        stats.total += e.ms;
-        endpoints.set(key, stats);
-      }
-      return `<section class="panel"><div class="tools"><select id="httpFilter" aria-label="HTTP filter">${["", "failed", ...new Set(events.map((e) => e.method))].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(k || "All responses")}</option>`).join("")}</select><button class="link" data-inspect="har">${icon("export", 14)}HAR · loaded requests</button>
+      return `<section class="panel"><div class="tools"><select id="httpFilter" aria-label="HTTP filter">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(k || "All responses")}</option>`).join("")}</select><button class="link" data-inspect="har">${icon("export", 14)}HAR · all requests</button><button class="link" data-inspect="endpoints">Top endpoints</button>
       ${source() === "rn" ? '<button class="link" data-inspect="clearMock">Remove mock</button>' : ""}</div>
-      <details class="fold"><summary>${endpoints.size} endpoints · loaded requests</summary>${Array.from(endpoints, ([key, x]) => `<p>${esc(key)} · ${x.count} calls · ${fmt(x.total / x.count)} ms avg</p>`).join("")}</details></section>`;
+</section>`;
     }
     if (mode === "state")
       return (
@@ -249,63 +234,71 @@ const inspector = (() => {
     ${source() === "rn" ? '<button class="outline" data-inspect="mock">Mock fetch</button>' : ""}</div>`;
   }
   const quote = (s) => "'" + String(s).replaceAll("'", "'\\''") + "'";
-  function har() {
-    const entries = events.map((e) => {
-      const content = {
-        size: -1,
-        mimeType:
-          e.response?.headers?.["content-type"] || "application/octet-stream",
-        text: encode(e.response?.body),
-      };
-      const request = {
-        url: e.url,
-        method: e.method,
-        httpVersion: "",
-        headers: headerList(e.request?.headers),
-        queryString: [],
-        cookies: [],
-        headersSize: -1,
-        bodySize: -1,
-      };
-      if (e.request?.body != null)
-        request.postData = {
-          mimeType: e.request.headers?.["content-type"] || "application/json",
-          text: encode(e.request.body),
+  async function har() {
+    const id = sessionId,
+      created = meta().created;
+    const parts = [
+      '{"log":{"version":"1.2","creator":{"name":"Pulse RN","version":"0.5"},"entries":[',
+    ];
+    let before,
+      first = true;
+    do {
+      const page = await get(
+        `/events/${id}/network` + (before ? "?before=" + before : ""),
+      );
+      const entries = page.events.map((e) => {
+        const content = {
+          size: -1,
+          mimeType:
+            e.response?.headers?.["content-type"] || "application/octet-stream",
+          text: encode(e.response?.body),
         };
-      return {
-        startedDateTime: new Date(meta().created + e.at - e.ms).toISOString(),
-        time: e.ms,
-        request,
-        response: {
-          status: e.status,
-          statusText: "",
+        const request = {
+          url: e.url,
+          method: e.method,
           httpVersion: "",
-          headers: headerList(e.response?.headers),
+          headers: headerList(e.request?.headers),
+          queryString: [],
           cookies: [],
-          content,
-          redirectURL: "",
           headersSize: -1,
           bodySize: -1,
-        },
-        cache: {},
-        timings: { send: 0, wait: e.ms, receive: 0 },
-      };
-    });
-    const blob = new Blob(
-      [
-        JSON.stringify({
-          log: {
-            version: "1.2",
-            creator: { name: "Pulse RN", version: "0.5" },
-            entries,
+        };
+        if (e.request?.body != null)
+          request.postData = {
+            mimeType: e.request.headers?.["content-type"] || "application/json",
+            text: encode(e.request.body),
+          };
+        return {
+          startedDateTime: new Date(created + e.at - e.ms).toISOString(),
+          time: e.ms,
+          request,
+          response: {
+            status: e.status,
+            statusText: "",
+            httpVersion: "",
+            headers: headerList(e.response?.headers),
+            cookies: [],
+            content,
+            redirectURL: "",
+            headersSize: -1,
+            bodySize: -1,
           },
-        }),
-      ],
-      { type: "application/json" },
-    );
+          cache: {},
+          timings: { send: 0, wait: e.ms, receive: 0 },
+        };
+      });
+      if (entries.length) {
+        if (!first) parts.push(",");
+        parts.push(new Blob([JSON.stringify(entries).slice(1, -1)]));
+        first = false;
+      }
+      before = page.before;
+    } while (before);
+    parts.push("]}}");
+    const blob = new Blob(parts, { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "pulse-" + sessionId + ".har";
+    link.download = "pulse-" + id + ".har";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
@@ -321,6 +314,22 @@ const inspector = (() => {
   async function networkAction(action) {
     const e = activeRequest;
     if (action === "har") return har();
+    if (action === "endpoints") {
+      const id = sessionId;
+      const endpoints = await get("/endpoints/" + id);
+      if (id === sessionId && view === "network")
+        dialog(
+          "Top endpoints",
+          endpoints
+            .map(
+              (x) =>
+                `<p class="wrap">${esc(x.method)} ${esc(x.url)} · ${x.count} calls · ${fmt(x.mean)} ms avg</p>`,
+            )
+            .join("") || empty("No requests yet."),
+          true,
+        );
+      return;
+    }
     if (action === "curl") {
       const args = ["curl", "--globoff", "-X", quote(e.method)];
       for (const h of headerList(e.request?.headers))
@@ -346,7 +355,7 @@ const inspector = (() => {
   document.addEventListener("change", (e) => {
     if (e.target.id === "httpFilter") {
       networkFilter = e.target.value;
-      $("#rows").innerHTML = eventRows();
+      refreshLog();
     }
   });
   document.addEventListener("submit", (e) => {
@@ -533,7 +542,7 @@ const inspector = (() => {
     return pageTitle(titles[view]) + fn();
   }
   async function click(d, button) {
-    if (["curl", "har", "mock", "clearMock"].includes(d.inspect))
+    if (["curl", "har", "mock", "clearMock", "endpoints"].includes(d.inspect))
       return networkAction(d.inspect);
     if (d.zoom) {
       zoom = d.zoom;
@@ -558,13 +567,21 @@ const inspector = (() => {
         true,
       );
     }
-    if (d.inspect === "next") {
+    if (d.inspect === "next" || d.inspect === "back") {
       const old = data;
-      const more = await get("/" + routes.timeline() + "&after=" + data.after);
-      if (old !== data) return;
-      polling = false;
-      data = { events: data.events.concat(more.events), after: more.after };
+      const cursors =
+        d.inspect === "next"
+          ? [...historyCursors, data.after]
+          : historyCursors.slice(0, -1);
+      const cursor = cursors.at(-1);
+      const page = await get(
+        "/" + routes.timeline() + (cursor ? "&after=" + cursor : ""),
+      );
+      if (old !== data || view !== "timeline") return;
+      historyCursors = cursors;
+      data = page;
       render();
+      window.scrollTo(0, 0);
     }
     if (d.inspect === "reset") {
       range = { from: 0, to: "", kind: "" };
@@ -581,14 +598,16 @@ const inspector = (() => {
     load(true).catch((e) => toast(e.message));
   });
   return {
+    readingTimeline: () => view === "timeline" && historyCursors.length > 0,
     catalog: () => data,
     filterBy: () =>
-      providerFilter && (view === "storage" || view === "state")
-        ? "name=" + encodeURIComponent(providerFilter)
-        : "",
+      networkFilter && view === "network"
+        ? "method=" + encodeURIComponent(networkFilter)
+        : providerFilter && (view === "storage" || view === "state")
+          ? "name=" + encodeURIComponent(providerFilter)
+          : "",
     networkTools,
     logTools,
-    matches,
     eventName,
     reset,
     views,

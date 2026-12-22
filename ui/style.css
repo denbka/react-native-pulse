@@ -1283,3 +1283,50 @@ pre {
   gap: 8px;
   color: var(--fg);
 }
+
+.virtual {
+  position: relative;
+  max-height: clamp(240px, calc(100vh - 350px), 850px);
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+.scrollSpace {
+  position: relative;
+}
+.windowRows,
+.windowHead {
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.windowRows {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.windowRows tr,
+.windowRows td {
+  height: 48px;
+}
+.windowRows td,
+.windowRows strong,
+.windowRows .tag,
+.windowRows .link,
+.windowHead th {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.windowRows td {
+  padding-block: 0;
+}
+.windowRows .stretch {
+  width: auto;
+}
+.windowRows .tag {
+  vertical-align: middle;
+}
+.loadingRow td {
+  color: var(--muted);
+}
