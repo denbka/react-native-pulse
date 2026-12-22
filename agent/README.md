@@ -35,6 +35,8 @@ Start the agent once. Use either the npm package or the standalone agent from **
 - `inspect` adds renders, request and response bodies, state values and JS delays.
 - `profile` adds timing details for component updates.
 
+For HTTP debugging with light mode, set `bodies: true` and repeat the request. Pulse captures supported fetch and XHR headers and small text or JSON payloads. Binary and oversized bodies are omitted. Inspect a failed request in Errors to see the response when available. JavaScript errors include their messages and available stacks.
+
 Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. Disable bodies with `bodies: false` and state values with `stateValues: false`.
 
 [Agent settings](https://denbka.github.io/react-native-pulse-site/docs/agent/) · [State managers](https://denbka.github.io/react-native-pulse-site/docs/state/) · [Storage](https://denbka.github.io/react-native-pulse-site/docs/storage/) · [Source](https://github.com/denbka/react-native-pulse/tree/main/agent)

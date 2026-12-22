@@ -13,7 +13,11 @@ exports.capture = function capture(emit, error, source) {
       name: String(source || error?.name || "Error")
         .replace(/[\x00-\x1f\x7f]/g, " ")
         .slice(0, 60),
-      message: text(message),
+      message: text(
+        error?.cause?.message
+          ? message + "\nCaused by: " + error.cause.message
+          : message,
+      ),
       stack: error?.stack ? text(error.stack) : null,
     });
   } catch {}
@@ -65,11 +69,17 @@ exports.observe = function observe(capture) {
       return original.apply(this, args);
     try {
       const error = args.find((x) => x instanceof Error);
+      const message = args
+        .map((x) =>
+          x instanceof Error
+            ? x.message
+            : typeof x === "string"
+              ? x
+              : JSON.stringify(clean(x)),
+        )
+        .join(" ");
       capture(
-        error ||
-          args
-            .map((x) => (typeof x === "string" ? x : JSON.stringify(clean(x))))
-            .join(" "),
+        { message, stack: error?.stack || new Error().stack },
         "console.error",
       );
     } catch {}

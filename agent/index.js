@@ -67,7 +67,13 @@ function start(options = {}) {
           {
             type: "error",
             name: event.status ? "HTTP " + event.status : "Network error",
-            message: event.method + " " + event.url,
+            message:
+              event.method +
+              " " +
+              event.url +
+              (event.response?.failure
+                ? "\n" + text(event.response.failure)
+                : ""),
             stack: null,
           },
           timestamp,

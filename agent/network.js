@@ -20,6 +20,52 @@ function headers(input) {
 }
 
 const textual = /json|text|xml|form-urlencoded|javascript/i;
+const omitted = "[binary or oversized body]";
+const unreadable = "[unreadable]";
+
+// Clone only when body capture is enabled. Never consume a stream owned by the app.
+async function readCopy(input) {
+  try {
+    const type = input.headers?.get?.("content-type");
+    const size = input.headers?.get?.("content-length");
+    if ((type && !textual.test(type)) || Number(size) > 16384) return omitted;
+    const clone = input.clone();
+    if (!clone.body?.getReader || !globalThis.TextDecoder)
+      return body(await clone.text());
+    const reader = clone.body.getReader(),
+      decoder = new TextDecoder();
+    let bytes = 0,
+      value = "";
+    while (true) {
+      const part = await reader.read();
+      if (part.done) return body(value + decoder.decode());
+      bytes += part.value.byteLength;
+      if (bytes > 16384) {
+        reader.cancel().catch(() => {});
+        return "[omitted: over 16 KiB]";
+      }
+      value += decoder.decode(part.value, { stream: true });
+    }
+  } catch {
+    return unreadable;
+  }
+}
+
+function requestBody(input, init) {
+  if (init?.body != null) return body(init.body);
+  if (!input || typeof input !== "object") return null;
+  if (input._bodyInit != null) return body(input._bodyInit);
+  return input.body && input.clone ? readCopy(input) : null;
+}
+
+function payload(headers, value, capture) {
+  return {
+    headers,
+    body: value,
+    ...(!capture && value == null ? { bodyState: "disabled" } : {}),
+  };
+}
+
 function readXHR(xhr, done) {
   const type = xhr.responseType;
   if (!type || type === "text" || type === "json")
@@ -37,7 +83,7 @@ function readXHR(xhr, done) {
     reader.readAsText(xhr.response);
     return;
   }
-  done("[binary or oversized body]");
+  done(omitted);
 }
 
 module.exports = function observeNetwork(emit, now, options) {
@@ -94,16 +140,27 @@ module.exports = function observeNetwork(emit, now, options) {
           const req = requests.get(this);
           if (!req) return original.apply(this, arguments);
           const started = now();
-          let ended = false;
+          let ended = false,
+            failure;
+          const failed = (event) => {
+            failure = event.type;
+          };
           const finish = (err) => {
             if (ended) return;
             ended = true;
             try {
               this.removeEventListener("loadend", complete);
+              for (const type of ["abort", "error", "timeout"])
+                this.removeEventListener(type, failed);
               const finished = now(),
                 ms = finished - started;
               const status = this.status || 0;
-              const h = headers(this.getAllResponseHeaders?.());
+              let h = {};
+              try {
+                h = headers(
+                  this.getAllResponseHeaders?.() || this.responseHeaders,
+                );
+              } catch {}
               const send = (value) =>
                 emit(
                   {
@@ -112,11 +169,17 @@ module.exports = function observeNetwork(emit, now, options) {
                     url: req.url,
                     status,
                     ms,
-                    request: {
-                      headers: headers(req.headers),
-                      body: capture ? body(data) : null,
+                    request: payload(
+                      headers(req.headers),
+                      capture ? body(data) : null,
+                      capture,
+                    ),
+                    response: {
+                      ...payload(h, value, capture),
+                      ...(err || failure
+                        ? { failure: err ? text(err) : failure }
+                        : {}),
                     },
-                    response: { headers: h, body: value },
                   },
                   finished,
                 );
@@ -131,6 +194,8 @@ module.exports = function observeNetwork(emit, now, options) {
             } catch {}
           };
           const complete = () => finish();
+          for (const type of ["abort", "error", "timeout"])
+            this.addEventListener(type, failed);
           this.addEventListener("loadend", complete);
           try {
             return original.apply(this, arguments);
@@ -166,13 +231,21 @@ module.exports = function observeNetwork(emit, now, options) {
             rule.url === url &&
             rule.method ===
               (init?.method || input?.method || "GET").toUpperCase();
+          let sentBody = null;
+          if (capture) {
+            try {
+              sentBody = requestBody(input, init);
+            } catch {
+              sentBody = unreadable;
+            }
+          }
           const finish = (response, error) => {
             try {
               const finished = now(),
                 ms = finished - started,
                 status = response?.status || 0;
               const h = headers(response?.headers);
-              const send = (value) =>
+              const send = (requestValue, responseValue) =>
                 emit(
                   {
                     type: "network",
@@ -180,48 +253,35 @@ module.exports = function observeNetwork(emit, now, options) {
                     url: text(url).slice(0, 2048),
                     status,
                     ms,
-                    request: {
-                      headers: headers(init?.headers ?? input?.headers),
-                      body: capture ? body(init?.body) : null,
+                    request: payload(
+                      headers(init?.headers ?? input?.headers),
+                      requestValue,
+                      capture,
+                    ),
+                    response: {
+                      ...payload(h, responseValue, capture),
+                      mocked: !!mocked,
+                      ...(error ? { failure: text(error) } : {}),
                     },
-                    response: { headers: h, body: value, mocked: !!mocked },
                   },
                   finished,
                 );
-              if (error) return send(text(error));
-              if (!capture) return send(null);
-              const type = response.headers.get("content-type") || "";
-              const size = response.headers.get("content-length");
-              if ((type && !textual.test(type)) || Number(size) > 16384)
-                return send("[binary or oversized body]");
-              let clone;
-              try {
-                clone = response.clone();
-              } catch {
-                return send("[unreadable]");
-              }
-              if (clone.body?.getReader && globalThis.TextDecoder) {
-                const reader = clone.body.getReader();
-                const decoder = new TextDecoder();
-                let bytes = 0,
-                  value = "";
-                (async () => {
-                  while (true) {
-                    const part = await reader.read();
-                    if (part.done) return send(body(value + decoder.decode()));
-                    bytes += part.value.byteLength;
-                    if (bytes > 16384) {
-                      reader.cancel().catch(() => {});
-                      return send("[omitted: over 16 KiB]");
-                    }
-                    value += decoder.decode(part.value, { stream: true });
-                  }
-                })().catch(() => send("[unreadable]"));
-              } else
-                clone.text().then(
-                  (x) => send(body(x)),
-                  () => send("[unreadable]"),
-                );
+              const responseValue = error
+                ? text(error)
+                : !capture ||
+                    status === 204 ||
+                    status === 304 ||
+                    (init?.method || input?.method) === "HEAD"
+                  ? null
+                  : readCopy(response);
+              if (
+                sentBody instanceof Promise ||
+                responseValue instanceof Promise
+              )
+                Promise.all([sentBody, responseValue])
+                  .then(([req, res]) => send(req, res))
+                  .catch(() => {});
+              else send(sentBody, responseValue);
             } catch {}
           };
           inFetch = true;

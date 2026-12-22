@@ -669,3 +669,53 @@ test("two storage libraries keep separate histories in the same vault without va
     [],
   );
 });
+
+test("Errors include only the matching failed request on detail lookup", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-error-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "failure", build: "dev", source: "rn", device: "test" };
+  const req = {
+    type: "network",
+    at: 500,
+    method: "POST",
+    url: "https://api.test/path",
+    status: 502,
+    ms: 73,
+    request: { body: { item: 1 } },
+    response: {
+      headers: { "x-trace": "123" },
+      body: { message: "Upstream failed" },
+    },
+  };
+  const error = {
+    type: "error",
+    at: 500,
+    name: "HTTP 502",
+    message: "POST " + req.url,
+    stack: null,
+  };
+  assert.equal(
+    (
+      await s.post(session, [
+        req,
+        error,
+        { ...error, at: 501 },
+        { ...error, message: "GET " + req.url },
+        { ...error, name: "HTTP 503" },
+      ])
+    ).status,
+    200,
+  );
+  const page = await s.read("/rows/failure/error");
+  assert.equal(page.total, 4);
+  assert.ok(!JSON.stringify(page).includes("Upstream failed"));
+  const entries = await Promise.all(
+    page.events.map((x) => s.read("/event/failure/" + x.seq)),
+  );
+  assert.equal(entries.pop().network.response.body.message, "Upstream failed");
+  assert.ok(entries.every((e) => !e.network));
+});

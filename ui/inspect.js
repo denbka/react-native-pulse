@@ -561,6 +561,8 @@ const inspector = (() => {
     if (d.trace) {
       const e = data.events[d.trace];
       if (e.type === "render") return component(e.name);
+      if (e.type === "network" || e.type === "error")
+        return showEvent(await get(`/event/${sessionId}/${e.seq}`));
       return dialog(
         e.type + " · " + timestamp(e.at),
         code(JSON.stringify(e, null, 2)),

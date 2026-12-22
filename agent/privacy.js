@@ -1,12 +1,16 @@
 "use strict";
 
 const secret =
-  /authorization|cookie|token|password|passwd|passphrase|api[-_]?key|secret|credential|session[-_]?id|private[-_]?key|mnemonic|seed[-_]?phrase|^pin$|^otp$/i;
+  /authorization|cookie|token|password|passwd|passphrase|api[-_]?key|secret|credential|session[-_]?id|private[-_]?key|mnemonic|seed(?:[-_ ]?phrase)?|recovery[-_ ]?phrase|signature|\bpin\b|\botp\b/i;
 const hidden = "[redacted]";
 
 function text(input) {
   return String(input)
     .slice(0, 8192)
+    .replace(
+      /((?:seed(?: phrase)?|recovery phrase|mnemonic|private key|passphrase)\s*[:=]\s*)[^\n&]*/gi,
+      "$1[redacted]",
+    )
     .replace(/(https?:\/\/)[^/\s@]+@/gi, "$1[redacted]@")
     .replace(/\b(Bearer|Basic)\s+[^\s,;"']+/gi, "$1 [redacted]")
     .replace(

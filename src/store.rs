@@ -291,12 +291,54 @@ impl Store {
                 |row| row.get(0),
             )
             .optional()?;
-        raw.map(|raw| {
-            let mut item: Value = serde_json::from_str(&raw)?;
-            item["seq"] = json!(seq);
-            Ok(item)
-        })
-        .transpose()
+        let Some(raw) = raw else {
+            return Ok(None);
+        };
+        let mut item: Value = serde_json::from_str(&raw)?;
+        item["seq"] = json!(seq);
+        if item["type"] == "error"
+            && (item["name"] == "Network error"
+                || item["name"]
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("HTTP ")))
+        {
+            if let Some(request) = self.failed_request(id, seq, &item)? {
+                item["network"] = request;
+            }
+        }
+        Ok(Some(item))
+    }
+
+    // The agent emits an HTTP error immediately after the network event.
+    // Even across batches, require the same session, time, status, method and URL.
+    fn failed_request(&self, id: &str, seq: i64, error: &Value) -> Result<Option<Value>> {
+        let previous: Option<(i64,String)> = self.0.query_row(
+            "SELECT seq,event FROM events WHERE id=? AND kind='network' AND seq<? ORDER BY seq DESC LIMIT 1",
+            params![id,seq], |r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+        let Some((number, raw)) = previous else {
+            return Ok(None);
+        };
+        let mut request: Value = serde_json::from_str(&raw)?;
+        let status = request["status"].as_u64().unwrap_or_default();
+        let category = match status {
+            0 => "Network error".to_owned(),
+            400.. => format!("HTTP {status}"),
+            _ => return Ok(None),
+        };
+        let description = format!(
+            "{} {}",
+            request["method"].as_str().unwrap_or_default(),
+            request["url"].as_str().unwrap_or_default()
+        );
+        let message = error["message"].as_str().and_then(|v| v.lines().next());
+        if error["name"] != category
+            || error["at"] != request["at"]
+            || message != Some(description.as_str())
+        {
+            return Ok(None);
+        }
+        request["seq"] = json!(number);
+        Ok(Some(request))
     }
 
     pub fn endpoints(&self, id: &str) -> Result<Value> {

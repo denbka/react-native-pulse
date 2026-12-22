@@ -11,7 +11,8 @@ function capture(t, options = {}, respond) {
   const events = [];
   const fetch = global.fetch;
   global.fetch = async (url, params) => {
-    if (!url.includes("/api/v1/events")) return respond(url, params);
+    if (!(url.url || url).includes("/api/v1/events"))
+      return respond(url, params);
     const batch = JSON.parse(params.body);
     events.push(...batch.events);
     return { ok: true };
@@ -316,6 +317,7 @@ test("network failures are searchable in Errors while the original rejection sti
     ["network", "error"],
   );
   assert.equal(events[0].status, 0);
+  assert.match(events[1].message, /Failed to fetch/);
   assert(!JSON.stringify(events).includes("s3cret"));
 });
 
@@ -474,6 +476,110 @@ test("light mode does not inspect renders or capture bodies by default", async (
   pulse.state("Test", "Login", { user: "no" });
   await pulse.stop();
   assert.equal(events[0].request.body, null);
+  assert.equal(events[0].request.bodyState, "disabled");
+  assert.equal(events[0].response.bodyState, "disabled");
   assert.equal(events[0].response.body, null);
   assert.deepEqual(events[1].changes, ["user"]);
+});
+
+test("light mode can capture Request and Response payloads without consuming either stream", async (t) => {
+  const { events, pulse } = capture(
+    t,
+    { mode: "light", network: true, bodies: true, errors: true },
+    async (request) => {
+      assert.equal((await request.json()).quantity, 2);
+      return new Response(
+        JSON.stringify({ message: "Out of stock", seed: "unsafe" }),
+        {
+          status: 409,
+          headers: {
+            "X-Trace": "trace-id",
+            "Content-Type": "application/json",
+          },
+        },
+      );
+    },
+  );
+  const request = new Request("https://example.test/cart?pin=unsafe", {
+    method: "POST",
+    headers: {
+      "X-App": "123",
+      "Content-Type": "application/json",
+      Authorization: "Bearer unsafe",
+    },
+    body: JSON.stringify({ quantity: 2, otp: "unsafe" }),
+  });
+  const response = await fetch(request);
+  assert.equal((await response.json()).message, "Out of stock");
+  for (let i = 0; i < 20 && !events.length; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await pulse.flush();
+  }
+  await pulse.stop();
+  assert.equal(events.length, 2);
+  assert.equal(events[0].request.headers["x-app"], "123");
+  assert.equal(events[0].response.headers["x-trace"], "trace-id");
+  assert.equal(events[0].request.body.quantity, 2);
+  assert.equal(events[0].response.body.message, "Out of stock");
+  assert.equal(events[1].name, "HTTP 409");
+  assert.equal(events[1].at, events[0].at);
+  assert.ok(!JSON.stringify(events).includes("unsafe"));
+});
+
+test("console error preserves context, caller stack, and cause while masking credentials", async (t) => {
+  const prev = console.error;
+  console.error = () => {};
+  t.after(() => {
+    console.error = prev;
+  });
+  const { events, pulse } = capture(t, { errors: true });
+  console.error("checkout", new TypeError("Invalid input"), {
+    code: "CART",
+    password: "unsafe",
+  });
+  console.error("Retry failed", 503);
+  pulse.captureError(
+    new Error("Cannot submit", { cause: new Error("Server offline") }),
+  );
+  await pulse.stop();
+  assert.match(events[0].message, /checkout Invalid input .*CART/);
+  assert.ok(events[0].stack.includes("Invalid input"));
+  assert.match(events[1].message, /Retry failed 503/);
+  assert.match(events[1].stack, /agent.test.js/);
+  assert.match(events[2].message, /Server offline/);
+  assert.ok(!JSON.stringify(events).includes("unsafe"));
+});
+
+test("XHR timeout preserves metadata even without an HTTP response", async (t) => {
+  class Xhr extends EventTarget {
+    open() {}
+    send() {
+      this.status = 0;
+      this.dispatchEvent(new Event("timeout"));
+      this.dispatchEvent(new Event("loadend"));
+    }
+    getAllResponseHeaders() {
+      throw Error("No response");
+    }
+    setRequestHeader() {}
+  }
+  global.XMLHttpRequest = Xhr;
+  t.after(() => {
+    delete global.XMLHttpRequest;
+  });
+  const { events, pulse } = capture(t, {
+    errors: true,
+    network: true,
+    bodies: true,
+  });
+  const xhr = new Xhr();
+  xhr.open("POST", "https://example.test/post");
+  xhr.setRequestHeader("X-App", "123");
+  xhr.send('{"item":1}');
+  await pulse.stop();
+  assert.equal(events.length, 2);
+  assert.equal(events[0].response.failure, "timeout");
+  assert.equal(events[0].request.body.item, 1);
+  assert.equal(events[0].request.headers["X-App"], "123");
+  assert.match(events[1].message, /timeout/);
 });

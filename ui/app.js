@@ -701,15 +701,87 @@ function showSessionList() {
       .join(""),
   );
 }
+function networkPart(e, key) {
+  const request = key === "request";
+  const label = request ? "Request" : "Response";
+  const part = e[key] || {};
+  const headers =
+    part.headers && Object.keys(part.headers).length
+      ? code(JSON.stringify(part.headers, null, 2))
+      : `<p>${!request && !e.status ? "No HTTP response received." : "No headers recorded."}</p>`;
+  let content;
+  if (part.bodyState === "disabled")
+    content =
+      "<p>Body capture is off. Start the agent with bodies: true and repeat the request.</p>";
+  else if (part.body != null && part.body !== "")
+    content = code(
+      typeof part.body === "string"
+        ? part.body
+        : JSON.stringify(part.body, null, 2),
+    );
+  else if (!request && !e.status)
+    content = "<p>The transport failed before receiving a response.</p>";
+  else if (
+    !request &&
+    (e.method === "HEAD" || [204, 205, 304].includes(e.status))
+  )
+    content = "<p>This response has no body.</p>";
+  else content = `<p>No ${label.toLowerCase()} body recorded.</p>`;
+  return `<h3>${label} headers</h3>${headers}<h3>${label} body</h3>${content}`;
+}
+function networkDetails(e, linked = false) {
+  return `${inspector.networkTools(e)}<p>${esc(e.method)} · ${e.status || "Failed"} · ${fmt(e.ms, 2)} ms</p>${code(e.url)}${!linked && e.response?.failure ? `<h3>Transport error</h3>${code(e.response.failure)}` : ""}${(linked ? ["response", "request"] : ["request", "response"]).map((key) => networkPart(e, key)).join("")}`;
+}
+function failureDescription(request) {
+  const response = request.response;
+  const body = response?.body;
+  const reason = [
+    body?.message,
+    body?.error?.message,
+    body?.detail,
+    body?.error,
+    body?.errors?.[0]?.message,
+    body?.reason,
+    body?.title,
+    body,
+    response?.failure,
+  ].find(
+    (x) =>
+      typeof x === "string" &&
+      x.trim() &&
+      !x.startsWith("[") &&
+      !x.startsWith("<"),
+  );
+  if (reason) return reason.slice(0, 2048);
+  return request.status
+    ? `The server returned HTTP ${request.status}.`
+    : "The request failed before an HTTP response arrived.";
+}
+function errorDetails(e) {
+  const description = e.network ? failureDescription(e.network) : e.message;
+  const message =
+    description && description !== e.name
+      ? code(description)
+      : "<p>The agent did not record a separate message for this event.</p>";
+  const stack = e.stack
+    ? `<h3>Stack trace</h3>${code(e.stack)}`
+    : e.network
+      ? ""
+      : "<p>No stack trace recorded.</p>";
+  const linked = e.network
+    ? `<h3>Related request</h3>${networkDetails(e.network, true)}`
+    : "";
+  return `<h3>Message</h3>${message}${stack}${linked}`;
+}
 function showEvent(e) {
-  if (view === "storage" || view === "socket")
+  if (e.type === "storage" || e.type === "socket")
     return dialog(e.name || e.url, code(JSON.stringify(e, null, 2)), true);
   const details =
-    view === "network"
-      ? `${inspector.networkTools(e)}<p>${esc(e.method)} · ${e.status || "Failed"} · ${fmt(e.ms)} ms</p>${code(e.url)}${["request", "response"].map((k) => `<h3>${k === "request" ? "Request" : "Response"} headers</h3>${code(JSON.stringify(e[k]?.headers ?? {}, null, 2))}<h3>Body</h3>${code(typeof e[k]?.body === "string" ? e[k].body : JSON.stringify(e[k]?.body ?? null, null, 2))}`).join("")}`
-      : view === "state"
+    e.type === "network"
+      ? networkDetails(e)
+      : e.type === "state"
         ? `<h3>${esc(e.name)}</h3>${code(JSON.stringify(e.changes, null, 2))}`
-        : `<p>${esc(e.message)}</p>${e.stack ? code(e.stack) : ""}`;
+        : errorDetails(e);
   dialog(
     (e.plugin || e.name || "Network request") + " · " + timestamp(e.at),
     details,
