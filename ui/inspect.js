@@ -108,7 +108,37 @@ const inspector = (() => {
     "keystore",
     "dropped",
   ];
-  const hiddenKinds = new Set();
+  const errorSources = [
+    "Network",
+    "Local JS",
+    "Redux",
+    "Console",
+    "Promise",
+    "Native",
+  ];
+  const timelineKey = "pulse.timelineFilters.v1";
+  let savedFilters;
+  try {
+    savedFilters = JSON.parse(localStorage.getItem(timelineKey));
+  } catch {}
+  let hiddenKinds, hiddenErrors;
+  function restoreTimelineFilters() {
+    const known = (values, options) =>
+      new Set(
+        Array.isArray(values) ? values.filter((k) => options.includes(k)) : [],
+      );
+    hiddenKinds = known(savedFilters?.kinds, eventTypes);
+    hiddenErrors = known(savedFilters?.errors, errorSources);
+  }
+  restoreTimelineFilters();
+  function saveTimelineFilters() {
+    savedFilters = { kinds: [...hiddenKinds], errors: [...hiddenErrors] };
+    try {
+      localStorage.setItem(timelineKey, JSON.stringify(savedFilters));
+    } catch {
+      // Keep the selection in memory when the webview blocks storage.
+    }
+  }
   const kindName = (k) =>
     ({
       network: tr("Network"),
@@ -209,13 +239,14 @@ const inspector = (() => {
   }
   let networkFilter = "",
     direction = "",
-    hiddenErrors = new Set(),
     activeRequest;
-  const reset = () => {
+  const reset = ({ clearTimeline = false } = {}) => {
     networkFilter = "";
     direction = "";
-    hiddenErrors.clear();
-    hiddenKinds.clear();
+    if (clearTimeline) {
+      hiddenKinds.clear();
+      hiddenErrors.clear();
+    } else restoreTimelineFilters();
     providers.clear();
     zoom = null;
   };
@@ -225,7 +256,7 @@ const inspector = (() => {
   function renderLogFilters(mode) {
     if (mode === "timeline")
       return `<select id="httpFilter" aria-label="${tr("HTTP filter")}">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(tr(k || "All responses"))}</option>`).join("")}</select>${rangeControls()}
-    <div class="sources" role="group" aria-label="${tr("Visible error sources")}"><b>${tr("Errors")}</b>${["Network", "Local JS", "Redux", "Console", "Promise", "Native"].map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${tr(k)}</label>`).join("")}</div>`;
+    <div class="sources" role="group" aria-label="${tr("Visible error sources")}"><b>${tr("Errors")}</b>${errorSources.map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${tr(k)}</label>`).join("")}</div>`;
     if (mode === "socket")
       return `<select id="direction" aria-label="${tr("Direction")}">${["", "open", "in", "out", "close"].map((k) => `<option value="${k}" ${direction === k ? "selected" : ""}>${tr(k || "All directions")}</option>`).join("")}</select>`;
     return "";
@@ -396,12 +427,14 @@ const inspector = (() => {
         else hiddenKinds.add(key);
       }
       $("#allKinds").checked = !hiddenKinds.size;
+      saveTimelineFilters();
       refreshLog();
     }
     if (e.target.dataset.errorSource) {
       const key = e.target.dataset.errorSource;
       if (e.target.checked) hiddenErrors.delete(key);
       else hiddenErrors.add(key);
+      saveTimelineFilters();
       refreshLog();
     }
     if (e.target.id === "direction") {
@@ -600,7 +633,7 @@ const inspector = (() => {
       return;
     }
     if (d.jump) {
-      reset();
+      reset({ clearTimeline: true });
       filter = exclude = "";
       logFilters.delete("timeline");
       rangeId = sessionId;
@@ -611,7 +644,8 @@ const inspector = (() => {
       return navigate("timeline");
     }
     if (d.inspect === "reset") {
-      reset();
+      reset({ clearTimeline: true });
+      saveTimelineFilters();
       filter = exclude = "";
       range = { from: 0, to: "" };
       return load(true);
@@ -657,6 +691,7 @@ const inspector = (() => {
     logTools,
     eventName,
     reset,
+    restoreTimelineFilters,
     views,
     fetchView,
     accept: (value) => {

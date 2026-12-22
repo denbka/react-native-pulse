@@ -1328,6 +1328,7 @@ function navigate(key, keepSettings = false) {
   cancelSearch();
   virtualTable.dispose();
   if (kinds[view]) logFilters.set(view, [filter, exclude]);
+  if (view === "timeline" && key !== view) inspector.restoreTimelineFilters();
   view = key;
   renderedView = undefined;
   [filter, exclude] = logFilters.get(key) || ["", ""];
