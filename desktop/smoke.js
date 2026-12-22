@@ -42,6 +42,41 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!sent) return;
     if (!find("#main [data-action=export]") || !find("#plot svg")) return;
     clearInterval(wait);
+    stage("checking private preview channel");
+    const pending = window.__TAURI_INTERNALS__.invoke("preview", {
+      id: "smoke",
+      area: "state",
+      expanded: [["Redux", "cart"]],
+    });
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Pulse-Inspect": "1",
+    };
+    let request;
+    for (let i = 0; i < 30 && !request; i++) {
+      const response = await fetch("/api/v1/presence", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          id: "smoke",
+          build: "Test",
+          device: "Test",
+          source: "rn",
+        }),
+      });
+      request = (await response.json()).preview;
+    }
+    if (request?.area !== "state" || request.expanded[0][1] !== "cart") return;
+    const delivery = await fetch("/api/v1/preview", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        id: "smoke",
+        ticket: request.ticket,
+        data: { sample: 42 },
+      }),
+    });
+    if (!delivery.ok || (await pending).sample !== 42) return;
     stage("checking settings");
     find("#rail [data-action=settings]").click();
     const originalLanguage = find("#language").value;

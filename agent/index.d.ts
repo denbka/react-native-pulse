@@ -5,6 +5,9 @@ export type StorageOptions = {
   methods?: string[];
   values?: boolean;
   showNames?: boolean;
+  /** Explicit non-secret development entries for this library, only on desktop reveal. */
+  previewEntries?: () =>
+    Record<string, unknown> | Promise<Record<string, unknown>>;
 };
 export type SnapshotOptions = Pick<StorageOptions, "name" | "showNames">;
 export type Options = {
@@ -32,6 +35,12 @@ export type Options = {
   };
   bodies?: boolean;
   stateValues?: boolean;
+  /** Allow ephemeral live state in the desktop app. Explicit stateValues: false also disables it unless overridden. */
+  liveState?: boolean;
+  /** The store label is the first segment. Return false to redact a branch. */
+  allowStatePath?: (path: readonly string[]) => boolean;
+  /** Dev-only, loopback-only opt-in for per-library previewEntries callbacks. */
+  dangerAccess?: boolean;
   renders?: boolean;
   errors?: boolean;
   include?: (component: string) => boolean;
@@ -88,6 +97,7 @@ export type Agent = {
     query: unknown,
     variables?: object,
   ): Cleanup;
+  inspectState(name: string, read: () => unknown): Cleanup;
   state(plugin: string, name: string, changes: unknown): void;
   checkpoint(name: string): void;
   track(name: string): Cleanup;
@@ -107,7 +117,10 @@ export type Agent = {
     store: { subscribe(listener: (state: T, previous: T) => void): Cleanup },
     name?: string,
   ): Cleanup;
-  mobx(spy: (listener: (event: any) => void) => Cleanup): Cleanup;
+  mobx(
+    spy: (listener: (event: any) => void) => Cleanup,
+    read?: () => unknown,
+  ): Cleanup;
   query(client: {
     getQueryCache(): Subscription;
     getMutationCache?(): Subscription;

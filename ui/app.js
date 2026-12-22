@@ -821,7 +821,17 @@ function render() {
   if (!report) {
     $("#main").innerHTML =
       view === "sessions" && sessions.length ? sessionsPage() : waitingPage();
+    if (
+      currentDevice()?.active &&
+      autoSelect &&
+      ["state", "storage", "keychain", "keystore"].includes(view)
+    )
+      $("#main").insertAdjacentHTML(
+        "afterbegin",
+        '<div id="livePreview"></div>',
+      );
     mountTable();
+    previewPanel.mount();
     return;
   }
   const notices = [
@@ -862,6 +872,7 @@ function render() {
   $("#main").innerHTML = html;
   mountTable();
   if (kinds[view]) mountLogs();
+  previewPanel.mount();
   if (!visible("timeline")) {
     for (const jump of document.querySelectorAll("#main [data-jump]")) {
       jump.removeAttribute("data-jump");
@@ -1177,6 +1188,7 @@ async function load(fresh = false) {
     const next = pinned || (live?.active && live.revision ? live : null);
     const changed = next?.id !== report?.session.id;
     if (changed) {
+      previewPanel.clear();
       cancelSearch();
       if (
         $("#dialog[open]") &&
@@ -1289,6 +1301,7 @@ async function load(fresh = false) {
   }
 }
 function failure(err) {
+  previewPanel.clear();
   if (online) toast(err.message);
   online = false;
   if (autoSelect && view !== "debugger") {
@@ -1303,6 +1316,7 @@ function failure(err) {
 }
 function navigate(key, keepSettings = false) {
   if (!visible(key)) return;
+  previewPanel.clear();
   if (!keepSettings) $("#dialog").close();
   document.body.classList.remove("open");
   if (key !== "debugger") {
@@ -1466,7 +1480,10 @@ view = fromHash();
 load(true).catch(failure);
 async function poll() {
   try {
-    if (!document.hidden) await load();
+    if (!document.hidden) {
+      await load();
+      previewPanel.tick();
+    }
   } catch (e) {
     failure(e);
   } finally {

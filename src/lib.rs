@@ -4,6 +4,8 @@ mod automation;
 mod budget;
 mod model;
 mod presence;
+mod preview;
+pub use preview::Preview;
 mod profile;
 mod series;
 mod store;
@@ -21,6 +23,7 @@ const LIMIT: u64 = 512 * 1024;
 fn standalone_agent() -> Vec<u8> {
     let mut script = String::from("'use strict';\nconst factories=Object.create(null);\n");
     for (name, src) in [
+        ("preview", include_str!("../agent/preview.js")),
         ("privacy", include_str!("../agent/privacy.js")),
         ("network", include_str!("../agent/network.js")),
         ("errors", include_str!("../agent/errors.js")),
@@ -53,6 +56,7 @@ struct ServerState {
     mocks: std::collections::BTreeMap<String, Value>,
     live: Store,
     devices: presence::Devices,
+    preview: Preview,
 }
 
 fn respond(req: Request, status: u16, mime: &str, data: Vec<u8>) {
@@ -151,6 +155,26 @@ impl ServerState {
                 }
             }
             (Method::Get, ["api", "v1", "devices"]) => self.devices.list(),
+            (Method::Post, ["api", "v1", "preview"]) => {
+                if header(req, "X-Pulse-Inspect") != Some("1")
+                    || header(req, "Content-Type").unwrap_or("").split(';').next()
+                        != Some("application/json")
+                {
+                    return error(415, "invalid preview");
+                }
+                let mut raw = vec![];
+                req.as_reader().take(LIMIT + 1).read_to_end(&mut raw)?;
+                if raw.len() as u64 > LIMIT {
+                    return error(413, "preview too large");
+                }
+                let Ok(reply) = serde_json::from_slice::<preview::Reply>(&raw) else {
+                    return error(400, "invalid preview");
+                };
+                if !self.devices.active(&reply.id) || !self.preview.deliver(reply) {
+                    return error(409, "expired preview");
+                }
+                json!({"accepted":true})
+            }
             (Method::Post, ["api", "v1", "presence"]) => {
                 if header(req, "Content-Type").unwrap_or("").split(';').next()
                     != Some("application/json")
@@ -184,7 +208,11 @@ impl ServerState {
                     true,
                     self.live.revision(&session.id)?,
                 );
-                json!({"connected":true})
+                let mut reply = json!({"connected":true});
+                if header(req, "X-Pulse-Inspect") == Some("1") && self.devices.active(&session.id) {
+                    self.preview.attach(&session.id, &mut reply);
+                }
+                reply
             }
             (Method::Delete, ["api", "v1", "presence", id]) if valid_id(id) => {
                 self.devices.disconnect(id);
@@ -383,6 +411,11 @@ impl ServerState {
                     self.live.revision(&batch.session.id)?,
                 );
                 let mut reply = json!({"accepted":batch.events.len()});
+                if header(req, "X-Pulse-Inspect") == Some("1")
+                    && self.devices.active(&batch.session.id)
+                {
+                    self.preview.attach(&batch.session.id, &mut reply);
+                }
                 if let Some(rule) = self.mocks.get(&batch.session.id) {
                     reply["mock"] = rule.clone();
                 }
@@ -445,6 +478,10 @@ impl ServerState {
                         .replace("__PULSE_VERSION__", env!("CARGO_PKG_VERSION"));
                     return respond(req, 200, "text/html; charset=utf-8", html.into_bytes());
                 }
+                "/live.js" => Some((
+                    "text/javascript; charset=utf-8",
+                    include_bytes!("../ui/live.js"),
+                )),
                 "/i18n.js" => Some((
                     "text/javascript; charset=utf-8",
                     include_bytes!("../ui/i18n.js"),
@@ -536,10 +573,14 @@ impl Inspector {
             mocks: Default::default(),
             live: Store::open(path)?,
             devices: Default::default(),
+            preview: Preview::default(),
         };
         Ok(Self { server, state })
     }
 
+    pub fn preview(&self) -> Preview {
+        self.state.preview.clone()
+    }
     pub fn port(&self) -> u16 {
         self.server.server_addr().to_ip().unwrap().port()
     }

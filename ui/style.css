@@ -1471,3 +1471,71 @@ pre {
 #changes h3 {
   margin-top: 15px;
 }
+
+.liveActions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.liveNote {
+  margin: 0 20px 16px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.liveTree {
+  max-height: 34vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.liveTree section {
+  padding: 0 16px 10px;
+}
+.liveTree h3 {
+  color: var(--mint);
+  margin: 8px 0;
+  font: 600 13px var(--mono);
+}
+.liveTree .branch {
+  display: grid;
+  grid-template-columns: minmax(155px, 36%) 1fr;
+  width: 100%;
+  text-align: left;
+  justify-content: initial;
+  white-space: normal;
+  align-items: start;
+  gap: 12px;
+  padding: 7px 8px;
+  border-top: 1px solid var(--border);
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.liveTree .branch span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: min(70%, calc(var(--level) * 14px));
+  color: var(--soft);
+}
+.liveTree svg {
+  flex: none;
+}
+.liveTree div.branch span {
+  padding-left: min(70%, calc(var(--level) * 14px + 17px));
+}
+.liveTree button.branch:hover {
+  background: #ffffff08;
+}
+.liveTree .branch code {
+  font: inherit;
+  color: var(--mint);
+  white-space: pre-wrap;
+}
+.liveTree button.branch code {
+  color: var(--lav);
+}
+.liveTree .empty {
+  padding: 8px;
+  text-align: left;
+  min-height: 0;
+}

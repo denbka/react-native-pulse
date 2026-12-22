@@ -19,7 +19,14 @@ function diff(a, b) {
   return out;
 }
 
-module.exports = function stores(state, register, captureError) {
+module.exports = function stores(state, register, captureError, preview) {
+  function observe(name, read, unsubscribe) {
+    const remove = preview(name, read);
+    return register(() => {
+      remove();
+      unsubscribe?.();
+    });
+  }
   const reportRedux = safely((action, error) => {
     const type = action?.type || "dispatch";
     const detail = error?.message || (typeof error === "string" ? error : null);
@@ -51,10 +58,19 @@ module.exports = function stores(state, register, captureError) {
           }),
         ),
       );
-      return register(() => sub.unsubscribe());
+      return observe(
+        "XState",
+        () => {
+          const { value, context } = actor.getSnapshot();
+          return { value, context };
+        },
+        () => sub.unsubscribe(),
+      );
     },
     form: (form) =>
-      register(
+      observe(
+        "React Hook Form",
+        () => form.getValues(),
         form.subscribe({
           formState: { values: true, errors: true, isDirty: true },
           callback: safely((e) =>
@@ -66,7 +82,9 @@ module.exports = function stores(state, register, captureError) {
         }),
       ),
     apollo: (client, query, variables) =>
-      register(
+      observe(
+        "Apollo",
+        () => client.cache.readQuery({ query, variables }),
         client.cache.watch({
           query,
           variables,
@@ -79,30 +97,46 @@ module.exports = function stores(state, register, captureError) {
           ),
         }),
       ),
-    redux: (store) => (next) => (action) => {
-      const before = store.getState();
-      let result;
-      try {
-        result = next(action);
-      } catch (error) {
-        reportRedux(action, error);
-        throw error;
-      }
-      recordRedux(action, before, store);
-      return result;
+    redux: (store) => {
+      preview("Redux", () => store.getState());
+      return (next) => (action) => {
+        const before = store.getState();
+        let result;
+        try {
+          result = next(action);
+        } catch (error) {
+          reportRedux(action, error);
+          throw error;
+        }
+        recordRedux(action, before, store);
+        return result;
+      };
     },
     zustand: (store, name = "setState") =>
-      register(
+      observe(
+        "Zustand",
+        () => store.getState(),
         store.subscribe(
           safely((value, prev) => {
             state("Zustand", name, diff(prev, value));
           }),
         ),
       ),
-    mobx: (spy) =>
-      register(
+    mobx: (spy, read) => {
+      let last;
+      return observe(
+        "MobX",
+        read || (() => last?.deref?.() ?? {}),
         spy(
           safely((e) => {
+            if (
+              !read &&
+              typeof WeakRef === "function" &&
+              e.object &&
+              typeof e.object === "object" &&
+              ["update", "add", "delete"].includes(e.type)
+            )
+              last = new WeakRef(e.object);
             if (e.type === "action")
               state("MobX", e.name || "action", {
                 arguments: clean(e.arguments),
@@ -119,7 +153,8 @@ module.exports = function stores(state, register, captureError) {
             }
           }),
         ),
-      ),
+      );
+    },
     query: (client) => {
       const subs = [client.getQueryCache(), client.getMutationCache?.()]
         .filter(Boolean)
@@ -147,11 +182,28 @@ module.exports = function stores(state, register, captureError) {
             }),
           ),
         );
-      return register(() => subs.forEach((fn) => fn()));
+      return observe(
+        "TanStack Query",
+        () => ({
+          queries: client
+            .getQueryCache()
+            .getAll()
+            .slice(-256)
+            .map((q) => ({ key: q.queryKey, state: q.state })),
+          mutations: client
+            .getMutationCache?.()
+            .getAll()
+            .slice(-256)
+            .map((m) => ({ key: m.options?.mutationKey, state: m.state })),
+        }),
+        () => subs.forEach((fn) => fn()),
+      );
     },
     jotai: (store, atom, name = atom.debugLabel || "atom") => {
       let prev = store.get(atom);
-      return register(
+      return observe(
+        "Jotai · " + name,
+        () => ({ [name]: store.get(atom) }),
         store.sub(
           atom,
           safely(() => {

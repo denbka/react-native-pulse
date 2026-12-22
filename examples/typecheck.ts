@@ -12,3 +12,6 @@ pulse.mobx(spy);
 pulse.query(new QueryClient());
 pulse.jotai(createJotaiStore(),atom(0),'count');
 pulse.use(({metric})=>metric('Image cache','Hits',42));
+
+pulse.inspectState('Preferences', () => ({theme: 'dark'}));
+pulse.storage({}, {name: 'Preview', area: 'keychain', previewEntries: async () => ({theme: 'dark'})});

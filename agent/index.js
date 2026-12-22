@@ -5,6 +5,7 @@ const errors = require("./errors");
 const storage = require("./storage");
 const sockets = require("./sockets");
 const stores = require("./stores");
+const previews = require("./preview");
 const { clean, text } = require("./privacy");
 
 let current;
@@ -33,6 +34,7 @@ function deviceLabel() {
 
 function start(options = {}) {
   if (current) return current;
+  const liveState = options.liveState ?? options.stateValues !== false;
   const mode = options.mode || "inspect";
   if (mode === "light")
     options = { renders: false, bodies: false, stateValues: false, ...options };
@@ -48,10 +50,19 @@ function start(options = {}) {
     source: "rn",
   };
   const transport = globalThis.fetch?.bind(globalThis);
+  const preview = previews(
+    options,
+    liveState,
+    endpoint,
+    transport,
+    session.id,
+    () => stopped,
+  );
   const headers = {
     "Content-Type": "application/json",
     "X-Pulse-Presence": "1",
   };
+  if (preview.enabled) headers["X-Pulse-Inspect"] = "1";
   if (
     typeof options.deviceId === "string" &&
     /^[a-zA-Z0-9_-]{1,96}$/.test(options.deviceId)
@@ -59,6 +70,16 @@ function start(options = {}) {
     headers["X-Pulse-Device"] = options.deviceId;
   let lastContact = 0,
     pinging;
+  async function handleReply(response) {
+    if (!response.json || (!options.allowMocks && !preview.enabled)) return;
+    try {
+      const reply = await response.json();
+      if (options.allowMocks && Object.hasOwnProperty.call(reply, "mock"))
+        mock = reply.mock;
+      if (preview.enabled && reply.preview)
+        void preview.send(reply.preview).catch(() => {});
+    } catch {}
+  }
   async function presence(disconnect = false) {
     if (!transport) return;
     const controller = globalThis.AbortController
@@ -75,7 +96,10 @@ function start(options = {}) {
           body: disconnect ? undefined : JSON.stringify(session),
         },
       );
-      if (result.ok) lastContact = time();
+      if (result.ok) {
+        lastContact = time();
+        if (!disconnect) await handleReply(result);
+      }
     } catch {
     } finally {
       if (timeout) clearTimeout(timeout);
@@ -183,10 +207,7 @@ function start(options = {}) {
         });
         if (!response.ok) throw new Error("Rejected");
         lastContact = time();
-        if (options.allowMocks && response.json) {
-          const reply = await response.json();
-          if (Object.hasOwnProperty.call(reply, "mock")) mock = reply.mock;
-        }
+        await handleReply(response);
       } catch {
         dropped += parts.length;
         break;
@@ -349,10 +370,28 @@ function start(options = {}) {
     },
     storage(store, config = {}) {
       if (stopped) return () => {};
-      return register(storage.watch(store, config, emit, time));
+      const remove = preview.storage(config);
+      const undo = storage.watch(
+        store,
+        config,
+        emit,
+        time,
+        false,
+        remove.record,
+      );
+      return register(() => {
+        remove();
+        undo();
+      });
     },
     observeStorage(store, config) {
-      return stopped ? store : storage.watch(store, config, emit, time, true);
+      if (stopped) return store;
+      const remove = preview.storage(config);
+      return storage.watch(store, config, emit, time, true, remove.record);
+    },
+    inspectState(name, read) {
+      if (stopped) return () => {};
+      return register(preview.state(label(name), read));
     },
     scope(name) {
       return stores(
@@ -360,6 +399,7 @@ function start(options = {}) {
           state(label(name) + " / " + plugin, event, data),
         register,
         options.errors !== false ? captureError : null,
+        (plugin, read) => preview.state(label(name) + " / " + plugin, read),
       );
     },
     keychain(provider, options) {
@@ -372,10 +412,16 @@ function start(options = {}) {
         ? Promise.resolve(null)
         : storage.snapshot("keystore", provider, options, emit);
     },
-    ...stores(state, register, options.errors !== false ? captureError : null),
+    ...stores(
+      state,
+      register,
+      options.errors !== false ? captureError : null,
+      preview.state,
+    ),
     async stop() {
       if (stopped) return;
       stopped = true;
+      preview.clear();
       current = null;
       if (scheduled) clearTimeout(scheduled);
       for (const remove of cleanup) {

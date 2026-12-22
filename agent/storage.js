@@ -41,7 +41,7 @@ const label = (x) =>
     .trim()
     .slice(0, 60) || "Unknown";
 
-exports.watch = function watch(store, opts, emit, now, proxy = false) {
+exports.watch = function watch(store, opts, emit, now, proxy = false, record) {
   const area = opts.area || "storage";
   if (!["storage", "keychain", "keystore"].includes(area))
     throw Error("Invalid storage area");
@@ -75,7 +75,7 @@ exports.watch = function watch(store, opts, emit, now, proxy = false) {
               ? label(raw)
               : null;
           const value = method.startsWith("set") ? args[1] : result;
-          emit({
+          const event = {
             type: "storage",
             area,
             name,
@@ -88,7 +88,9 @@ exports.watch = function watch(store, opts, emit, now, proxy = false) {
               !secure && ok && opts.values === true && key && !secret.test(key)
                 ? body(value)
                 : null,
-          });
+          };
+          emit(event);
+          if (!secure) record?.(event);
         } catch {}
       }
       try {

@@ -28,7 +28,7 @@ test("All translations keep their placeholders. Unknown locales and saved prefer
       assert.deepEqual(slots(label), slots(en), en);
     }
   }
-  for (const name of ["app", "inspect", "virtual", "debugger"]) {
+  for (const name of ["app", "inspect", "virtual", "debugger", "live"]) {
     const source = fs.readFileSync("ui/" + name + ".js", "utf8");
     for (const [, key] of source.matchAll(/\btr\(\s*"([^"]+)"/g))
       assert.ok(Object.hasOwn(translations, key), key);

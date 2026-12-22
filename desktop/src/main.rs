@@ -127,6 +127,23 @@ fn is_inspector(url: &Url, port: u16) -> bool {
         && url.query().is_none()
 }
 
+#[tauri::command]
+async fn preview(
+    state: tauri::State<'_, pulse_rn::Preview>,
+    id: String,
+    area: String,
+    expanded: Vec<Vec<String>>,
+) -> Result<serde_json::Value, String> {
+    if area == "cancel" {
+        state.cancel();
+        return Ok(serde_json::Value::Null);
+    }
+    let bridge = state.inner().clone();
+    tokio::task::spawn_blocking(move || bridge.read(id, area, expanded))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn start(app: &App, smoke: bool) -> Result<(), Error> {
     let (path, port) = if smoke {
         (PathBuf::from(":memory:"), 0)
@@ -150,6 +167,7 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         result = Inspector::bind(&path, port);
     }
     let inspector = result.map_err(|e| format!("127.0.0.1:{port} · {} · {e}", path.display()))?;
+    app.manage(inspector.preview());
     let port = inspector.port();
     let url = Url::parse(&format!("http://127.0.0.1:{port}/"))?;
     let origin = url.origin();
@@ -159,7 +177,8 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
             .window("main")
             .remote(url.to_string())
             .permission("allow-hermes")
-            .permission("allow-language"),
+            .permission("allow-language")
+            .permission("allow-preview"),
     )?;
     thread::Builder::new()
         .name("pulse-collector".into())
@@ -175,6 +194,7 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         .on_page_load(|window, event| {
             if matches!(event.event(), tauri::webview::PageLoadEvent::Started) {
                 window.state::<hermes::Debugger>().disconnect();
+                window.state::<pulse_rn::Preview>().cancel();
             }
         })
         .on_new_window(|_, _| NewWindowResponse::Deny)
@@ -234,7 +254,7 @@ fn main() {
         .is_some_and(|arg| arg == "--smoke-test");
     tauri::Builder::default()
         .manage(hermes::Debugger::default())
-        .invoke_handler(tauri::generate_handler![hermes::hermes, language::language])
+        .invoke_handler(tauri::generate_handler![hermes::hermes, language::language, preview])
         .setup(move |app| {
             if let Err(error) = start(app, smoke) {
                 if smoke { return Err(error); }

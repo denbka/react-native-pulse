@@ -194,7 +194,7 @@ const inspector = (() => {
 </section>`;
     }
     if (mode === "state")
-      return `<section class="panel"><details class="fold" open><summary>${tr("Action → subsequent component updates")}</summary><p>${tr("Closest preceding action within 150 ms. Timing suggests a relationship, not causation.")}</p>
+      return `<div id="livePreview"></div><section class="panel"><details class="fold"><summary>${tr("Action → subsequent component updates")}</summary><p>${tr("Closest preceding action within 150 ms. Timing suggests a relationship, not causation.")}</p>
     ${
       data.edges
         .filter(
@@ -213,6 +213,7 @@ const inspector = (() => {
     if (mode === "storage")
       return (
         storeTabs() +
+        '<div id="livePreview"></div>' +
         `<section class="panel"><details class="fold" open><summary>${tr("Operations by store")}</summary>${
           data.storage
             .filter(
@@ -440,6 +441,7 @@ const inspector = (() => {
       if (!latest.has(event.source)) latest.set(event.source, event);
     return (
       storeTabs() +
+      '<div id="livePreview"></div>' +
       [...latest.values()]
         .map(
           (

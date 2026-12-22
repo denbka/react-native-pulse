@@ -2,6 +2,57 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Current state": ["Текущее состояние", "Aktueller Zustand"],
+  "Available in a live desktop session.": [
+    "Доступно при подключении приложения к Pulse RN на компьютере.",
+    "In einer aktiven Desktop-Sitzung verfügbar.",
+  ],
+  "Only development entries shared by each library are shown. Access expires in 60 seconds.":
+    [
+      "Доступны только отладочные записи, которые передают библиотеки. Через 60 секунд значения скроются.",
+      "Nur freigegebene Testdaten der Bibliotheken werden angezeigt. Der Zugriff endet nach 60 Sekunden.",
+    ],
+  "No live response. Check the agent version and connection.": [
+    "Нет ответа. Проверьте подключение и версию агента.",
+    "Keine Antwort. Prüfe Verbindung und Agentenversion.",
+  ],
+  "Waiting for the agent…": ["Ожидание агента…", "Warte auf den Agenten…"],
+  "Enable dangerAccess in the development agent.": [
+    "Включите dangerAccess в отладочном агенте.",
+    "Aktiviere dangerAccess im Entwicklungsagenten.",
+  ],
+  "Live state is disabled in the agent.": [
+    "Просмотр состояния отключён в агенте.",
+    "Live-Zustand ist im Agenten deaktiviert.",
+  ],
+  "Preview limit reached. Collapse unused branches.": [
+    "Достигнут лимит просмотра. Сверните ненужные ветки.",
+    "Vorschau begrenzt. Schließe ungenutzte Zweige.",
+  ],
+  "No library has supplied previewEntries.": [
+    "Ни одна библиотека не передала previewEntries.",
+    "Keine Bibliothek stellt previewEntries bereit.",
+  ],
+  "Waiting for a connected store.": [
+    "Подключите стор для просмотра данных.",
+    "Warte auf einen verbundenen Store.",
+  ],
+  "Current library entries": [
+    "Текущие записи библиотек",
+    "Aktuelle Einträge der Bibliotheken",
+  ],
+  Refresh: ["Обновить", "Aktualisieren"],
+  "Hide values": ["Скрыть значения", "Werte ausblenden"],
+  "Show development values": [
+    "Показать тестовые значения",
+    "Testwerte anzeigen",
+  ],
+  "Filter keys and values": [
+    "Поиск по ключам и значениям",
+    "Schlüssel und Werte filtern",
+  ],
+  "Live only": ["Без записи", "Nur live"],
+
   "Maximum module size 64 KiB": [
     "Максимальный размер модуля 64 КиБ",
     "Maximale Modulgröße 64 KiB",
@@ -798,7 +849,7 @@ try {
 } catch {}
 function tr(key, ...args) {
   const translated =
-    locale === "en"
+    locale === "en" || !Object.hasOwn(translations, key)
       ? key
       : (translations[key]?.[locale === "ru" ? 0 : 1] ?? key);
   return args.length
