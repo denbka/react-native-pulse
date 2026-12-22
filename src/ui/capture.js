@@ -135,6 +135,7 @@ const capturePanel = (() => {
             <button type="button" class="link" data-export>${tr("Export JSON")}</button>
           </div>
         </div>
+        ${recordingImport.panel()}
         <div class="captureModes">${captureSchema.modes
           .map(
             (mode) =>
@@ -220,6 +221,7 @@ const capturePanel = (() => {
       apply.disabled = busy || stale || !dirty;
       reset.disabled = busy || stale || !info.profile;
       importButton.disabled = busy || stale;
+      incoming.sync();
     }
     function limitations() {
       const paths = list("statePaths").length;
@@ -246,6 +248,23 @@ const capturePanel = (() => {
           )
         : "";
     }
+    const incoming = recordingImport.mount(form, d, {
+      blocked: () => busy || stale || device()?.id !== d.id,
+      snapshot: () => JSON.stringify(command(draft())),
+      preview(next) {
+        if (!captureSchema.valid(next) || !fits(command(next))) throw Error();
+        for (const key of filterKeys) field(key).value = next[key].join(", ");
+        form.querySelector(".captureFilters").open = filterKeys.some(
+          (key) => next[key].length,
+        );
+        choose(next);
+        toast(
+          apply.disabled
+            ? tr("These settings are already selected.")
+            : tr("Profile loaded. Review it before applying."),
+        );
+      },
+    });
     showMissing(status.missing);
     choose(profile);
     initial = JSON.stringify(draft());
@@ -261,32 +280,14 @@ const capturePanel = (() => {
     file.onchange = async () => {
       const source = file.files[0];
       file.value = "";
-      if (!source || busy || stale) return;
-      try {
+      if (!source) return;
+      await incoming.read(async () => {
         if (source.size > maxBytes) throw Error();
         const data = JSON.parse(await source.text());
-        if (!form.isConnected || !$("#dialog").open || busy || stale) return;
-        if (
-          data?.format !== format ||
-          Object.keys(data).length !== 2 ||
-          !captureSchema.valid(data.profile) ||
-          !fits(command(data.profile))
-        )
+        if (data?.format !== format || Object.keys(data).length !== 2)
           throw Error();
-        for (const key of filterKeys)
-          field(key).value = data.profile[key].join(", ");
-        form.querySelector(".captureFilters").open = filterKeys.some(
-          (key) => data.profile[key].length,
-        );
-        choose(data.profile);
-        toast(
-          apply.disabled
-            ? tr("These settings are already selected.")
-            : tr("Profile loaded. Review it before applying."),
-        );
-      } catch {
-        toast(tr("Choose a valid Pulse recording profile up to 24 KiB."));
-      }
+        return data.profile;
+      }, tr("Choose a valid Pulse recording profile up to 24 KiB."));
     };
     exportButton.onclick = () => {
       const profile = draft();
@@ -301,6 +302,7 @@ const capturePanel = (() => {
       b.onclick = () => choose(captureSchema.preset(b.dataset.preset));
     form.dataset.revision = String(info.revision);
     form.updateStatus = (next) => {
+      incoming.sync();
       if (next.revision < info.revision) return;
       if (next.revision !== info.revision) {
         note.textContent = tr("Settings changed. Reopen Recording.");

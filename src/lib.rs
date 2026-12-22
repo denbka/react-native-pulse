@@ -597,6 +597,8 @@ impl ServerState {
                         "\nconst captureSchema = (() => { const module = {};\n",
                         include_str!("../agent/capture.js"),
                         "\nreturn module.exports; })();\n",
+                        include_str!("ui/recording-import.js"),
+                        "\n",
                         include_str!("ui/capture.js"),
                         "\n",
                         include_str!("ui/integrations.js"),

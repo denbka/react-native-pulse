@@ -50,6 +50,8 @@ Recording control requires a matching agent and desktop, `__DEV__ === true` and 
 
 **Remember** saves preferences on the computer for this app and device. An existing RNDeviceInfo native module can supply the bundle ID, build and device label. No extra dependency is required. If the ID is unavailable, the settings last one session unless you pass `appId` (e.g. `com.example.shop`). Uncheck **Remember** and apply, or reset, to remove saved preferences. On reload the agent starts with the app defaults until it receives the saved settings.
 
+With two live devices sharing the same app ID, use **Recording → Copy from another device** on the receiving device. Pulse copies the confirmed switches, mode and desktop filters into the draft. Review them before choosing **Apply**. Application rules and the Remember setting stay with each device.
+
 Use **Export JSON** to save the current draft. On another device, choose **Import JSON**, check the switches and filters, then **Apply**. The file contains the preset, switches and filter text. Check that text before sharing. App identifiers, event data, permission rules and the Remember choice stay local.
 
 If an app already uses MMKV, you can reuse a dedicated installation alias across reloads. Pass `deviceId: { store: new MMKV({ id: 'pulse-dev' }), key: 'id' }` in `start`. The agent uses that one key for the opaque label. It never enumerates the store. A plain string works too.

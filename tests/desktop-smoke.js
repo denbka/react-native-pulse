@@ -512,6 +512,63 @@
     ) {
       throw Error("Export must contain only the draft with app restrictions");
     }
+    stage("copying a live device profile without a file");
+    if (!find("#capturePeers").hidden) throw Error("Unexpected profile source");
+    const peerPath = "/api/v1/capture/peer";
+    const peerHeaders = { "Content-Type": "application/json" };
+    const peerStatus = { ...agent, locked: [] };
+    async function peerContact() {
+      const result = await fetch("/api/v1/presence", {
+        method: "POST",
+        headers: {
+          ...peerHeaders,
+          "X-Pulse-Capture": JSON.stringify(peerStatus),
+        },
+        body: JSON.stringify({
+          id: "peer",
+          source: "rn",
+          device: "Other phone",
+          build: "Test",
+        }),
+      });
+      if (!result.ok) throw Error("Missing second device");
+    }
+    await peerContact();
+    const shared = {
+      ...portable,
+      excludeUrls: ["/health"],
+      statePaths: ["Shop.count"],
+    };
+    const peerResponse = await fetch(peerPath, {
+      method: "POST",
+      headers: peerHeaders,
+      body: JSON.stringify({ revision: 0, profile: shared, remember: true }),
+    });
+    if (!peerResponse.ok) throw Error("Could not save source");
+    const { revision } = await peerResponse.json();
+    await ready("#capturePeers button:disabled");
+    await contact();
+    Object.assign(peerStatus, {
+      applied: revision,
+      mode: shared.mode,
+      enabled: shared.enabled,
+    });
+    await peerContact();
+    const peer = await ready("#capturePeers button:not(:disabled)");
+    find("#capturePeers summary").click();
+    await peer.onclick();
+    if (
+      find("#captureForm [name=excludeUrls]").value !== "/health" ||
+      find("#captureForm [name=statePaths]").value !== "Shop.count" ||
+      find("#captureForm [name=stateValues]").checked ||
+      find("#captureForm [name=remember]").checked ||
+      (await contact()) ||
+      (await (await fetch(peerPath)).json()).revision !== revision
+    )
+      throw Error("Copy changed the source, target or Remember setting");
+    await fetch(peerPath + "?revision=" + revision, { method: "DELETE" });
+    await fetch("/api/v1/presence/peer", { method: "DELETE" });
+    await ready("#capturePeers[hidden]");
     find("#captureForm [name=remember]").click();
     find("#captureForm [type=submit]").click();
     await ready("#top .captureButton.pending");
@@ -519,6 +576,8 @@
     if (
       capture?.profile.mode !== "inspect" ||
       capture.profile.components.join(",") !== "App,*Screen" ||
+      capture.profile.statePaths.join(",") !== "Shop.count" ||
+      capture.profile.excludeUrls.join(",") !== "/health" ||
       !capture.profile.enabled.includes("bodies") ||
       capture.profile.enabled.includes("stateValues")
     )

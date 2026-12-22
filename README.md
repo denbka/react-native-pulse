@@ -54,6 +54,8 @@ Open **Integrations** before connecting to find an example for navigation, a sto
 
 The desktop installer generates a project ID. For manual setups, Pulse distinguishes apps on the same device by bundle ID when RNDeviceInfo is available, or by an explicit `appId`. Select **Remember** to reuse a recording profile for this app and device. In **Settings → Saved recording profiles**, reset one profile even when the app is closed. Existing sessions stay in place.
 
+To repeat a test on a second device running the same app, open **Recording → Copy from another device** on the receiving device. Pick the other live device, review the draft and click **Apply**. The first device keeps its own settings. For devices used at different times, use **Export JSON** and **Import JSON**.
+
 ### Updating from builds signed before the repository rename
 
 Install [the current desktop release](https://github.com/madreir/react-native-pulse/releases/latest) once. Older versions pin a different GitHub Actions identity and will reject updates signed under the new account. The application identifier and local data folder are unchanged.

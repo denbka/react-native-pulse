@@ -2217,12 +2217,41 @@ dialog:has(#captureForm) .dcontent {
   accent-color: var(--mint);
   margin: 0;
 }
+#capturePeers {
+  margin-top: 12px;
+  font-size: 13px;
+}
+#capturePeers[open] {
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--rail);
+  border: 1px solid var(--border);
+}
+#capturePeers > div {
+  max-height: min(25vh, 220px);
+  overflow: auto;
+}
+#capturePeers .option {
+  padding: 8px;
+  gap: 12px;
+}
+#capturePeers .option > div {
+  margin-right: auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#capturePeers .option:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
 .captureFilters {
   border-block: 1px solid var(--line);
   margin: 12px 0;
   padding: 11px 0;
   font-size: 13px;
 }
+#capturePeers summary,
 .captureFilters summary {
   cursor: pointer;
   color: var(--mint);

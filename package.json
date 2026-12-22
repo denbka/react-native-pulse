@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "test:recording": "cargo fmt --check && cargo build --locked && cargo test --locked --lib -- presence:: capture_profiles && node --test tests/capture.test.js tests/capture-api.test.js tests/inspect.test.js tests/i18n.test.js",
+    "test:recording": "cargo fmt --check && cargo build --locked && cargo test --locked --lib -- presence:: capture_profiles && node --test tests/capture.test.js tests/capture-api.test.js tests/recording-import.test.js tests/inspect.test.js tests/i18n.test.js",
     "test:android": "cargo fmt --check --manifest-path desktop/Cargo.toml && cargo test --locked --manifest-path desktop/Cargo.toml -- android:: && node --test tests/android.test.js tests/i18n.test.js",
     "test:ui": "cargo fmt --check && cargo build --locked && node --test tests/ui.test.js tests/i18n.test.js",
     "test:setup": "cargo fmt --check --manifest-path desktop/Cargo.toml && cargo test --locked --manifest-path desktop/Cargo.toml -- setup:: && node --test tests/setup.test.js tests/connection.test.js tests/i18n.test.js",

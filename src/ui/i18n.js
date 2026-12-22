@@ -2,6 +2,23 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Copy from another device": [
+    "Скопировать с другого устройства",
+    "Von einem anderen Gerät kopieren",
+  ],
+  "Copy the mode, switches and Pulse filters into this draft. This device keeps its own access rules and Remember setting.":
+    [
+      "В черновик попадут режим, переключатели и фильтры Pulse. Ограничения приложения и выбор «Запомнить» на этом устройстве сохранятся.",
+      "Übernimm Modus, Schalter und Pulse-Filter in diesen Entwurf. Zugriffsregeln und die Auswahl zum Speichern bleiben auf diesem Gerät erhalten.",
+    ],
+  "The draft changed. Your edits were kept.": [
+    "Черновик изменился. Ваши правки сохранены в нём.",
+    "Der Entwurf wurde geändert. Deine Änderungen bleiben erhalten.",
+  ],
+  "Could not copy settings. Check the source device and try again.": [
+    "Не удалось скопировать настройки. Проверьте связь с выбранным устройством и повторите попытку.",
+    "Einstellungen konnten nicht kopiert werden. Prüfe das Quellgerät und versuche es erneut.",
+  ],
   "Still waiting?": ["Приложение не появилось?", "Die App fehlt noch?"],
   "Check that Metro loads the selected entry file and __DEV__ is true.": [
     "Проверьте, что Metro загружает выбранную точку входа, а __DEV__ имеет значение true.",
