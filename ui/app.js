@@ -141,6 +141,7 @@ let sessions = [],
   view = "overview",
   renderedView,
   chart = "memory",
+  healthChart = "fps",
   logPage,
   searchTimer,
   searchRequest,
@@ -407,7 +408,11 @@ function kpis() {
     ],
     [
       "fps",
-      native ? tr("UI frame rate") : rn ? tr("JS frame rate") : tr("Avg. FPS"),
+      native
+        ? tr("Average UI FPS")
+        : rn
+          ? tr("Average JS FPS")
+          : tr("Avg. FPS"),
       "fps",
       "FPS",
       1,
@@ -421,17 +426,37 @@ function kpis() {
     })
     .join("")}</div>`;
 }
+function chartKey() {
+  if (view !== "health") return chart;
+  return healthChart === "ui" && !inspector.catalog().ui.length
+    ? "fps"
+    : healthChart;
+}
 function chartPanel() {
+  const health = view === "health";
+  const keys = health
+    ? ["fps", ...(inspector.catalog().ui.length ? ["ui"] : []), "memory"]
+    : ["memory", "fps"];
+  const label = {
+    memory: tr("Memory"),
+    fps:
+      source() === "android" ? "UI FPS" : source() === "rn" ? "JS FPS" : "FPS",
+    ui: "UI FPS",
+  };
   return `<section class="chart panel">
-    <div class="panelHead"><h2>${tr("Performance over time")}</h2><div class="seg">${["memory", "fps"].map((k) => `<button data-chart="${k}" class="${chart === k ? "active" : ""}">${k === "memory" ? tr("Memory") : "FPS"}</button>`).join("")}</div></div>
+    <div class="panelHead"><h2>${health ? tr("Last 60 seconds") : tr("Performance over time")}</h2><div class="seg">${keys.map((k) => `<button data-chart="${k}" class="${chartKey() === k ? "active" : ""}">${label[k]}</button>`).join("")}</div></div>
     <div id="plot"></div></section>`;
 }
-
 function draw() {
   const el = $("#plot");
   if (!el) return;
-  const key = chart === "memory" ? 1 : 2;
-  const points = selected().samples.filter((p) => p[key] != null);
+  const key = chartKey() === "memory" ? 1 : 2;
+  const data = view === "health" ? inspector.catalog() : selected();
+  const series = chartKey() === "ui" ? data.ui : data.samples;
+  if (!series) return;
+  const end = Math.max(1000, series.at(-1)?.[0] || 0);
+  const start = view === "health" ? Math.max(0, end - 60000) : 0;
+  const points = series.filter((p) => p[key] != null && p[0] >= start);
   if (!points.length) {
     el.innerHTML = empty(
       key === 1
@@ -448,7 +473,6 @@ function draw() {
     bottom = 26;
   const w = width - left - right,
     h = height - top - bottom;
-  const end = Math.max(1000, ...points.map((p) => p[0]));
   const peak = Math.max(1, ...points.map((p) => p[key]));
   const step =
     key === 1
@@ -457,7 +481,7 @@ function draw() {
           Math.ceil(peak / 4 / (peak > 100 ? 10 : 1)) * (peak > 100 ? 10 : 1),
         )
       : Math.ceil(peak / 4);
-  const x = (t) => left + (t / end) * w,
+  const x = (t) => left + ((t - start) / (end - start)) * w,
     y = (v) => top + h - (v / (step * 4)) * h;
   const line = (arr) =>
     arr
@@ -475,7 +499,7 @@ function draw() {
   const ticks = Array.from(
     { length: n + 1 },
     (_, i) =>
-      `<text x="${x((end * i) / n)}" y="${height - 2}" text-anchor="middle">${end < 10000 ? fmt((end * i) / n / 1000) + "s" : clock((end * i) / n)}</text>`,
+      `<text x="${x(start + ((end - start) * i) / n)}" y="${height - 2}" text-anchor="middle">${end < 10000 ? fmt((start + ((end - start) * i) / n) / 1000) + "s" : clock(start + ((end - start) * i) / n)}</text>`,
   ).join("");
   const path = line(points);
   const last = points.at(-1);
@@ -489,7 +513,7 @@ function draw() {
       left,
       Math.min(width - right, e.clientX - el.getBoundingClientRect().left),
     );
-    const t = ((pos - left) / w) * end;
+    const t = start + ((pos - left) / w) * (end - start);
     const tip = $("#tip"),
       marker = $("#marker");
     marker.style.cssText = `left:${pos}px;height:${h}px;top:${top}px;display:block`;
@@ -504,7 +528,7 @@ function draw() {
       lo && t - points[lo - 1][0] < points[lo][0] - t
         ? points[lo - 1]
         : points[lo];
-    tip.innerHTML = `<small>${clock(point[0])}</small><div>${chart === "memory" ? tr("Memory") : tr("Frame rate")} <b>${fmt(point[key])} ${key === 1 ? "MiB" : "FPS"}</b></div>`;
+    tip.innerHTML = `<small>${clock(point[0])}</small><div>${chartKey() === "memory" ? tr("Memory") : tr("Frame rate")} <b>${fmt(point[key])} ${key === 1 ? "MiB" : "FPS"}</b></div>`;
     tip.style.cssText = `display:block;left:${Math.max(0, Math.min(pos + 14 > width - 200 ? pos - 210 : pos + 14, width - 190))}px`;
   };
   el.onpointerleave = () => {
@@ -1217,7 +1241,14 @@ async function load(fresh = false) {
     const url = kinds[view] ? logUrl(target) : null;
     const [summary, page, details] = await Promise.all([
       url ||
-      ["sessions", "state", "storage", "keychain", "keystore"].includes(view)
+      [
+        "health",
+        "sessions",
+        "state",
+        "storage",
+        "keychain",
+        "keystore",
+      ].includes(view)
         ? null
         : get("/summary/" + target),
       url ? get(url) : null,
@@ -1361,10 +1392,13 @@ async function click(e) {
     return navigate(view === "sessions" ? homeScreen() : view);
   }
   if (d.chart) {
-    chart = d.chart;
+    if (view === "health") healthChart = d.chart;
+    else chart = d.chart;
     document
       .querySelectorAll("[data-chart]")
-      .forEach((b) => b.classList.toggle("active", b.dataset.chart === chart));
+      .forEach((b) =>
+        b.classList.toggle("active", b.dataset.chart === chartKey()),
+      );
     draw();
     return;
   }

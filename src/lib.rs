@@ -242,13 +242,17 @@ impl ServerState {
                 };
                 json!({"session":session,"summary":db.summary(id)?})
             }
-            (Method::Get, ["api", "v1", route @ ("analysis" | "timeline"), id]) if valid_id(id) => {
+            (Method::Get, ["api", "v1", route @ ("analysis" | "timeline" | "health"), id])
+                if valid_id(id) =>
+            {
                 let db = &self.live;
                 if db.session(id)?.is_none() {
                     return error(404, "unknown session");
                 }
                 if *route == "analysis" {
                     analysis::report(db, id)?
+                } else if *route == "health" {
+                    analysis::health(db, id)?
                 } else {
                     let bound = |key, default| param(key).map_or(Ok(default), |n| n.parse::<u32>());
                     let (Ok(from), Ok(to)) = (bound("from", 0), bound("to", 1_000_000_000)) else {

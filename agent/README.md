@@ -59,3 +59,15 @@ pulse?.storage(testLibrary, {
 ```
 
 Reveal entries in the desktop app. They hide on blur or after 60 seconds. Live snapshots stay out of SQLite and exports. The agent does not enumerate system credentials. Pass a unique name per provider. The preview requires `__DEV__` and an HTTP loopback endpoint. Masking is best effort. Never connect production data.
+
+## Frame rates
+
+**Memory & FPS** shows JS requestAnimationFrame callbacks per second and heap samples when available. For a separate UI callback rate in an app already using Reanimated 3 with its Babel plugin, render this once under your root in development.
+
+```tsx
+const Frames = __DEV__ ? require('@madreir/react-native-pulse/reanimated').PulseUIFrames : null
+// Inside the root component
+{Frames && pulse ? <Frames pulse={pulse} /> : null}
+```
+
+The optional component reports one aggregate per second to `pulse.uiFps(rate)`. Unmount it to stop. A native plugin can supply the same metric. These rates reflect callback timing. Compositor statistics and DevTools sampling windows can differ. The core agent requires no additional dependencies.

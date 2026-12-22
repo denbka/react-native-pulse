@@ -70,6 +70,8 @@ export type Agent = {
     source: "rn";
   }>;
   use(plugin: (api: Agent) => Cleanup | void): Cleanup;
+  /** Report a measured UI-thread callback rate separately from JS frames. */
+  uiFps(value: number): void;
   metric(plugin: string, name: string, value: number, unit?: string): void;
   storage(store: object, options?: StorageOptions): Cleanup;
   observeStorage<T extends object>(store: T, options: StorageOptions): T;

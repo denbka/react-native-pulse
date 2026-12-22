@@ -2,6 +2,24 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Average JS FPS": ["Средний JS FPS", "Ø JS FPS"],
+  "Average UI FPS": ["Средний UI FPS", "Ø UI FPS"],
+  "Latest sample": ["Последний замер", "Letzte Messung"],
+  Minimum: ["Минимум", "Minimum"],
+  "Last 60 seconds": ["Последние 60 секунд", "Letzte 60 Sekunden"],
+  "JS FPS counts requestAnimationFrame callbacks over about one second. UI FPS uses a separate Reanimated callback. The two threads can run at different rates.":
+    [
+      "JS FPS считает вызовы requestAnimationFrame примерно за секунду. UI FPS измеряется отдельно через Reanimated. Частота двух потоков может различаться.",
+      "JS FPS zählt requestAnimationFrame-Aufrufe über etwa eine Sekunde. UI FPS wird separat über Reanimated gemessen. Die Raten können voneinander abweichen.",
+    ],
+  "Mount PulseUIFrames in a development build to measure UI FPS.": [
+    "Для замера UI FPS добавьте PulseUIFrames в отладочную сборку.",
+    "Für UI FPS die Komponente PulseUIFrames im Entwicklungsbuild einbinden.",
+  ],
+  "Memory samples are unavailable from this runtime.": [
+    "Среда выполнения не передаёт данные о памяти.",
+    "Die Laufzeitumgebung liefert keine Speicherdaten.",
+  ],
   "Session summary": ["Сводка сессии", "Sitzungsübersicht"],
   socket: ["WebSocket", "WebSocket"],
   "Current state": ["Текущее состояние", "Aktueller Zustand"],

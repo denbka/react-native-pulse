@@ -17,7 +17,7 @@ const inspector = (() => {
     profile: (id) => "profile/" + id,
     keychain: (id) => "vault/" + id + "/keychain",
     keystore: (id) => "vault/" + id + "/keystore",
-    health: (id) => "analysis/" + id,
+    health: (id) => "health/" + id,
     insights: (id) => "analysis/" + id,
   };
   async function fetchView(key, id) {
@@ -129,23 +129,47 @@ const inspector = (() => {
    <button class="outline">${tr("Apply")}</button><button type="button" class="link" data-inspect="reset">${tr("Reset")}</button></form>`;
   }
   function health() {
-    const mem = selected()
-      .samples.map((row) => row[1])
-      .filter((x) => x != null);
     const android = source() === "android";
+    const rn = source() === "rn";
     const list = android ? data.jank : data.stalls;
     const total = list.reduce((n, [, v]) => n + v, 0);
+    const mem = data.samples.map((p) => p[1]).filter((x) => x != null);
+    const js = data.samples.filter((p) => p[2] != null);
+    const label = android ? "UI FPS" : rn ? "JS FPS" : "FPS";
+    const values = js.map((p) => p[2]);
+    const avg = values.length
+      ? values.reduce((a, b) => a + b, 0) / values.length
+      : null;
+    const end = Math.max(js.at(-1)?.[0] ?? 0, data.ui.at(-1)?.[0] ?? 0);
+    const summary = (points) => {
+      const row = points.at(-1);
+      return row && end - row[0] < 4000 ? fmt(row[2]) : "—";
+    };
     return (
+      metrics([
+        [label + " · " + tr("Latest sample"), summary(js)],
+        ...(rn ? [["UI FPS · " + tr("Latest sample"), summary(data.ui)]] : []),
+        [
+          label + " · " + tr("Mean") + " / " + tr("Minimum"),
+          fmt(avg) + " / " + fmt(values.length ? Math.min(...values) : null),
+        ],
+        [
+          android ? tr("Process PSS") : rn ? tr("JS heap") : tr("Memory"),
+          mem.length ? fmt(mem.at(-1)) + " MiB" : tr("Unavailable"),
+        ],
+      ]) +
+      chartPanel() +
+      `<p class="note">${rn ? tr("JS FPS counts requestAnimationFrame callbacks over about one second. UI FPS uses a separate Reanimated callback. The two threads can run at different rates.") + (data.ui.length ? "" : " " + tr("Mount PulseUIFrames in a development build to measure UI FPS.")) : android ? tr("Frames are from Android gfxinfo. Deadlines require FrameDeadline in the device trace.") : ""} ${mem.length ? "" : tr("Memory samples are unavailable from this runtime.")}</p>` +
       metrics([
         [
           android ? tr("Peak process PSS") : tr("Peak sampled memory"),
           mem.length ? fmt(Math.max(...mem)) + " MiB" : "—",
         ],
-        [android ? tr("UI frames/s") : tr("JS frames/s"), fmt(selected().fps)],
         [
           android ? tr("Missed deadlines") : tr("Delays ≥ 50 ms"),
           android ? (list.length ? total : "—") : list.length,
         ],
+        [tr("Latest sample"), end ? timestamp(end) : "—"],
       ]) +
       `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Memory & resource checkpoints")}</h2></div>${
         data.trends

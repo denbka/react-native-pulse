@@ -918,3 +918,46 @@ test("Continuous time and render windows apply exclusions and error sources befo
     400,
   );
 });
+
+test("Health separates JS and UI samples, memory gaps and event loop delays", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-health-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "health", source: "rn", build: "dev", device: "Phone" };
+  assert.equal(
+    (
+      await s.post(session, [
+        { type: "sample", at: 2000, fps: 24 },
+        {
+          type: "metric",
+          at: 1001,
+          plugin: "UI thread",
+          name: "Frame rate",
+          unit: "FPS",
+          value: 120,
+        },
+        { type: "sample", at: 1000, fps: 60, memory: 42 },
+        {
+          type: "metric",
+          at: 1500,
+          plugin: "JS thread",
+          name: "Event loop delay",
+          unit: "ms",
+          value: 91,
+        },
+      ])
+    ).status,
+    200,
+  );
+  const h = await s.read("/health/health");
+  assert.deepEqual(h.samples, [
+    [1000, 42, 60],
+    [2000, null, 24],
+  ]);
+  assert.deepEqual(h.ui, [[1001, null, 120]]);
+  assert.deepEqual(h.stalls, [[1500, 91]]);
+  assert.equal((await s.read("/summary/health")).summary.fps, 42);
+});

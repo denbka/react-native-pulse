@@ -12,6 +12,8 @@
     "privacy.js",
     "preview.js",
     "renders.js",
+    "reanimated.js",
+    "reanimated.d.ts",
     "sockets.js",
     "storage.js",
     "stores.js"

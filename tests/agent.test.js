@@ -634,3 +634,36 @@ test("Disabling errors leaves Redux state tracking enabled", async (t) => {
   assert.ok(events.some((e) => e.type === "state" && e.plugin === "Redux"));
   assert.ok(!events.some((e) => e.type === "error"));
 });
+
+test("optional UI callback counts frame intervals, skips suspension and keeps JS samples separate", async (t) => {
+  const { pulse, events } = capture(t, { samples: true, thread: false });
+  const fs = require("node:fs"),
+    vm = require("node:vm");
+  const exports = {};
+  let frame;
+  vm.runInNewContext(fs.readFileSync("agent/reanimated.js", "utf8"), {
+    exports,
+    require: () => ({
+      useSharedValue: (value) => ({ value }),
+      runOnJS: (fn) => fn,
+      useCallback: (fn) => fn,
+      useFrameCallback: (fn) => {
+        frame = fn;
+      },
+    }),
+  });
+  assert.equal(exports.PulseUIFrames({ pulse }), null);
+  for (let i = 0; i <= 120; i++) frame({ timestamp: (1000 * i) / 120 });
+  for (let i = 0; i <= 30; i++) frame({ timestamp: 8000 + (1000 * i) / 30 });
+  pulse.uiFps(-1);
+  pulse.uiFps(NaN);
+  pulse.uiFps(2000);
+  await pulse.stop();
+  assert.deepEqual(
+    events.map((x) => [x.plugin, x.unit, x.value]),
+    [
+      ["UI thread", "FPS", 120],
+      ["UI thread", "FPS", 30],
+    ],
+  );
+});

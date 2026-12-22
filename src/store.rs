@@ -216,6 +216,19 @@ impl Store {
         Ok(s)
     }
 
+    pub fn health_events(&self, id: &str) -> Result<Vec<Event>> {
+        let mut stmt = self.0.prepare_cached(
+            "SELECT event FROM events WHERE id=? AND kind IN ('sample','metric')
+             ORDER BY json_extract(event,'$.at'),seq",
+        )?;
+        let mut rows = stmt.query([id])?;
+        let mut events = Vec::new();
+        while let Some(row) = rows.next()? {
+            events.push(serde_json::from_str(row.get_ref(0)?.as_str()?)?);
+        }
+        Ok(events)
+    }
+
     pub fn scan(&self, id: &str, mut visit: impl FnMut(Event)) -> Result<()> {
         let mut stmt = self.0.prepare(
             "SELECT CASE kind

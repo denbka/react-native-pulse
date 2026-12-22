@@ -256,3 +256,31 @@ pub fn report(db: &Store, id: &str) -> Result<Value> {
     db.scan(id, |event| analysis.observe(event))?;
     Ok(analysis.finish())
 }
+
+pub fn health(db: &Store, id: &str) -> Result<Value> {
+    let mut analysis = Analysis::default();
+    let mut samples = Vec::new();
+    let mut ui = Vec::new();
+    for event in db.health_events(id)? {
+        match &event.data {
+            Data::Sample { memory, fps } => samples.push(json!([event.at, memory, fps])),
+            Data::Metric {
+                plugin,
+                name,
+                unit,
+                value,
+            } if plugin == "UI thread"
+                && name == "Frame rate"
+                && unit == "FPS"
+                && (0.0..=1000.).contains(value) =>
+            {
+                ui.push(json!([event.at, null, value]))
+            }
+            _ => analysis.observe(event),
+        }
+    }
+    let mut report = analysis.finish();
+    report["samples"] = Value::Array(samples);
+    report["ui"] = Value::Array(ui);
+    Ok(report)
+}

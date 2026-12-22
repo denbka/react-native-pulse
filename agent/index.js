@@ -271,6 +271,10 @@ function start(options = {}) {
     try {
       const used = globalThis.performance?.memory?.usedJSHeapSize;
       if (Number.isFinite(used) && used >= 0) return used / 1048576;
+      const hermes =
+        globalThis.HermesInternal?.getInstrumentedStats?.()
+          ?.hermes_allocatedBytes;
+      if (Number.isFinite(hermes) && hermes >= 0) return hermes / 1048576;
     } catch {}
     return null;
   }
@@ -325,6 +329,15 @@ function start(options = {}) {
     startScreen,
     screenListeners,
     captureError,
+    uiFps(value) {
+      if (
+        options.samples !== false &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        value <= 1000
+      )
+        api.metric("UI thread", "Frame rate", value, "FPS");
+    },
     metric(plugin, name, value, unit = "") {
       if (Number.isFinite(value) && Math.abs(value) <= 1e20)
         emit({
