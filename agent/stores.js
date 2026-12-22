@@ -1,5 +1,5 @@
 "use strict";
-const { clean } = require("./privacy");
+const { copyValue } = require("./serialize");
 const safely =
   (fn) =>
   (...args) => {
@@ -139,7 +139,7 @@ module.exports = function stores(state, register, captureError, preview) {
               last = new WeakRef(e.object);
             if (e.type === "action")
               state("MobX", e.name || "action", {
-                arguments: clean(e.arguments),
+                arguments: copyValue(e.arguments),
               });
             if (
               e.type === "update" ||

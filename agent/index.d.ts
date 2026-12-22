@@ -3,7 +3,7 @@ export type StorageOptions = {
   name?: string;
   area?: "storage" | "keychain" | "keystore";
   methods?: string[];
-  /** Include scrubbed ordinary values in the recorded history. */
+  /** Record ordinary storage values in history, including keys such as token. */
   values?: boolean;
   /** Include secure key names in the recorded history. */
   showNames?: boolean;

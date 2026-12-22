@@ -1,5 +1,5 @@
 "use strict";
-const { clean, body, text } = require("./privacy");
+const { copyValue, body, text } = require("./serialize");
 
 function headers(input) {
   const obj = Object.create(null);
@@ -16,7 +16,7 @@ function headers(input) {
       obj[k] = v;
     });
   else Object.assign(obj, input);
-  return clean(obj);
+  return copyValue(obj);
 }
 
 const textual = /json|text|xml|form-urlencoded|javascript/i;

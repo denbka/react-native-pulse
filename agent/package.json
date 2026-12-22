@@ -9,11 +9,11 @@
     "index.d.ts",
     "errors.js",
     "network.js",
-    "privacy.js",
     "preview.js",
     "renders.js",
     "reanimated.js",
     "reanimated.d.ts",
+    "serialize.js",
     "sockets.js",
     "storage.js",
     "stores.js"

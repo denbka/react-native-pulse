@@ -202,7 +202,7 @@ test("RN agent sends real HTTP requests without capturing its own telemetry", as
   });
   assert.equal(summary.metrics[0].stats.mean, 85);
   const page = await server.read("/events/" + id + "/state");
-  assert.equal(page.events[0].changes.token, "[redacted]");
+  assert.equal(page.events[0].changes.token, "private");
 });
 
 test("Virtual request windows stay anchored and expose payloads only on demand", async (t) => {
@@ -311,11 +311,12 @@ test("downloaded standalone agent needs no node_modules and correlates state wit
     renders: false,
     samples: false,
   });
-  agent.state("Store", "setName", { name: "Rita" });
+  agent.state("Store", "setName", { name: "Rita", tokenBalance: 42 });
   await agent.stop();
   const id = agent.session.id;
   const recent = await server.read("/activity/" + id + "?at=100");
   assert.equal(recent[0].changes.name, "Rita");
+  assert.equal(recent[0].changes.tokenBalance, 42);
   assert.deepEqual(await server.read("/activity/" + id + "?at=700"), []);
 });
 
@@ -515,12 +516,12 @@ test("optional CDP capture, profile import and crash parsing against a local tes
   assert((await s.read("/profile/cpu-demo")).frames.length > 0);
   const result = await upload(
     "crash",
-    "FATAL EXCEPTION: main\nAndroidRuntime: at Task.run(Task.java:31)",
+    "FATAL EXCEPTION: main\nAndroidRuntime: at Task.run(Task.java:31)\nAndroidRuntime: Caused by: Timeout https://example.test?token=demo",
   );
   assert.equal(result.at, 300);
-  assert.match(
+  assert.equal(
     (await s.read("/events/cpu-demo/error")).events[0].stack,
-    /Task.java/,
+    "at Task.run(Task.java:31)\nCaused by: Timeout https://example.test?token=demo",
   );
 });
 

@@ -13,7 +13,7 @@ function storage() {
   };
 }
 
-function timeline(localStorage) {
+function timeline(localStorage, copyText) {
   const changes = [];
   const fields = [];
   const inspector = vm.runInNewContext(script + "\ninspector", {
@@ -24,7 +24,10 @@ function timeline(localStorage) {
       },
       querySelectorAll: () => fields,
     },
-    $: () => ({}),
+    $: () => ({ close() {} }),
+    source: () => "rn",
+    toast() {},
+    copyText,
     tr: (key) => key,
     esc: (text) => text,
     titles: {},
@@ -50,6 +53,29 @@ function timeline(localStorage) {
     },
   };
 }
+
+test("Copy cURL includes recorded headers and leaves Content-Length to curl", async () => {
+  let command;
+  const { inspector } = timeline(storage(), (text) => (command = text));
+  inspector.networkTools({
+    method: "POST",
+    url: "https://example.test?token=demo",
+    request: {
+      headers: {
+        Authorization: "Bearer demo",
+        Cookie: "id=123",
+        "X-Api-Key": "abc",
+        "Content-Length": "999",
+      },
+      body: { tokenBalance: 42 },
+    },
+  });
+  await inspector.click({ inspect: "curl" });
+  assert.match(command, /-H 'Authorization: Bearer demo'/);
+  assert.match(command, /-H 'Cookie: id=123'/);
+  assert.match(command, /-H 'X-Api-Key: abc'/);
+  assert.doesNotMatch(command, /content-length/i);
+});
 
 test("Timeline remembers event types and error sources across reloads and sessions", async () => {
   const local = storage();

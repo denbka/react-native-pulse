@@ -1,5 +1,5 @@
 "use strict";
-const { body, text } = require("./privacy");
+const { body, text } = require("./serialize");
 module.exports = function sockets(emit, options) {
   const WS = globalThis.WebSocket;
   if (!WS) return;

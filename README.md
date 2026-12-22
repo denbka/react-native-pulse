@@ -10,6 +10,8 @@ Step through JavaScript in Hermes, find out why a component re-rendered and insp
 
 ## Connect a React Native app
 
+**Use test data only.** Pulse RN records values without masking passwords, tokens or cookies. Even in light mode, URLs, headers and errors can contain credentials. Review recordings, HAR files and copied cURL commands before sharing them.
+
 Install the [development agent](https://www.npmjs.com/package/@madreir/react-native-pulse) in your app.
 
 ```sh

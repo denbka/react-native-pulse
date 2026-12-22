@@ -90,23 +90,7 @@ pub fn cpu(input: &Value) -> Result<Value> {
     Ok(json!({"frames":frames,"samples":samples.len(),"format":format}))
 }
 
-fn safe_line(s: &str) -> String {
-    let low = s.to_lowercase();
-    if [
-        "token",
-        "password",
-        "secret",
-        "cookie",
-        "authorization",
-        "bearer ",
-        "https://",
-        "http://",
-    ]
-    .iter()
-    .any(|k| low.contains(k))
-    {
-        return "[redacted]".into();
-    }
+fn crash_line(s: &str) -> String {
     s.trim().chars().take(300).collect()
 }
 fn crash(text: &str) -> Result<Data> {
@@ -131,7 +115,7 @@ fn crash(text: &str) -> Result<Data> {
             .ok_or("missing faulting thread")?;
         message = format!(
             "iOS · {}",
-            safe_line(
+            crash_line(
                 v["exception"]["type"]
                     .as_str()
                     .unwrap_or("Native exception")
@@ -149,7 +133,7 @@ fn crash(text: &str) -> Result<Data> {
                 .unwrap_or("unknown");
             frames.push(format!(
                 "{} + {}",
-                safe_line(label),
+                crash_line(label),
                 f["symbolLocation"]
                     .as_u64()
                     .or_else(|| f["imageOffset"].as_u64())
@@ -191,7 +175,7 @@ fn crash(text: &str) -> Result<Data> {
                 || s.contains("Caused by:")
                 || s.starts_with(|c: char| c.is_ascii_digit()) && s.contains("0x")
             {
-                frames.push(safe_line(s));
+                frames.push(crash_line(s));
             }
             if frames.len() == 80 {
                 break;

@@ -48,7 +48,9 @@ For HTTP debugging with light mode, set `bodies: true` and repeat the request. P
 
 With `pulse.redux` installed as middleware, Timeline includes synchronous exceptions from downstream middleware and reducers, Redux Toolkit rejected actions and actions flagged with `error: true` or an Error object. The Redux error entry contains the action type and available error message and stack. It omits the action payload. Dispatch keeps its original result or exception. Use `errors: false` to disable automatic error reporting.
 
-Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. To omit bodies and state change values from recordings, set `bodies: false` and `stateValues: false`.
+**Use only development builds and test data.** The agent sends recorded values without masking tokens, cookies or passwords. Pulse RN stores recordings locally in an unencrypted SQLite database. Review HAR files and copied cURL commands before sharing them.
+
+Set `bodies: false` and `stateValues: false` to omit bodies and state change values from history. URLs, headers and error messages can still contain credentials in every mode. Use `ignoreURL` to skip specific requests or `filter` to exclude events.
 
 [Agent settings](https://madreir.github.io/react-native-pulse-site/docs/agent/) · [State managers](https://madreir.github.io/react-native-pulse-site/docs/state/) · [Storage](https://madreir.github.io/react-native-pulse-site/docs/storage/) · [Source](https://github.com/madreir/react-native-pulse/tree/main/agent)
 

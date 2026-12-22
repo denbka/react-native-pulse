@@ -1112,7 +1112,7 @@ function help(mode = "light", install = "npm") {
     <h3>${tr("3 · Add screen timings")}</h3>
     <p>${tr("For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.")}</p>
     ${code("<Stack.Navigator screenListeners={pulse?.screenListeners}>")}
-    <p>${tr("Use test data. Live trees receive unredacted values in every mode. Set bodies: false and stateValues: false to omit request bodies and state values from history.")}</p>
+    <p>${tr("Use test data only. Pulse RN does not mask tokens or passwords. Even in light mode, URLs, headers and errors can expose credentials in recordings and exports.")}</p>
     ${visible("plugins") ? `<button class="outline" data-nav="plugins">${icon("plugins", 16)}${tr("Explore plugins")}</button>` : ""}`,
     true,
   );

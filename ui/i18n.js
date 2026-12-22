@@ -434,10 +434,10 @@ const translations = {
       "Для стеков React Navigation передайте screenListeners агента навигатору. Для своего таймера используйте startScreen(name).",
       "Übergib bei React Navigation die screenListeners an den Navigator. Nutze startScreen(name) für eigene Messungen.",
     ],
-  "Use test data. Live trees receive unredacted values in every mode. Set bodies: false and stateValues: false to omit request bodies and state values from history.":
+  "Use test data only. Pulse RN does not mask tokens or passwords. Even in light mode, URLs, headers and errors can expose credentials in recordings and exports.":
     [
-      "Используйте тестовые данные. Во всех режимах дерево получает значения без фильтрации. Чтобы исключить тела запросов и значения состояния из истории, задайте bodies: false и stateValues: false.",
-      "Nutze Testdaten. Live-Ansichten erhalten in jedem Modus ungefilterte Werte. Mit bodies: false und stateValues: false bleiben Anfrageinhalte und Zustandswerte aus dem Verlauf.",
+      "Используйте только тестовые данные. Pulse RN не маскирует токены и пароли. Даже в режиме light они могут попасть в записи и экспорт из URL, заголовков и сообщений об ошибках.",
+      "Nutze nur Testdaten. Pulse RN maskiert weder Tokens noch Passwörter. Selbst im Modus light können Zugangsdaten aus URLs, Headern und Fehlermeldungen in Aufzeichnungen und Exporten erscheinen.",
     ],
   "Explore plugins": ["Открыть плагины", "Plugins ansehen"],
   "Opening debugger…": ["Открываем отладчик…", "Debugger öffnen…"],

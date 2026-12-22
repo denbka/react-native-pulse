@@ -64,8 +64,9 @@ test("Redux, Zustand, MobX, Jotai and TanStack Query deliver changes and unsubsc
     ["Redux", "Zustand", "MobX", "Jotai", "TanStack Query"],
   );
   assert.deepEqual(events[0].changes.count, { from: 0, to: 1 });
+  assert.equal(events[0].changes.password.to, "s3cret");
   assert.equal(events.filter((e) => e.plugin === "Zustand").length, 1);
-  assert(!JSON.stringify(events).includes("s3cret"));
+  assert.equal(events.at(-1).changes.data.token, "s3cret");
 });
 
 test("React 19 commits distinguish mounts, prop, hook and context changes with stable identity", async (t) => {
@@ -128,7 +129,7 @@ test("React 19 commits distinguish mounts, prop, hook and context changes with s
   delete global.__REACT_DEVTOOLS_GLOBAL_HOOK__;
 });
 
-test("fetch keeps response readable, records HTTP errors and masks sensitive fields", async (t) => {
+test("fetch preserves URLs, headers and JSON fields without consuming the response", async (t) => {
   const { pulse, events } = capture(
     t,
     { network: true },
@@ -138,7 +139,8 @@ test("fetch keeps response readable, records HTTP errors and masks sensitive fie
         headers: { "Content-Type": "application/json", "set-cookie": "s3cret" },
       }),
   );
-  const result = await fetch("https://api.example.test/items?token=s3cret", {
+  const url = "https://api.example.test/items?token=s3cret&%61piKey=demo";
+  const result = await fetch(url, {
     method: "POST",
     headers: { Authorization: "Bearer s3cret", Accept: "application/json" },
     body: '{"name":"Ada","password":"s3cret"}',
@@ -148,9 +150,13 @@ test("fetch keeps response readable, records HTTP errors and masks sensitive fie
   await pulse.stop();
   assert.equal(events.length, 1);
   assert.equal(events[0].status, 403);
+  assert.equal(events[0].url, url);
+  assert.equal(events[0].request.headers.Authorization, "Bearer s3cret");
   assert.equal(events[0].request.body.name, "Ada");
+  assert.equal(events[0].request.body.password, "s3cret");
+  assert.equal(events[0].response.headers["set-cookie"], "s3cret");
   assert.equal(events[0].response.body.hello, 42);
-  assert(!JSON.stringify(events).includes("s3cret"));
+  assert.equal(events[0].response.body.accessToken, "s3cret");
 });
 
 test("XHR records headers and body once, including a failed transport", async (t) => {
@@ -176,10 +182,31 @@ test("XHR records headers and body once, including a failed transport", async (t
   await pulse.stop();
   assert.equal(Xhr.prototype.send, original);
   assert.equal(events.length, 1);
+  assert.equal(events[0].request.headers["X-Api-Key"], "s3cret");
+  assert.equal(events[0].request.body, "password=s3cret");
+  assert.equal(events[0].response.headers["Set-Cookie"], "s3cret");
   assert.equal(events[0].response.headers["X-Trace"], "id");
   assert.equal(events[0].response.body, "Timeout");
-  assert(!JSON.stringify(events).includes("s3cret"));
   delete global.XMLHttpRequest;
+});
+
+test("WebSocket preserves query parameters and fields within the capture limits", async (t) => {
+  const original = global.WebSocket;
+  global.WebSocket = class extends EventTarget {
+    send() {}
+  };
+  t.after(() => {
+    global.WebSocket = original;
+  });
+  const { pulse, events } = capture(t, { sockets: true });
+  const url = "wss://example.test/stream?session_id=test";
+  const socket = new WebSocket(url);
+  socket.send('{"tokenBalance":42,"signature":"demo"}');
+  socket.send("x".repeat(16385));
+  await pulse.stop();
+  assert.equal(events[0].url, url);
+  assert.deepEqual(events[0].body, { tokenBalance: 42, signature: "demo" });
+  assert.equal(events[1].body, "[omitted: over 16 KiB]");
 });
 
 test("JS error capture preserves ErrorUtils, console and supports manual errors", async (t) => {
@@ -362,7 +389,7 @@ test("network failures are searchable in Errors while the original rejection sti
   );
   assert.equal(events[0].status, 0);
   assert.match(events[1].message, /Failed to fetch/);
-  assert(!JSON.stringify(events).includes("s3cret"));
+  assert.match(events[1].message, /items\?token=s3cret/);
 });
 
 test("profile distinguishes shallow reference churn without transmitting props", async (t) => {
@@ -393,20 +420,24 @@ test("profile distinguishes shallow reference churn without transmitting props",
   assert(!JSON.stringify(events).includes("private-data"));
 });
 
-test("storage observes sync and async stores, masks secrets and restores methods", async (t) => {
+test("storage records all ordinary keys when values are enabled and restores methods", async (t) => {
   const { pulse, events } = capture(t);
-  const original = async (k) => (k === "token" ? "never-send" : '{"count":3}');
+  const original = async (k) => (k === "token" ? "demo" : '{"count":3}');
   const store = { getItem: original, set: () => true };
-  pulse.storage(store, { name: "Test", values: true });
-  assert.equal(await store.getItem("token"), "never-send");
+  const detach = pulse.storage(store, { name: "Test", values: true });
+  assert.equal(await store.getItem("token"), "demo");
   await store.getItem("cart");
   assert(store.set("foo", "bar"));
+  detach();
+  pulse.storage(store, { name: "Test" });
+  await store.getItem("token");
   await pulse.stop();
-  assert.equal(events.length, 3);
-  assert.equal(events[0].value, null);
+  assert.equal(events.length, 4);
+  assert.equal(events[0].value, "demo");
   assert.equal(events[1].value.count, 3);
+  assert.equal(events[2].value, "bar");
+  assert.equal(events[3].value, null);
   assert.equal(store.getItem, original);
-  assert(!JSON.stringify(events).includes("never-send"));
 });
 test("fetch mock is exact and never forwards matched requests", async (t) => {
   const url = "https://example.test/items";
@@ -567,10 +598,13 @@ test("light mode can capture Request and Response payloads without consuming eit
   assert.equal(events[0].response.body.message, "Out of stock");
   assert.equal(events[1].name, "HTTP 409");
   assert.equal(events[1].at, events[0].at);
-  assert.ok(!JSON.stringify(events).includes("unsafe"));
+  assert.equal(events[0].request.headers.authorization, "Bearer unsafe");
+  assert.equal(events[0].request.body.otp, "unsafe");
+  assert.equal(events[0].response.body.seed, "unsafe");
+  assert.equal(events[1].message, "POST " + request.url);
 });
 
-test("console error preserves context, caller stack, and cause while masking credentials", async (t) => {
+test("console error preserves object fields, caller stack and cause text", async (t) => {
   const prev = console.error;
   console.error = () => {};
   t.after(() => {
@@ -583,15 +617,17 @@ test("console error preserves context, caller stack, and cause while masking cre
   });
   console.error("Retry failed", 503);
   pulse.captureError(
-    new Error("Cannot submit", { cause: new Error("Server offline") }),
+    new Error("Cannot submit", {
+      cause: new Error("Server offline: Basic demo"),
+    }),
   );
   await pulse.stop();
   assert.match(events[0].message, /checkout Invalid input .*CART/);
   assert.ok(events[0].stack.includes("Invalid input"));
   assert.match(events[1].message, /Retry failed 503/);
   assert.match(events[1].stack, /agent.test.js/);
-  assert.match(events[2].message, /Server offline/);
-  assert.ok(!JSON.stringify(events).includes("unsafe"));
+  assert.match(events[2].message, /Server offline: Basic demo/);
+  assert.match(events[0].message, /"password":"unsafe"/);
 });
 
 test("XHR timeout preserves metadata even without an HTTP response", async (t) => {

@@ -462,7 +462,7 @@ const inspector = (() => {
     if (action === "curl") {
       const args = ["curl", "--globoff", "-X", quote(e.method)];
       for (const h of headerList(e.request?.headers))
-        if (!/authorization|cookie|content-length|token|key/i.test(h.name))
+        if (h.name.toLowerCase() !== "content-length")
           args.push("-H", quote(h.name + ": " + h.value));
       if (e.request?.body != null)
         args.push("--data-raw", quote(encode(e.request.body)));

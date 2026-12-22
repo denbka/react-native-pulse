@@ -1,5 +1,5 @@
 "use strict";
-const { body, text, secret } = require("./privacy");
+const { body, text } = require("./serialize");
 const operations = [
   "getItem",
   "getItemAsync",
@@ -46,7 +46,7 @@ const label = (x) =>
     .slice(0, 60) || "Unknown";
 const secureName = /Password|Credentials|Secure[-_ ]?Store|Keychain|Keystore/i;
 
-// Keep live data separate from the scrubbed event passed to emit and filter.
+// Keep live data separate from the history event passed to emit and filter.
 // Only ordinary key/value libraries may be queried for pre-existing entries.
 exports.liveEntries = function liveEntries(store, opts) {
   const entries = new Map();
@@ -176,9 +176,7 @@ exports.watch = function watch(store, opts, emit, now, proxy = false, record) {
             ok,
             size: !secure && typeof value === "string" ? value.length : null,
             value:
-              !secure && ok && opts.values === true && key && !secret.test(key)
-                ? body(value)
-                : null,
+              !secure && ok && opts.values === true && key ? body(value) : null,
           };
           emit(event);
         } catch {}

@@ -1,12 +1,12 @@
 "use strict";
-const { clean, text } = require("./privacy");
+const { copyValue, text } = require("./serialize");
 
 exports.capture = function capture(emit, error, source) {
   try {
     const message =
       error?.message ??
       (typeof error === "object"
-        ? JSON.stringify(clean(error))
+        ? JSON.stringify(copyValue(error))
         : String(error));
     emit({
       type: "error",
@@ -43,7 +43,7 @@ exports.observe = function observe(capture) {
     capture(
       {
         message: e.message,
-        stack: e.extraData?.rawStack || JSON.stringify(clean(e.stack)),
+        stack: e.extraData?.rawStack || JSON.stringify(copyValue(e.stack)),
       },
       e.isFatal ? "Fatal JS error" : e.name || "React Native",
     );
@@ -75,7 +75,7 @@ exports.observe = function observe(capture) {
             ? x.message
             : typeof x === "string"
               ? x
-              : JSON.stringify(clean(x)),
+              : JSON.stringify(copyValue(x)),
         )
         .join(" ");
       capture(

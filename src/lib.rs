@@ -25,7 +25,7 @@ fn standalone_agent() -> Vec<u8> {
     let mut script = String::from("'use strict';\nconst factories=Object.create(null);\n");
     for (name, src) in [
         ("preview", include_str!("../agent/preview.js")),
-        ("privacy", include_str!("../agent/privacy.js")),
+        ("serialize", include_str!("../agent/serialize.js")),
         ("network", include_str!("../agent/network.js")),
         ("errors", include_str!("../agent/errors.js")),
         ("stores", include_str!("../agent/stores.js")),

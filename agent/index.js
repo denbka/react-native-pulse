@@ -6,7 +6,7 @@ const storage = require("./storage");
 const sockets = require("./sockets");
 const stores = require("./stores");
 const previews = require("./preview");
-const { clean, text } = require("./privacy");
+const { copyValue, text } = require("./serialize");
 
 let current;
 const time = () => globalThis.performance?.now?.() ?? Date.now();
@@ -245,7 +245,7 @@ function start(options = {}) {
       changes:
         options.stateValues === false
           ? Object.keys(changes || {})
-          : clean(changes),
+          : copyValue(changes),
     });
   }
   function screen(name, ms) {
