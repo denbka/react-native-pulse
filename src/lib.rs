@@ -68,7 +68,9 @@ struct ServerState {
 }
 
 fn respond(req: Request, status: u16, mime: &str, data: Vec<u8>) {
-    let mut reply = Response::from_data(data).with_status_code(status);
+    let mut reply = Response::from_data(data)
+        .with_chunked_threshold(usize::MAX)
+        .with_status_code(status);
     for (name, value) in [
         ("Content-Type", mime),
         ("X-Content-Type-Options", "nosniff"),
@@ -507,25 +509,22 @@ impl ServerState {
                         .replace("__PULSE_VERSION__", env!("CARGO_PKG_VERSION"));
                     return respond(req, 200, "text/html; charset=utf-8", html.into_bytes());
                 }
-                "/live.js" => Some((
-                    "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/live.js"),
-                )),
-                "/i18n.js" => Some((
-                    "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/i18n.js"),
-                )),
-                "/virtual.js" => Some((
-                    "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/virtual.js"),
-                )),
-                "/inspect.js" => Some((
-                    "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/inspect.js"),
-                )),
+                // WebKit can exhaust its per-origin connections during startup.
+                // Keep one blocking dependency for the inspector and defer debugger modules.
                 "/app.js" => Some((
                     "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/app.js"),
+                    concat!(
+                        include_str!("../ui/i18n.js"),
+                        "\n",
+                        include_str!("../ui/virtual.js"),
+                        "\n",
+                        include_str!("../ui/inspect.js"),
+                        "\n",
+                        include_str!("../ui/live.js"),
+                        "\n",
+                        include_str!("../ui/app.js")
+                    )
+                    .as_bytes(),
                 )),
                 "/style.css" => {
                     Some(("text/css; charset=utf-8", include_bytes!("../ui/style.css")))
@@ -615,7 +614,11 @@ impl Inspector {
         self.server.server_addr().to_ip().unwrap().port()
     }
 
-    pub fn run(mut self) {
+    pub fn run(self) {
+        self.run_with_trace(false)
+    }
+
+    pub fn run_with_trace(mut self, trace: bool) {
         let port = self.port();
         loop {
             let next = match self.state.watches.first() {
@@ -625,7 +628,20 @@ impl Inspector {
                 None => self.server.recv().map(Some),
             };
             match next {
-                Ok(Some(req)) => self.state.serve(req, port),
+                Ok(Some(req)) => {
+                    if trace {
+                        let path = req.url().split('?').next().unwrap_or_default();
+                        eprintln!(
+                            "Smoke: serving {}",
+                            if path.starts_with("/api/") {
+                                "API"
+                            } else {
+                                path
+                            }
+                        );
+                    }
+                    self.state.serve(req, port);
+                }
                 Ok(None) => (),
                 Err(_) => break,
             }

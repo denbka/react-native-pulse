@@ -952,6 +952,18 @@ test("Health separates JS and UI samples, memory gaps and event loop delays", as
     ).status,
     200,
   );
+  const html = await (await fetch(s.address)).text();
+  assert.deepEqual(
+    [...html.matchAll(/<script defer src="([^"]+)"/g)].map((m) => m[1]),
+    ["/app.js"],
+  );
+  const script = await fetch(s.address + "/app.js");
+  const source = await script.text();
+  assert.equal(
+    Number(script.headers.get("content-length")),
+    Buffer.byteLength(source),
+  );
+  assert.doesNotThrow(() => new (require("node:vm").Script)(source));
   const h = await s.read("/health/health");
   assert.deepEqual(h.samples, [
     [1000, 42, 60],

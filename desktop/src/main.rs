@@ -182,7 +182,7 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
     )?;
     thread::Builder::new()
         .name("pulse-collector".into())
-        .spawn(move || inspector.run())?;
+        .spawn(move || inspector.run_with_trace(smoke))?;
     menu(app, &path, smoke)?;
     let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("Pulse RN")
@@ -198,6 +198,9 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
             if matches!(event.event(), tauri::webview::PageLoadEvent::Started) {
                 window.state::<hermes::Debugger>().disconnect();
                 window.state::<pulse_rn::Preview>().cancel();
+                if smoke {
+                    eprintln!("Smoke: cleared previous session");
+                }
             }
         })
         .on_new_window(|_, _| NewWindowResponse::Deny)

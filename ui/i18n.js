@@ -885,7 +885,10 @@ function useLanguage(value) {
       : value;
   locale = ["ru", "de"].includes(preferred) ? preferred : "en";
   document.documentElement.lang = locale;
-  window.__TAURI_INTERNALS__?.invoke("language", { locale }).catch(() => {});
+  if (document.readyState === "complete") syncMenu();
+}
+function syncMenu() {
+  window.__TAURI_INTERNALS__?.invoke?.("language", { locale }).catch(() => {});
 }
 function findingText(value) {
   const parts = value.split(" · ");
@@ -908,3 +911,5 @@ function findingText(value) {
   );
 }
 useLanguage(preference);
+if (document.readyState !== "complete")
+  window.addEventListener?.("load", syncMenu, { once: true });
