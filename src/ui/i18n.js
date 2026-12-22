@@ -2,6 +2,68 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Check Android devices": ["Проверить Android", "Android-Geräte prüfen"],
+  "Manual ADB command": ["Команда ADB для терминала", "Manueller ADB-Befehl"],
+  "Port {0} is free.": ["Порт {0} свободен.", "Port {0} ist frei."],
+  "Port {0} is ready. Start the development app to connect its agent.": [
+    "Порт {0} готов. Запустите отладочную сборку для подключения агента.",
+    "Port {0} ist bereit. Starte die App im Entwicklungsmodus, um den Agenten zu verbinden.",
+  ],
+  "Port {0} leads elsewhere. Check adb reverse --list. Pulse kept the existing route.":
+    [
+      "Порт {0} ведёт на другой адрес. Проверьте adb reverse --list. Pulse сохранил прежний маршрут.",
+      "Port {0} zeigt auf ein anderes Ziel. Prüfe adb reverse --list. Die bestehende Weiterleitung bleibt erhalten.",
+    ],
+  "Could not verify the port. Refresh before trying again.": [
+    "Проверить порт не удалось. Обновите список перед повторной попыткой.",
+    "Port konnte nicht bestätigt werden. Aktualisiere die Liste vor dem nächsten Versuch.",
+  ],
+  "Update Android SDK Platform-Tools to select this device.": [
+    "Чтобы выбрать это устройство, обновите Android SDK Platform-Tools.",
+    "Aktualisiere Android SDK Platform-Tools, um dieses Gerät auszuwählen.",
+  ],
+  "Unlock the phone and allow USB debugging, then refresh.": [
+    "Разблокируйте устройство, разрешите отладку по USB и обновите список.",
+    "Entsperre das Gerät, erlaube USB-Debugging und aktualisiere die Liste.",
+  ],
+  "Device offline. Reconnect it or wait for the emulator to start.": [
+    "Устройство недоступно. Подключите его заново или дождитесь запуска эмулятора.",
+    "Gerät offline. Verbinde es erneut oder warte, bis der Emulator gestartet ist.",
+  ],
+  "ADB not found. Install Android SDK Platform-Tools and reopen Pulse.": [
+    "ADB не найден. Установите Android SDK Platform-Tools и перезапустите Pulse.",
+    "ADB nicht gefunden. Installiere Android SDK Platform-Tools und starte Pulse neu.",
+  ],
+  "The device list changed. Refresh and choose a device again.": [
+    "Список устройств изменился. Обновите его и выберите устройство ещё раз.",
+    "Geräteliste hat sich geändert. Aktualisiere die Liste und wähle das Gerät erneut aus.",
+  ],
+  "ADB timed out. Check the USB connection and refresh.": [
+    "ADB не ответил вовремя. Проверьте USB-подключение и обновите список.",
+    "Zeitüberschreitung bei ADB. Prüfe die USB-Verbindung und aktualisiere die Liste.",
+  ],
+  "An Android check is in progress. Refresh in a moment.": [
+    "Проверка Android ещё идёт. Обновите список чуть позже.",
+    "Die Android-Prüfung läuft noch. Aktualisiere die Liste gleich noch einmal.",
+  ],
+  "Could not read the port. Check adb devices -l and USB permissions.": [
+    "Нет доступа к порту. Проверьте adb devices -l и разрешения USB.",
+    "Port konnte nicht geprüft werden. Prüfe adb devices -l und die USB-Berechtigungen.",
+  ],
+  "Start an emulator or connect a phone with USB debugging enabled, then refresh.":
+    [
+      "Запустите эмулятор или подключите телефон с включённой отладкой по USB и обновите список.",
+      "Starte einen Emulator oder verbinde ein Telefon mit aktivem USB-Debugging und aktualisiere die Liste.",
+    ],
+  "Forward port": ["Пробросить порт", "Port weiterleiten"],
+  "Checking Android port…": [
+    "Проверяю порт Android…",
+    "Android-Port wird geprüft…",
+  ],
+  "iOS Simulator connects directly to the local server.": [
+    "Симулятор iOS подключается к локальному серверу напрямую.",
+    "Der iOS-Simulator verbindet sich direkt mit dem lokalen Server.",
+  ],
   "Remove other Pulse imports from this entry file before uninstalling. You can still update the agent.":
     [
       "Перед удалением уберите другие импорты Pulse из точки входа. Обновить агент можно уже сейчас.",
@@ -91,10 +153,6 @@ const translations = {
   "Remove agent": ["Удалить агент", "Agent entfernen"],
   "Install agent": ["Установить агент", "Agent installieren"],
   "Update agent": ["Обновить агент", "Agent aktualisieren"],
-  "Forward the port on a connected Android device and reload the app.": [
-    "Пробросьте порт на подключённом Android-устройстве и перезагрузите приложение.",
-    "Leite den Port auf dem verbundenen Android-Gerät weiter und lade die App neu.",
-  ],
   "Use the agent in your code": [
     "Как использовать агент в коде",
     "Agent im Code verwenden",
@@ -755,10 +813,6 @@ const translations = {
   "1 · Connect the development device": [
     "1 · Подключите устройство",
     "1 · Gerät verbinden",
-  ],
-  "iOS Simulator uses the local server directly. For Android, run": [
-    "Для iOS Simulator доступен локальный сервер. Для Android выполните",
-    "Der iOS-Simulator erreicht den lokalen Server direkt. Für Android nutze",
   ],
   "For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.":
     [

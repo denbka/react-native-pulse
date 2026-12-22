@@ -881,6 +881,53 @@ dialog.wide:has(#projectSetup) {
 #projectStatus {
   margin: 16px 0;
 }
+#androidPort {
+  margin: 12px 0;
+  border-radius: 10px;
+  padding: 12px 14px 6px;
+  background: var(--rail);
+  border: 1px solid var(--border);
+}
+.androidHeader,
+.androidDevice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.androidDevice {
+  margin: 10px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.androidDevice > div {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.androidHeader span,
+#androidStatus {
+  font-size: 12px;
+  color: var(--soft);
+}
+#androidStatus:not(:empty) {
+  display: block;
+  margin-top: 10px;
+}
+#androidStatus p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.androidDevice strong {
+  color: var(--fg);
+}
+.androidDevice[data-state="ready"] strong {
+  color: var(--mint);
+}
+.androidDevice[data-state="conflict"] strong {
+  color: var(--red);
+}
 .projectTips summary {
   font-size: 13px;
   color: var(--soft);

@@ -86,14 +86,10 @@ const projectSetup = (() => {
         ${button(remove ? "keep" : "cancel", tr("Cancel"))}
         ${remove ? button("remove", tr("Remove agent"), "outline danger") : install ? button("install", tr("Install agent"), "primary") : removeAction + (p.updatable ? button("update", tr("Update agent"), "primary") : "")}
       </div>
-      ${!remove && p.installed ? next(p) : ""}`;
+      ${!remove && p.installed ? next() : ""}`;
   }
-  function next(p) {
+  function next() {
     return `<div id="projectStatus" role="status" aria-live="polite"></div>
-      <details class="projectTips">
-      <summary>Android · ADB</summary>
-      <p>${tr("Forward the port on a connected Android device and reload the app.")}</p>
-      ${code(`adb reverse tcp:${p.port} tcp:${p.port}`)}</details>
       <details class="projectTips"><summary>${tr("Use the agent in your code")}</summary>
       <p>${tr("Import the existing instance next to your entry file. Adjust the relative path in other files.")}</p>
       ${code("import { pulse } from './pulse-rn/index'")}</details>`;
@@ -179,9 +175,7 @@ const projectSetup = (() => {
           );
         } else {
           session.plan = result;
-          show(
-            `${details(result)}<h3>${tr("Agent ready")}</h3>${next(result)}`,
-          );
+          show(`${details(result)}<h3>${tr("Agent ready")}</h3>${next()}`);
         }
       } catch (error) {
         if (active === session && dialog.open) show(start(error || "io"));

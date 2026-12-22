@@ -40,7 +40,11 @@ const pulse = __DEV__ ? require('@madreir/react-native-pulse').start() : undefin
 
 ### Connect the device
 
-For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Reload the app once. You can use the Hermes debugger without installing the agent.
+The iOS Simulator connects directly. A physical iPhone needs a tunnel to the computer’s loopback interface. On Android, install Android SDK Platform-Tools and start an emulator or enable USB debugging.
+
+In a desktop build from source, choose **Connect app → Check Android devices**. Pick the model and transport number and click **Forward port**. Pulse checks the port shown in the window, keeps existing routes and verifies the result. A ready port only confirms the route. Reload the development app once and wait for **Connected**.
+
+For manual setup on one device, check `adb reverse --list` and, if the default port is free, run `adb reverse --no-rebind tcp:7391 tcp:7391`. Substitute your port if needed. With several devices, use `adb devices -l` and put `-t 3` after `adb` in both commands, replacing `3` with the target transport number. You can use the Hermes debugger without installing the agent.
 
 Select the live device and click **Light** at the top. In **Recording**, choose **Inspect** for request bodies and re-renders or **Profile** for component timing and references. Click **Apply**, wait for the agent to confirm, then repeat the action. The same session keeps recording. When a panel shows an inactive source, **Set up recording** opens the editor with that source selected for review. You can also change individual switches, [narrow the recording](agent/README.md#choose-a-recording-mode) or restore the app defaults.
 

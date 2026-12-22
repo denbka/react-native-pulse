@@ -1108,6 +1108,7 @@ function help(install = nativeDebugger ? "project" : "npm") {
     dialog(
       tr("Connect your app"),
       `${tabs}<section id="projectSetup"></section>
+      ${androidPort.panel()}
       <div class="projectLinks">
       ${visible("plugins") ? `<button class="link" data-nav="plugins">${icon("plugins", 15)}${tr("Browse integrations")}</button>` : ""}
       ${visible("debugger") ? `<button class="link" data-nav="debugger">${icon("debugger", 16)}${tr("Debug Hermes without the agent")}</button>` : ""}
@@ -1125,8 +1126,8 @@ function help(install = nativeDebugger ? "project" : "npm") {
     ${!local ? `<p class="note">${tr("Standalone matches this inspector. Older npm agents may start in Inspect and require code changes to switch modes.")}</p>` : ""}
     ${code(local ? "curl -fsS " + location.origin + "/pulse-rn.js -o pulse-rn.js && curl -fsS " + location.origin + "/pulse-rn.d.ts -o pulse-rn.d.ts" : "npm install -D @madreir/react-native-pulse")}
     <h3>${tr("1 · Connect the development device")}</h3>
-    <p>${tr("iOS Simulator uses the local server directly. For Android, run")}</p>
-    ${code("adb reverse tcp:" + location.port + " tcp:" + location.port)}
+    <p>${tr("iOS Simulator connects directly to the local server.")}</p>
+    ${androidPort.panel()}
     <h3>${tr("2 · Start once in the entry file")}</h3>
     ${code(`const pulse = __DEV__ ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start(${location.port === "7391" ? "" : "{ endpoint: '" + location.origin + "' }"}) : undefined`)}
     <p>${tr("Reload once and select your device. Open Recording to switch from Light to Inspect or Profile without a reload.")}</p>
@@ -1414,6 +1415,7 @@ async function click(e) {
   if (d.screenToggle) return changeScreens(d.screenToggle);
   if (d.inspect || d.jump || d.trace || d.zoom)
     return inspector.click(d, button);
+  if (d.android) return androidPort.click(d);
   if (d.install) {
     help(d.install);
     return;

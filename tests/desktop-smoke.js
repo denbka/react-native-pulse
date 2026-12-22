@@ -255,6 +255,20 @@
     stage("checking connection help");
     find("#top [data-action=help]").click();
     const help = find("#dialog[open]");
+    stage("checking the Android port on a simulated ADB device");
+    find("#androidPort [data-android=list]").click();
+    (await ready("#androidPort [data-android=connect]")).click();
+    await ready("#androidPort [data-state=ready]");
+    find("#androidPort [data-android=list]").click();
+    await ready("#androidPort [data-state=ready]");
+    if (
+      find("#androidPort [data-android=connect]") ||
+      !find("#androidPort").textContent.includes("Test Android · #8") ||
+      !find("#androidPort").textContent.includes(
+        `adb reverse --no-rebind tcp:${location.port} tcp:${location.port}`,
+      )
+    )
+      throw Error("Android port not confirmed");
     stage("previewing the sample RN entry and cancelling");
     const project = (name) => ready(`#projectSetup [data-project="${name}"]`);
     (await project("pick")).click();
