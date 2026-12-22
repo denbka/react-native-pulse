@@ -1,9 +1,8 @@
 "use strict";
-const observeRenders = require("./renders");
-const observeNetwork = require("./network");
+const capture = require("./capture");
+const recorders = require("./recorders");
 const errors = require("./errors");
 const storage = require("./storage");
-const sockets = require("./sockets");
 const stores = require("./stores");
 const previews = require("./preview");
 const { copyValue, text } = require("./serialize");
@@ -16,27 +15,37 @@ const label = (s) =>
     .replace(/[\x00-\x1f\x7f]/g, " ")
     .slice(0, 60) || "Unknown";
 
-function deviceLabel() {
+function appInfo() {
   try {
     if (globalThis.navigator?.product === "ReactNative") {
       const { NativeModules, Platform } = require("react-native");
       const info = NativeModules?.RNDeviceInfo;
-      return (
-        info?.getDeviceNameSync?.() ||
-        Platform.constants.Model ||
-        Platform.constants.interfaceIdiom ||
-        Platform.OS
-      );
+      return {
+        device:
+          info?.getDeviceNameSync?.() ||
+          info?.model ||
+          Platform.constants?.Model ||
+          Platform.constants?.interfaceIdiom ||
+          Platform.OS,
+        app: info?.bundleId,
+        build: [
+          info?.appName,
+          info?.appVersion,
+          info?.buildNumber && "(" + info.buildNumber + ")",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
     }
   } catch {}
-  return "React Native";
+  return {};
 }
 
-function start(options = {}) {
+function start(local = {}) {
   if (current) return current;
-  const mode = options.mode || "inspect";
-  if (mode === "light")
-    options = { renders: false, bodies: false, stateValues: false, ...options };
+  const options = { ...local, ...capture.resolve(local, null) };
+  const dev = typeof __DEV__ === "undefined" || __DEV__;
+  const info = dev ? appInfo() : {};
   const startTime = time();
   const endpoint = (options.endpoint || "http://127.0.0.1:7391").replace(
     /\/$/,
@@ -44,12 +53,20 @@ function start(options = {}) {
   );
   const session = {
     id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
-    build: label(options.build || "Development"),
-    device: label(options.device || deviceLabel()),
+    build: label(options.build || info.build || "Development"),
+    device: label(options.device || info.device || "React Native"),
     source: "rn",
   };
   const transport = globalThis.fetch?.bind(globalThis);
-  const preview = previews(endpoint, transport, session.id, () => stopped);
+  const preview = previews(
+    endpoint,
+    transport,
+    session.id,
+    () => stopped,
+    options,
+  );
+  const controlled = preview.enabled && options.desktop !== false;
+  const app = options.appId ?? info.app;
   const headers = {
     "Content-Type": "application/json",
     "X-Pulse-Presence": "1",
@@ -61,11 +78,55 @@ function start(options = {}) {
   )
     headers["X-Pulse-Device"] = options.deviceId;
   let lastContact = 0,
-    pinging;
-  async function handleReply(response) {
+    pinging,
+    requested = 0,
+    lastReply = 0,
+    applied = 0,
+    override = false,
+    acknowledge = false,
+    hooks;
+  function configure(revision, profile) {
+    Object.assign(options, capture.resolve(local, profile));
+    preview.changed();
+    const missing = hooks.sync();
+    applied = revision;
+    override = !!profile;
+    if (controlled) {
+      headers["X-Pulse-Capture"] = JSON.stringify({
+        v: 1,
+        app:
+          typeof app === "string" && /^[a-zA-Z0-9._-]{1,160}$/.test(app)
+            ? app
+            : null,
+        applied,
+        mode: options.mode,
+        enabled: capture.flags.filter((key) => options[key]),
+        locked: capture.restrictions(local),
+        missing,
+        mocks: !!options.allowMocks,
+      });
+    }
+  }
+  async function handleReply(response, serial) {
     if (!response.json || (!options.allowMocks && !preview.enabled)) return;
     try {
       const reply = await response.json();
+      if (stopped) return;
+      if (controlled && serial > lastReply) {
+        lastReply = serial;
+        const change = reply.capture;
+        if (
+          change &&
+          Number.isSafeInteger(change.revision) &&
+          change.revision >= 0 &&
+          change.revision !== applied &&
+          (change.profile === null || capture.valid(change.profile))
+        ) {
+          configure(change.revision, change.profile);
+          // Acknowledge even if the new profile disables every event source.
+          acknowledge = true;
+        }
+      }
       if (options.allowMocks && Object.hasOwnProperty.call(reply, "mock"))
         mock = reply.mock;
       if (preview.enabled && reply.preview)
@@ -79,6 +140,7 @@ function start(options = {}) {
       : null;
     const timeout = controller && setTimeout(() => controller.abort(), 1500);
     try {
+      const serial = ++requested;
       const result = await transport(
         endpoint + "/api/v1/presence" + (disconnect ? "/" + session.id : ""),
         {
@@ -90,7 +152,7 @@ function start(options = {}) {
       );
       if (result.ok) {
         lastContact = time();
-        if (!disconnect) await handleReply(result);
+        if (!disconnect) await handleReply(result, serial);
       }
     } catch {
     } finally {
@@ -123,7 +185,8 @@ function start(options = {}) {
     };
   }
   function emit(event, timestamp = time()) {
-    if (stopped) return;
+    if (stopped || (event.type === "storage" && !options.storageHistory))
+      return;
     if (queue.length >= 512) {
       dropped++;
       return;
@@ -194,6 +257,7 @@ function start(options = {}) {
         : null;
       const timeout = controller && setTimeout(() => controller.abort(), 3000);
       try {
+        const serial = ++requested;
         const response = await transport(endpoint + "/api/v1/events", {
           method: "POST",
           headers,
@@ -208,7 +272,7 @@ function start(options = {}) {
         if (!response.ok) throw new Error("Rejected");
         lastContact = time();
         retryAt = 0;
-        await handleReply(response);
+        await handleReply(response, serial);
       } catch {
         retryAt = time() + 1000;
         dropped += parts.length;
@@ -233,7 +297,11 @@ function start(options = {}) {
     errors.capture(emit, err, source);
     if (source === "Fatal JS error") void flush();
   };
+  function automaticError(err, source) {
+    if (options.errors) captureError(err, source);
+  }
   function state(plugin, name, changes) {
+    if (!options.stateHistory) return;
     if (stopped || queue.length >= 512) {
       dropped++;
       return;
@@ -287,7 +355,7 @@ function start(options = {}) {
     },
     transitionEnd: (e) => {
       if (!e.data?.closing) transitions.get(route.key)?.();
-      if (e.data?.closing && mode === "profile") checkpoint(route.name);
+      if (e.data?.closing && options.mode === "profile") checkpoint(route.name);
       transitions.delete(route.key);
     },
     beforeRemove: () => {
@@ -416,7 +484,7 @@ function start(options = {}) {
         (plugin, event, data) =>
           state(label(name) + " / " + plugin, event, data),
         register,
-        options.errors !== false ? captureError : null,
+        automaticError,
         (plugin, read) => preview.state(label(name) + " / " + plugin, read),
       );
     },
@@ -430,12 +498,7 @@ function start(options = {}) {
         ? Promise.resolve(null)
         : storage.snapshot("keystore", provider, options, emit);
     },
-    ...stores(
-      state,
-      register,
-      options.errors !== false ? captureError : null,
-      preview.state,
-    ),
+    ...stores(state, register, automaticError, preview.state),
     async stop() {
       if (stopped) return;
       stopped = true;
@@ -455,7 +518,7 @@ function start(options = {}) {
       await presence(true);
     },
   };
-  if (typeof __DEV__ !== "undefined" && !__DEV__) {
+  if (!dev) {
     stopped = true;
     const noop = () => {};
     for (const key of [
@@ -474,125 +537,36 @@ function start(options = {}) {
     return api;
   }
   current = api;
-  if (options.network !== false)
-    register(
-      observeNetwork(emit, time, { ...options, endpoint, getMock: () => mock }),
-    );
-  if (options.sockets) register(sockets(emit, options));
-  if (options.errors !== false) register(errors.observe(captureError));
-  if (options.renders !== false) {
-    let remove;
-    try {
-      remove = observeRenders(
-        emit,
-        options.include,
-        mode === "profile" && (options.profileComponent || true),
-      );
-    } catch {}
-    if (remove) register(remove);
-    else
-      captureError(
-        "React DevTools hook unavailable. Start after React Native initializes in a dev build.",
-        "Inspector",
-      );
+  Object.assign(options, { endpoint, getMock: () => mock });
+  hooks = recorders(
+    options,
+    emit,
+    captureError,
+    time,
+    heap,
+    session,
+    startTime,
+  );
+  register(hooks.stop);
+  configure(0, null);
+
+  function ping() {
+    acknowledge = false;
+    pinging = presence().finally(() => {
+      pinging = null;
+    });
   }
-  let raf,
-    frames = 0,
-    last,
-    started = false;
-  function frame() {
-    if (stopped) return;
-    const t = time();
-    if (!started) {
-      started = true;
-      let timing;
-      try {
-        timing = globalThis.performance?.rnStartupTiming;
-      } catch {}
-      if (
-        Number.isFinite(timing?.endTime) &&
-        Number.isFinite(timing?.startTime) &&
-        timing.endTime > timing.startTime
-      ) {
-        emit({
-          type: "startup",
-          kind: "RN startup",
-          ms: timing.endTime - timing.startTime,
-        });
-      } else {
-        emit({
-          type: "startup",
-          kind: "Agent to first RAF",
-          ms: t - startTime,
-        });
-      }
-      last = t;
-    } else {
-      frames++;
-      if (t - last >= 1000) {
-        const memory = heap();
-        if (t - last < 5000)
-          emit({ type: "sample", memory, fps: (1000 * frames) / (t - last) });
-        frames = 0;
-        last = t;
-      }
-    }
-    raf = globalThis.requestAnimationFrame(frame);
-  }
-  if (globalThis.requestAnimationFrame && options.samples !== false) {
-    raf = globalThis.requestAnimationFrame(frame);
-    register(() => globalThis.cancelAnimationFrame?.(raf));
-  }
-  if (options.thread ?? (mode !== "light" && options.samples !== false)) {
-    let previous = time(),
-      lastSignal = -Infinity;
-    const monitor = setInterval(() => {
-      const now = time(),
-        lag = now - previous - 100;
-      previous = now;
-      const at =
-        lag >= 50 && lag < 5000
-          ? emit(
-              {
-                type: "metric",
-                plugin: "JS thread",
-                name: "Event loop delay",
-                value: lag,
-                unit: "ms",
-              },
-              now,
-            )
-          : undefined;
-      // Metro installs this binding only for the desktop profiler. Use the same
-      // clock reading as the metric, independent of HTTP batching and retries.
-      try {
-        const signal = globalThis.__pulseRNCPU;
-        if (
-          typeof signal === "function" &&
-          (at != null || now - lastSignal >= 1500)
-        ) {
-          lastSignal = now;
-          signal(
-            JSON.stringify({
-              id: session.id,
-              now,
-              at,
-              ms: at == null ? undefined : lag,
-            }),
-          );
-        }
-      } catch {
-        // A detached inspector must never affect the JS timer.
-      }
-    }, 100);
-    register(() => clearInterval(monitor));
-  }
+  if (controlled) ping();
   // Normal batches renew the connection. Only idle agents need a heartbeat.
   const heartbeat = setInterval(() => {
-    if (!stopped && !pinging && !sending && time() - lastContact >= 2200)
-      pinging = presence().finally(() => {
-        pinging = null;
-      });
+    if (stopped) return;
+    const idle = time() - lastContact;
+    if (override && idle >= 7000) {
+      // Do not keep a heavy desktop profile running after Pulse closes.
+      lastReply = requested;
+      configure(0, null);
+    }
+    if (!pinging && !sending && (acknowledge || idle >= 2200)) ping();
   }, 1250);
   register(() => clearInterval(heartbeat));
   return api;

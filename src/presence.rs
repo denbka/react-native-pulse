@@ -1,4 +1,6 @@
+use crate::capture::{Capture, Status};
 use crate::model::{Session, Source};
+use crate::store::Store;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -14,6 +16,7 @@ struct Device {
     seen: Instant,
     timeout: Duration,
     connected: bool,
+    capture: Option<Capture>,
     created: u64,
     revision: u64,
 }
@@ -63,6 +66,11 @@ impl Devices {
         }
         let (created, revision) = recording.unwrap_or_default();
         let timeout = Duration::from_secs(if fast { 7 } else { 15 });
+        let capture = self
+            .devices
+            .get_mut(&key)
+            .filter(|device| device.session == *session)
+            .and_then(|device| device.capture.take());
         self.devices.insert(
             key,
             Device {
@@ -70,11 +78,38 @@ impl Devices {
                 seen: now,
                 timeout,
                 connected: true,
+                capture,
                 created,
                 revision,
             },
         );
     }
+    pub fn report_capture(&mut self, id: &str, status: Status, store: &Store, reply: &mut Value) {
+        let Some((key, device)) = self
+            .devices
+            .iter_mut()
+            .find(|(_, d)| d.session.id == id && d.session.source == Source::Rn && d.active())
+        else {
+            return;
+        };
+        match &mut device.capture {
+            Some(capture) => capture.update(status, reply),
+            None => {
+                let capture = Capture::connect(key.clone(), status, store);
+                capture.initial_reply(reply);
+                device.capture = Some(capture);
+            }
+        }
+    }
+
+    pub fn capture(&mut self, id: &str) -> Option<&mut Capture> {
+        self.devices
+            .values_mut()
+            .find(|d| d.session.id == id && d.active())?
+            .capture
+            .as_mut()
+    }
+
     pub fn disconnect(&mut self, id: &str) {
         for device in self.devices.values_mut().filter(|d| d.session.id == id) {
             device.connected = false;
@@ -104,8 +139,12 @@ impl Devices {
                 .into_iter()
                 .map(|(key, d)| {
                     let s = &d.session;
-                    json!({"key":key,"id":s.id,"device":s.device,"source":s.source,"build":s.build,
-             "active":d.active(),"created":d.created,"revision":d.revision})
+                    let mut row = json!({"key":key,"id":s.id,"device":s.device,"source":s.source,"build":s.build,
+             "active":d.active(),"created":d.created,"revision":d.revision});
+                    if let Some(capture) = &d.capture {
+                        row["capture"] = capture.summary();
+                    }
+                    row
                 })
                 .collect(),
         )

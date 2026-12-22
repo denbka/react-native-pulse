@@ -19,6 +19,7 @@ function capture(t, options = {}, respond) {
     return { ok: true };
   };
   const pulse = start({
+    mode: "inspect",
     samples: false,
     errors: false,
     network: false,

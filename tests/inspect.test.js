@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 
 function healthPage(source = "rn", desktop = false) {
-  const script = ["i18n", "virtual", "cpu", "inspect", "live", "app"]
+  const script = ["i18n", "virtual", "cpu", "inspect", "live", "capture", "app"]
     .map((file) => fs.readFileSync("src/ui/" + file + ".js", "utf8"))
     .join("\n");
   const context = vm.createContext({

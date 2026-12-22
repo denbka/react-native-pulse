@@ -38,7 +38,7 @@ exports.observe = function observe(capture) {
     globalThis.RN$registerExceptionListener(onException);
     listenerInstalled = true;
   }
-  activeListener = (e) => {
+  const listener = (e) => {
     if (handling) return;
     capture(
       {
@@ -57,12 +57,9 @@ exports.observe = function observe(capture) {
       handling = false;
     }
   };
-  if (previous && utils.setGlobalHandler) utils.setGlobalHandler(handler);
   const onReject = (event) => capture(event.reason, "Unhandled rejection");
   const onError = (event) =>
     capture(event.error ?? event.message, "Uncaught error");
-  globalThis.addEventListener?.("unhandledrejection", onReject);
-  globalThis.addEventListener?.("error", onError);
   const original = console.error;
   function wrapped(...args) {
     if (handling || (listenerInstalled && globalThis.RN$inExceptionHandler?.()))
@@ -90,13 +87,33 @@ exports.observe = function observe(capture) {
       handling = false;
     }
   }
-  console.error = wrapped;
-  return () => {
-    activeListener = null;
-    if (console.error === wrapped) console.error = original;
-    if (utils?.getGlobalHandler?.() === handler)
-      utils.setGlobalHandler(previous);
-    globalThis.removeEventListener?.("unhandledrejection", onReject);
-    globalThis.removeEventListener?.("error", onError);
-  };
+  function stop() {
+    if (activeListener === listener) activeListener = null;
+    try {
+      if (console.error === wrapped) console.error = original;
+    } catch {}
+    try {
+      if (utils?.getGlobalHandler?.() === handler)
+        utils.setGlobalHandler(previous);
+    } catch {}
+    for (const [type, fn] of [
+      ["unhandledrejection", onReject],
+      ["error", onError],
+    ]) {
+      try {
+        globalThis.removeEventListener?.(type, fn);
+      } catch {}
+    }
+  }
+  try {
+    activeListener = listener;
+    if (previous && utils.setGlobalHandler) utils.setGlobalHandler(handler);
+    globalThis.addEventListener?.("unhandledrejection", onReject);
+    globalThis.addEventListener?.("error", onError);
+    console.error = wrapped;
+    return stop;
+  } catch (error) {
+    stop();
+    throw error;
+  }
 };

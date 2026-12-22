@@ -24,27 +24,33 @@ npm install --save-dev @madreir/react-native-pulse
 import type { Agent } from '@madreir/react-native-pulse'
 
 export const pulse: Agent | undefined = __DEV__
-  ? require('@madreir/react-native-pulse').start({
-      mode: 'light',
-      build: 'dev',
-      device: 'iOS Simulator',
-    })
+  ? require('@madreir/react-native-pulse').start()
   : undefined
 ```
 
-4. Put `import './inspector'` first in your entry file. Use your own device name and build label. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Reload your app and choose the device at the top of Pulse RN.
+4. Put `import './inspector'` first in your entry file. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Reload once and choose the device at the top of Pulse RN.
 
 Start the agent once. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**.
 
 ## Choose a recording mode
 
-- `light` collects startup, available JS samples, request metadata and errors.
-- `inspect` adds renders, request and response bodies, state values and JS delays.
-- `profile` adds timing details for component updates.
+Click **Light** next to the live device to open **Recording**. Choose a preset, adjust the switches and click **Apply**. Wait for the agent to confirm. Changes affect future events in the same session. To undo the change, choose **Use app defaults**.
 
-The device picker follows the latest recording for each device. Set `device` to a recognizable name. If two devices share a name, pass a different stable `deviceId` on each, such as a locally generated random string. Avoid hardware identifiers. An idle agent sends a small heartbeat. Calling `await pulse.stop()` also marks it disconnected.
+| Preset | What it records |
+| --- | --- |
+| Light (default) | Startup, JS FPS and available heap samples, HTTP(S) metadata, errors and action names from connected adapters |
+| Inspect | Light plus renders, request and response bodies, state change values and JS delays |
+| Profile | Inspect plus component costs and reference changes |
 
-For HTTP debugging with light mode, set `bodies: true` and repeat the request. Pulse captures supported fetch and XHR headers and small text or JSON payloads. Binary and oversized bodies are omitted. Inspect a failed request in Timeline to see the response when available. JavaScript errors include their messages and available stacks.
+WebSocket is opt-in in every preset. Enable it before opening a new socket. To narrow a recording, enter comma-separated names (`App, *Screen, Cart*`), URL fragments to skip (case insensitive) or live state paths (`Redux.ui.theme, Cart.items.#.name`). A path matches a leaf. Use `*` for one segment and `#` for a numeric index. Restricting paths turns off state values in Timeline. Empty desktop filters keep the app's own limits.
+
+Recording control requires a matching agent and desktop, `__DEV__ === true` and HTTP on `127.0.0.1` or `localhost`. With older versions use `start({ mode: 'light' })` and reload after edits. To keep control in the app, set `desktop: false`. App options supply initial values. Explicit capture switches set to `false`, a required `httpOnly: true` and app filters stay in force. Only the app can allow fetch mocks with `allowMocks: true`.
+
+**Remember** saves preferences on the computer for this app and device. An existing RNDeviceInfo native module can supply the bundle ID, build and device label. No extra dependency is required. If the ID is unavailable, the settings last one session unless you pass `appId` (e.g. `com.example.shop`). Uncheck **Remember** and apply, or reset, to remove saved preferences. On reload the agent starts with the app defaults until it receives the saved settings.
+
+The device picker follows the latest recording for each device. Set `device` to a recognizable name. If two devices share a name, pass a different stable `deviceId` on each, such as a locally generated random string. Avoid hardware identifiers. An idle agent sends a small heartbeat. After seven seconds without contact the next heartbeat check restores app defaults until Pulse reconnects. Calling `await pulse.stop()` also marks it disconnected.
+
+For HTTP debugging in Light, enable **HTTP and socket bodies** and repeat the request. Pulse captures supported fetch and XHR headers and small text or JSON payloads. Binary and oversized bodies are omitted. Inspect a failed request in Timeline to see the response when available. JavaScript errors include their messages and available stacks.
 
 With `pulse.redux` installed as middleware, Timeline includes synchronous exceptions from downstream middleware and reducers, Redux Toolkit rejected actions and actions flagged with `error: true` or an Error object. The Redux error entry contains the action type and available error message and stack. It omits the action payload. Dispatch keeps its original result or exception. Use `errors: false` to disable automatic error reporting.
 
@@ -58,7 +64,9 @@ Set `bodies: false` and `stateValues: false` to omit bodies and state change val
 
 Open **State** to inspect connected Redux, Zustand and other stores. Use `pulse.scope('Cart')` to distinguish instances. For custom stores register `pulse.inspectState('Cart', () => store.getState())`. For MobX, pass a snapshot reader as the second argument to `pulse.mobx(spy, () => toJS(store))`.
 
-Update the agent and desktop app together. **State** and **Storage** open with every branch expanded in all recording modes. Live trees require `__DEV__` and a local HTTP loopback connection. The desktop receives unredacted data in memory. Use test data only. Live snapshots stay out of SQLite and exports.
+**State** and **Storage** expand the available branches. Live trees require `__DEV__` and a local HTTP loopback connection. The desktop receives unredacted data in memory. Use test data only. Live snapshots stay out of SQLite and exports.
+
+Use `liveState: false` or `liveStorage: false` to block the corresponding tree, and `dangerAccess: false` to block live Keychain and Keystore values. Restrict state leaves with `statePaths: ['Redux.ui.theme', 'Cart.items.#.name']`. An empty app list blocks all state readers. The legacy `allowStatePath(path)` predicate runs before visiting each property. For an app-owned storage view, supply `previewEntries: () => ({theme: readTheme()})` to the storage adapter. This replaces automatic enumeration. Only return test data.
 
 **Storage** expands JSON objects and arrays inside stored strings. Click the stars to reveal one value. Click it again to hide it. Values hide when they change or the window loses focus.
 
@@ -74,7 +82,7 @@ Use a unique name per library. Ordinary stores with `getAllKeys` and a supported
 
 ## Find slow JavaScript functions
 
-Update the desktop app and agent together. Run a Hermes development build with Metro and enable the agent's JS timer using `thread: true` or the default settings of `inspect` or `profile` mode.
+Run a Hermes development build with Metro and enable **JS delays** in **Recording**. Inspect and Profile enable this timer by default.
 
 1. In **Memory & FPS → JS event loop delays**, turn on **Auto CPU profiling** and select the Metro target running this session. Sampling starts after Pulse verifies the session. It adds overhead and is off by default.
 2. Reproduce the delay. Pulse samples continuously while enabled so it can inspect the code running before the timer fired. For delays from 50 ms to under 5 seconds, click the CPU percentage to see up to five functions and their call stacks. The percentage is the share of samples in the delayed part of the interval. Pauses, idle time and gaps between profiles can limit what the samples explain.

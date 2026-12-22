@@ -1,0 +1,285 @@
+"use strict";
+
+const capturePanel = (() => {
+  const title = (mode) => mode[0].toUpperCase() + mode.slice(1);
+  function device() {
+    const d = currentDevice();
+    return online && autoSelect && d?.active && d.source === "rn" ? d : null;
+  }
+
+  function button(long = false) {
+    const d = device();
+    if (!d || (!long && !d.capture)) return "";
+    const label = tr("Recording");
+    const mode = d.capture ? title(d.capture.mode) : "";
+    const text = long
+      ? label
+      : `<span class="captureLabel">${label} · </span>${mode}`;
+    const hint = d.capture?.pending ? tr("Waiting for the agent…") : label;
+    return `<button data-action="capture" class="captureButton${d.capture?.pending ? " pending" : ""}" title="${hint}" aria-label="${label} ${mode}">${icon("settings", 15)}<span>${text}</span></button>`;
+  }
+
+  function groups() {
+    return [
+      [
+        tr("Performance"),
+        [
+          ["samples", tr("Startup and FPS")],
+          ["memory", tr("JS heap")],
+          ["thread", tr("JS delays")],
+          ["renders", tr("Re-renders")],
+          ["errors", tr("Automatic errors")],
+        ],
+      ],
+      [
+        tr("Network"),
+        [
+          ["network", "Fetch / XHR"],
+          ["httpOnly", tr("Only HTTP and HTTPS")],
+          ["sockets", "WebSocket"],
+          ["bodies", tr("HTTP and socket bodies")],
+        ],
+      ],
+      [
+        tr("State"),
+        [
+          ["stateHistory", tr("Actions in Timeline")],
+          ["stateValues", tr("Values in Timeline")],
+          ["liveState", tr("Live state tree")],
+        ],
+      ],
+      [
+        tr("Storage"),
+        [
+          ["storageHistory", tr("Operations in Timeline")],
+          ["liveStorage", tr("Live storage tree")],
+          ["secureStorage", tr("Live Keychain and Keystore")],
+        ],
+      ],
+    ];
+  }
+  function filters(profile) {
+    const field = (key, label, placeholder) =>
+      `<label>${label}<input type="text" name="${key}" value="${esc(profile[key].join(", "))}" placeholder="${placeholder}" autocomplete="off"></label>`;
+    return `<details class="captureFilters" ${profile.components.length || profile.excludeUrls.length || profile.statePaths.length ? "open" : ""}>
+      <summary>${tr("Recording filters")}</summary>
+      <p>${tr("Separate entries with commas. Empty fields allow everything the app permits.")}</p>
+      ${field("components", tr("Component names"), "App, *Screen, Cart*")}
+      ${field("excludeUrls", tr("Skip URLs containing"), "/analytics, /metrics")}
+      ${field("statePaths", tr("Live state paths"), "Redux.ui.theme, Cart.items.#.name")}
+      <small>${tr("Use * at the ends of names. In paths, * matches one segment and # a numeric index. Paths disable values in Timeline.")}</small>
+    </details>`;
+  }
+  function message(info, status) {
+    if (info.revision !== status.applied) return tr("Waiting for the agent…");
+    return tr("Active · {0}", title(status.mode));
+  }
+  function render(d, info) {
+    const { status } = info;
+    const profile = info.profile || {
+      ...captureSchema.preset(status.mode),
+      enabled: status.enabled,
+    };
+    const labels = new Map(groups().flatMap(([, items]) => items));
+    const locked = (key) => status.locked.includes(key);
+    const item = ([key, label]) =>
+      `<label class="captureToggle">${label}${locked(key) ? icon("keychain", 13) : ""}<input type="checkbox" role="switch" name="${key}" ${locked(key) ? "disabled" : ""}></label>`;
+    dialog(
+      tr("Recording"),
+      `
+      <form id="captureForm" data-session="${esc(d.id)}">
+        <div class="captureTarget"><span>${esc(d.build)} · ${esc(deviceName(d))}</span></div>
+        <div class="captureModes">${captureSchema.modes
+          .map(
+            (mode) =>
+              `<button type="button" data-preset="${mode}"><strong>${title(mode)}</strong><small>${
+                {
+                  light: tr("Requests and timing"),
+                  inspect: tr("Bodies, renders and state"),
+                  profile: tr("Render costs and references"),
+                }[mode]
+              }</small></button>`,
+          )
+          .join("")}</div>
+        <div class="captureGroups">${groups()
+          .map(
+            ([name, items]) =>
+              `<section><h3>${name}</h3>${items.map(item).join("")}</section>`,
+          )
+          .join("")}</div>
+        ${status.locked.length ? `<small class="captureLocks">${icon("keychain", 13)} ${tr("Locked by the app. Its filters always apply.")}</small>` : ""}
+        <small class="captureMissing"></small>
+        ${filters(profile)}
+        <p>${tr("Only new events change. Reopen sockets to capture them. Use test data. Values are not redacted.")}</p>
+        ${status.app ? `<label class="captureRemember"><input type="checkbox" name="remember" ${info.remember ? "checked" : ""}>${tr("Remember for {0} on this device", esc(status.app))}</label>` : `<small>${tr("This session only. Set appId to remember settings across reloads.")}</small>`}
+        <div class="captureActions">
+          <small role="status">${message(info, status)}</small>
+          <button type="button" class="link" data-reset>${tr("Use app defaults")}</button>
+          <span class="space"></span>
+          <button type="button" data-action="close" class="outline">${tr("Done")}</button>
+          <button class="primary" type="submit">${tr("Apply")}</button>
+        </div>
+      </form>`,
+      true,
+    );
+    const form = $("#captureForm");
+    const field = (key) => form.elements.namedItem(key);
+    const list = (key) =>
+      field(key)
+        .value.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    const note = form.querySelector('[role="status"]');
+    const close = form.querySelector('[data-action="close"]');
+    const apply = form.querySelector('[type="submit"]');
+    const reset = form.querySelector("[data-reset]");
+    const missing = form.querySelector(".captureMissing");
+    let mode,
+      initial,
+      busy = false,
+      stale = false;
+    function draft() {
+      return {
+        mode,
+        enabled: captureSchema.flags.filter((key) => field(key).checked),
+        components: list("components"),
+        excludeUrls: list("excludeUrls"),
+        statePaths: list("statePaths"),
+      };
+    }
+    const remember = () => !!field("remember")?.checked;
+    function updateActions() {
+      const dirty =
+        JSON.stringify(draft()) !== initial || remember() !== info.remember;
+      close.textContent = dirty ? tr("Cancel") : tr("Done");
+      apply.disabled = busy || stale || !dirty;
+      reset.disabled = busy || stale || !info.profile;
+    }
+    function limitations() {
+      const paths = list("statePaths").length;
+      field("stateValues").disabled =
+        !!paths || locked("stateValues") || !field("stateHistory").checked;
+      if (field("stateValues").disabled) field("stateValues").checked = false;
+      updateActions();
+    }
+    function choose(next) {
+      mode = next.mode;
+      for (const b of form.querySelectorAll("[data-preset]"))
+        b.setAttribute("aria-pressed", String(b.dataset.preset === mode));
+      for (const key of captureSchema.flags)
+        field(key).checked = (locked(key) ? status : next).enabled.includes(
+          key,
+        );
+      limitations();
+    }
+    function showMissing(items) {
+      missing.textContent = items.length
+        ? tr(
+            "Unavailable in this runtime · {0}",
+            items.map((k) => labels.get(k)).join(", "),
+          )
+        : "";
+    }
+    showMissing(status.missing);
+    choose(profile);
+    initial = JSON.stringify(draft());
+    updateActions();
+    form.oninput = limitations;
+    for (const b of form.querySelectorAll("[data-preset]"))
+      b.onclick = () => choose(captureSchema.preset(b.dataset.preset));
+    form.dataset.revision = String(info.revision);
+    form.updateStatus = (next) => {
+      if (next.revision < info.revision) return;
+      if (next.revision !== info.revision) {
+        note.textContent = tr("Settings changed. Reopen Recording.");
+        stale = true;
+        updateActions();
+        return;
+      }
+      note.textContent = next.pending
+        ? tr("Waiting for the agent…")
+        : tr("Active · {0}", title(next.mode));
+      showMissing(next.missing);
+    };
+    async function save(useDefaults) {
+      if (busy || stale || (!useDefaults && apply.disabled)) return;
+      const next = draft();
+      if (!useDefaults && !captureSchema.valid(next)) {
+        note.textContent = tr(
+          "Use up to 32 entries of 160 characters per filter.",
+        );
+        return;
+      }
+      if (device()?.id !== d.id) return;
+      busy = true;
+      updateActions();
+      const path = "/capture/" + d.id;
+      try {
+        const saved = await get(
+          useDefaults ? path + "?revision=" + info.revision : path,
+          useDefaults
+            ? { method: "DELETE" }
+            : {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  revision: info.revision,
+                  remember: remember(),
+                  profile: next,
+                }),
+              },
+        );
+        if (device()?.id !== d.id) return;
+        previewPanel.clear();
+        if (form.isConnected && $("#dialog").open) {
+          if (useDefaults) {
+            $("#dialog").close();
+            toast(tr("Waiting for the agent…"));
+          } else {
+            info = saved;
+            stale = false;
+            initial = JSON.stringify(next);
+            form.dataset.revision = String(info.revision);
+            note.textContent = message(saved, saved.status);
+          }
+        }
+        await load(true);
+      } catch {
+        note.textContent = tr(
+          "Could not save. Check the connection and reopen Recording.",
+        );
+      } finally {
+        busy = false;
+        updateActions();
+      }
+    }
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      void save(false);
+    };
+    reset.onclick = () => void save(true);
+  }
+
+  async function open() {
+    const d = device();
+    if (!d?.capture) {
+      dialog(
+        tr("Recording"),
+        `<p>${tr("Connect a compatible development agent on localhost and follow its live session.")}</p><button class="primary" data-action="help">${tr("Connect app")}</button>`,
+      );
+      return;
+    }
+    const info = await get("/capture/" + d.id);
+    if (device()?.id === d.id) render(d, info);
+  }
+  function sync() {
+    const form = $("#dialog[open] #captureForm");
+    if (!form) return;
+    const d = device();
+    if (form.dataset.session !== d?.id || !d.capture) {
+      $("#dialog").close();
+      toast(tr("The live session changed. Reopen Recording."));
+    } else form.updateStatus(d.capture);
+  }
+  return { button, open, sync, device };
+})();

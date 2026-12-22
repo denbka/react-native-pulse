@@ -4,17 +4,24 @@ module.exports = function sockets(emit, options) {
   const WS = globalThis.WebSocket;
   if (!WS) return;
   let active = true;
+  function ignored(url) {
+    try {
+      return options.ignoreURL?.(url);
+    } catch {
+      return true;
+    }
+  }
   class InspectedWebSocket extends WS {
     constructor(url, ...args) {
       super(url, ...args);
       const address = text(url).slice(0, 2048);
       if (
-        options.ignoreURL?.(String(url)) ||
+        ignored(String(url)) ||
         /\/(hot|message|inspector\/device)\?/.test(address)
       )
         return;
       this.pulseRecord = (direction, value) => {
-        if (active)
+        if (active && !ignored(address))
           emit({
             type: "socket",
             url: address,

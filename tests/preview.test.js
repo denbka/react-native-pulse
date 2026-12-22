@@ -15,6 +15,7 @@ function preview(t, options = {}) {
     versions = new Set();
   global.fetch = async (url, params) => {
     versions.add(params.headers["X-Pulse-Inspect"]);
+    if (url.includes("/presence")) return { ok: true };
     if (url.endsWith("/preview")) {
       responses.push(JSON.parse(params.body));
       return { ok: true };

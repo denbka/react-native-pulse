@@ -89,13 +89,17 @@ exports.liveEntries = function liveEntries(store, opts) {
     }
   }
 
+  function clear() {
+    entries.clear();
+    defaultService = "default";
+  }
   const observed = () => Object.fromEntries(entries);
   if (
     (opts.area && opts.area !== "storage") ||
     secureName.test(opts.name) ||
     typeof store.getAllKeys !== "function"
   )
-    return { read: observed, record };
+    return { read: observed, record, clear };
 
   // Capture the original methods before watch wraps them. Inspector reads
   // must not generate new operations in the app's Timeline.
@@ -105,7 +109,7 @@ exports.liveEntries = function liveEntries(store, opts) {
     getItem ? [getItem] : [getString, getNumber, getBoolean]
   ).filter((get) => typeof get === "function");
   if (typeof multiGet !== "function" && !getters.length)
-    return { read: observed, record };
+    return { read: observed, record, clear };
   async function readKey(key) {
     for (const get of getters) {
       try {
@@ -127,7 +131,7 @@ exports.liveEntries = function liveEntries(store, opts) {
       return observed();
     }
   }
-  return { read, record };
+  return { read, record, clear };
 };
 
 exports.watch = function watch(store, opts, emit, now, proxy = false, record) {

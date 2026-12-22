@@ -88,17 +88,44 @@ function readXHR(xhr, done) {
 
 module.exports = function observeNetwork(emit, now, options) {
   const restore = [];
-  function patch(target, key, make) {
-    const original = target[key],
-      wrapper = make(original);
-    target[key] = wrapper;
-    restore.push(() => {
-      if (target[key] === wrapper) target[key] = original;
-    });
+  function stop() {
+    active = false;
+    for (const undo of restore.reverse()) {
+      try {
+        undo();
+      } catch {}
+    }
   }
+  function patch(target, key, make) {
+    try {
+      const original = target[key],
+        wrapper = make(original);
+      target[key] = wrapper;
+      restore.push(() => {
+        if (target[key] === wrapper) target[key] = original;
+      });
+    } catch (error) {
+      // A frozen runtime API can reject a later hook. Undo the earlier ones.
+      stop();
+      throw error;
+    }
+  }
+  let active = true;
   const enabled = (url) =>
-    !url.startsWith(options.endpoint + "/") && !options.ignoreURL?.(url);
-  const capture = options.bodies !== false;
+    active &&
+    !url.startsWith(options.endpoint + "/") &&
+    (!options.httpOnly || /^https?:\/\//i.test(url)) &&
+    !options.ignoreURL?.(url);
+  function report(event, at) {
+    if (!active || !enabled(event.url)) return;
+    if (!options.bodies) {
+      for (const part of [event.request, event.response]) {
+        part.body = null;
+        part.bodyState = "disabled";
+      }
+    }
+    emit(event, at);
+  }
   let inFetch = false;
   const proto = globalThis.XMLHttpRequest?.prototype;
   if (proto) {
@@ -139,7 +166,8 @@ module.exports = function observeNetwork(emit, now, options) {
         function (data) {
           const req = requests.get(this);
           if (!req) return original.apply(this, arguments);
-          const started = now();
+          const started = now(),
+            capture = options.bodies;
           let ended = false,
             failure;
           const failed = (event) => {
@@ -152,6 +180,7 @@ module.exports = function observeNetwork(emit, now, options) {
               this.removeEventListener("loadend", complete);
               for (const type of ["abort", "error", "timeout"])
                 this.removeEventListener(type, failed);
+              if (!active) return;
               const finished = now(),
                 ms = finished - started;
               const status = this.status || 0;
@@ -162,7 +191,7 @@ module.exports = function observeNetwork(emit, now, options) {
                 );
               } catch {}
               const send = (value) =>
-                emit(
+                report(
                   {
                     type: "network",
                     method: req.method,
@@ -171,7 +200,7 @@ module.exports = function observeNetwork(emit, now, options) {
                     ms,
                     request: payload(
                       headers(req.headers),
-                      capture ? body(data) : null,
+                      capture && options.bodies ? body(data) : null,
                       capture,
                     ),
                     response: {
@@ -184,7 +213,7 @@ module.exports = function observeNetwork(emit, now, options) {
                   finished,
                 );
               if (err) send(text(err));
-              else if (!capture) send(null);
+              else if (!capture || !options.bodies) send(null);
               else
                 try {
                   readXHR(this, send);
@@ -224,7 +253,8 @@ module.exports = function observeNetwork(emit, now, options) {
             watch = enabled(url);
           } catch {}
           if (!watch) return original.apply(this, arguments);
-          const started = now();
+          const started = now(),
+            capture = options.bodies;
           const rule = options.getMock();
           const mocked =
             rule &&
@@ -241,12 +271,13 @@ module.exports = function observeNetwork(emit, now, options) {
           }
           const finish = (response, error) => {
             try {
+              if (!active) return;
               const finished = now(),
                 ms = finished - started,
                 status = response?.status || 0;
               const h = headers(response?.headers);
               const send = (requestValue, responseValue) =>
-                emit(
+                report(
                   {
                     type: "network",
                     method: init?.method || input?.method || "GET",
@@ -269,6 +300,7 @@ module.exports = function observeNetwork(emit, now, options) {
               const responseValue = error
                 ? text(error)
                 : !capture ||
+                    !options.bodies ||
                     status === 204 ||
                     status === 304 ||
                     (init?.method || input?.method) === "HEAD"
@@ -333,5 +365,5 @@ module.exports = function observeNetwork(emit, now, options) {
         },
     );
   }
-  return () => restore.reverse().forEach((fn) => fn());
+  if (restore.length) return stop;
 };

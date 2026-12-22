@@ -105,7 +105,9 @@ impl Preview {
             // v1 secure readers required a separate user opt-in. Never run
             // those callbacks automatically when a tab opens or refreshes.
             if matches!(req.area.as_str(), "keychain" | "keystore") {
-                let _ = req.reply.try_send(json!({"stores":[],"off":true}));
+                let _ = req
+                    .reply
+                    .try_send(json!({"stores":[],"off":true,"legacy":true}));
                 slot.request = None;
                 return;
             }
@@ -220,7 +222,7 @@ mod tests {
             assert_eq!(heartbeat, json!({}));
             assert_eq!(
                 worker.join().unwrap().unwrap(),
-                json!({"stores":[],"off":true})
+                json!({"stores":[],"off":true,"legacy":true})
             );
         }
     }

@@ -1718,3 +1718,216 @@ pre {
 [data-kind="storage"] .tag {
   color: #f5bc65;
 }
+
+.captureButton {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 7px;
+  min-height: 31px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--fg);
+}
+.captureButton svg,
+.captureActions [role="status"] {
+  color: var(--mint);
+}
+.captureButton:hover {
+  border-color: var(--mint);
+}
+.captureButton.pending svg,
+.captureMissing {
+  color: #ebc185;
+}
+.screenSettings .captureButton {
+  margin-bottom: 16px;
+}
+dialog.wide:has(#captureForm) {
+  max-width: min(94vw, 710px);
+}
+dialog:has(#captureForm) .dcontent {
+  max-height: calc(94vh - 74px);
+  padding-block: 14px 0;
+  scroll-padding-bottom: 86px;
+}
+.captureTarget,
+.captureActions,
+.captureRemember,
+.captureLocks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.captureTarget {
+  justify-content: space-between;
+  color: var(--soft);
+  font-size: 13px;
+}
+.captureTarget span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1080px) {
+  .captureLabel {
+    display: none;
+  }
+}
+.captureModes {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 14px 0;
+}
+.captureModes button {
+  cursor: pointer;
+  padding: 12px;
+  display: block;
+  border: 1px solid var(--line);
+  text-align: left;
+  border-radius: 9px;
+  background: var(--rail);
+  white-space: normal;
+}
+.captureModes button:hover {
+  border-color: var(--soft);
+}
+.captureModes small {
+  margin-top: 4px;
+  color: var(--soft);
+}
+.captureModes [aria-pressed="true"] {
+  background: #63e9b710;
+  border-color: #63e9b7aa;
+}
+.captureModes [aria-pressed="true"] strong {
+  color: var(--mint);
+}
+.captureGroups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 32px;
+}
+.captureGroups section {
+  border: 0;
+}
+.captureGroups h3 {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  margin: 4px 0 6px;
+}
+.captureToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-height: 31px;
+  cursor: pointer;
+}
+.captureToggle:has(:disabled) {
+  cursor: default;
+  color: var(--muted);
+}
+.captureToggle input {
+  margin: 0 0 0 auto;
+  flex: none;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 31px;
+  height: 18px;
+  border-radius: 15px;
+  cursor: inherit;
+  background: #505763;
+  padding: 3px;
+  border: 0;
+}
+.captureToggle input::before {
+  content: "";
+  display: block;
+  background: var(--fg);
+  border-radius: 50%;
+  height: 12px;
+  width: 12px;
+}
+.captureToggle input:checked {
+  background: var(--mint);
+}
+.captureToggle input:checked::before {
+  background: var(--bg);
+  transform: translateX(13px);
+}
+.captureToggle input:disabled {
+  opacity: 0.55;
+}
+.captureLocks,
+.captureMissing:not(:empty) {
+  margin-top: 8px;
+}
+.captureRemember {
+  font-size: 13px;
+}
+.captureRemember input {
+  accent-color: var(--mint);
+  margin: 0;
+}
+.captureFilters {
+  border-block: 1px solid var(--line);
+  margin: 12px 0;
+  padding: 11px 0;
+  font-size: 13px;
+}
+.captureFilters summary {
+  cursor: pointer;
+  color: var(--mint);
+}
+.captureFilters label {
+  display: grid;
+  grid-template-columns: 35% minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.captureFilters input {
+  min-width: 0;
+  font: 12px var(--mono);
+  background: var(--rail);
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.captureActions {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.captureActions [role="status"] {
+  width: 100%;
+}
+.captureActions :disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 640px) {
+  .captureGroups,
+  .captureFilters label {
+    grid-template-columns: 1fr;
+  }
+  .captureActions {
+    flex-wrap: wrap;
+  }
+  .captureActions .link {
+    white-space: normal;
+  }
+  .captureModes button {
+    padding: 8px;
+  }
+  #top .captureButton span,
+  #top .primary {
+    display: none;
+  }
+}

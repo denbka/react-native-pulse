@@ -18,7 +18,7 @@ function stringCost(value) {
   return value.length * (/[\x00-\x1f\ud800-\udfff]/.test(value) ? 6 : 3);
 }
 
-function tree(value, storage, budget, seen = new Set()) {
+function tree(value, storage, budget, seen, allow, path) {
   if (storage && typeof value === "string" && /^\s*(?:\{|\[)/.test(value)) {
     try {
       value = JSON.parse(value);
@@ -57,6 +57,8 @@ function tree(value, storage, budget, seen = new Set()) {
   try {
     for (const prop in value) {
       if (!Object.prototype.hasOwnProperty.call(value, prop)) continue;
+      const next = allow && [...path, prop];
+      if (allow && !allow(next)) continue;
       budget.left -= 96 + stringCost(prop);
       if (budget.left < 0) {
         budget.limited = true;
@@ -66,9 +68,17 @@ function tree(value, storage, budget, seen = new Set()) {
       try {
         // Never invoke an app getter, method or toJSON during inspection.
         const field = Object.getOwnPropertyDescriptor(value, prop);
+        if (
+          allow &&
+          field &&
+          "value" in field &&
+          (!field.value || typeof field.value !== "object") &&
+          !allow(next, true)
+        )
+          continue;
         child =
           field && "value" in field
-            ? tree(field.value, storage, budget, seen)
+            ? tree(field.value, storage, budget, seen, allow, next)
             : { value: "[accessor]" };
       } catch {
         child = { value: "[unavailable]" };
@@ -81,13 +91,24 @@ function tree(value, storage, budget, seen = new Set()) {
   return node;
 }
 
-module.exports = function previews(endpoint, transport, id, isStopped) {
+module.exports = function previews(
+  endpoint,
+  transport,
+  id,
+  isStopped,
+  options,
+) {
   const enabled =
     typeof __DEV__ !== "undefined" &&
     __DEV__ === true &&
     /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(endpoint);
   const sources = new Map();
   let current = 0;
+  function allowed(area) {
+    if (area === "state") return options.liveState;
+    if (area === "storage") return options.liveStorage;
+    return options.secureStorage;
+  }
   function add(area, name, reader) {
     if (!enabled || isStopped() || typeof reader.read !== "function")
       return none;
@@ -102,12 +123,16 @@ module.exports = function previews(endpoint, transport, id, isStopped) {
     }
     if (reader.record)
       remove.record = (method, args, value) =>
-        source.reader?.record(method, args, value);
+        allowed(area) && source.reader?.record(method, args, value);
     return remove;
   }
   const state = (name, read) => add("state", name, { read });
   function storage(store, opts) {
     if (!enabled) return none;
+    const area = opts.area || "storage";
+    if (area !== "storage" && options.dangerAccess === false) return none;
+    if (opts.previewEntries)
+      return add(area, opts.name || "Storage", { read: opts.previewEntries });
     return add(
       opts.area || "storage",
       opts.name || "Storage",
@@ -125,8 +150,15 @@ module.exports = function previews(endpoint, transport, id, isStopped) {
     const serial = ++current;
     const budget = { left: maxBytes - 1024 };
     const data = { stores: [] };
+    if (!allowed(area)) data.off = true;
     for (const source of sources.values()) {
-      if (area !== source.area) continue;
+      if (data.off || area !== source.area) continue;
+      if (
+        area === "state" &&
+        options.allowStore &&
+        !options.allowStore(source.name)
+      )
+        continue;
       budget.left -= 128 + stringCost(source.name);
       if (budget.left < 0) {
         budget.limited = true;
@@ -147,7 +179,22 @@ module.exports = function previews(endpoint, transport, id, isStopped) {
             : result;
         if (isStopped() || serial !== current) return;
         if (!source.reader) continue;
-        item.root = tree(value, area !== "state", budget);
+        const path = [source.name];
+        const allow = area === "state" && options.allowStatePath;
+        if (
+          allow &&
+          (!value || typeof value !== "object") &&
+          (!allow(path) || !allow(path, true))
+        )
+          continue;
+        item.root = tree(
+          value,
+          area !== "state",
+          budget,
+          new Set(),
+          allow,
+          path,
+        );
       } catch {
         item.unavailable = true;
       } finally {
@@ -181,6 +228,11 @@ module.exports = function previews(endpoint, transport, id, isStopped) {
     state,
     storage,
     send,
+    changed() {
+      current++;
+      for (const source of sources.values())
+        if (!allowed(source.area)) source.reader?.clear?.();
+    },
     clear() {
       current++;
       for (const source of sources.values()) source.remove();

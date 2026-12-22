@@ -5,11 +5,7 @@ import * as Keychain from "react-native-keychain";
 import * as SecureStore from "expo-secure-store";
 
 export const pulse: Agent | undefined = __DEV__
-  ? require("@madreir/react-native-pulse").start({
-      mode: "light",
-      build: "dev",
-      device: Platform.OS,
-    })
+  ? require("@madreir/react-native-pulse").start()
   : undefined;
 
 const area = Platform.OS === "ios" ? "keychain" : "keystore";

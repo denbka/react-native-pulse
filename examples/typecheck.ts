@@ -16,3 +16,13 @@ pulse.use(({metric})=>metric('Image cache','Hits',42));
 pulse.inspectState('Preferences', () => ({theme: 'dark'}));
 const settings = pulse.observeStorage({getItemAsync: async (key: string) => key}, {name: 'Settings', area: 'keychain'});
 void settings.getItemAsync('theme');
+
+const managed = start();
+managed.storage({}, {name: "Metadata", methods: [], previewEntries: () => ({theme: "sample"})});
+const limited: import("../agent").Options = {
+  appId: "example.cart",
+  statePaths: ["Redux.cart.items.#.count"],
+  dangerAccess: false,
+  allowStatePath: path => !path.includes("billing"),
+};
+void limited;

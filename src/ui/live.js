@@ -9,6 +9,7 @@ const previewPanel = (() => {
     online &&
     currentDevice()?.source === "rn" &&
     currentDevice().active &&
+    !currentDevice().capture?.pending &&
     !document.hidden;
   const call = (area, id, expanded) =>
     nativeDebugger("preview", { area, id, expanded });
@@ -20,10 +21,16 @@ const previewPanel = (() => {
     last.node.replaceChildren();
   }
   function status(a, stores, limited) {
+    if (currentDevice()?.capture?.pending && autoSelect)
+      return tr("Waiting for the agent…");
     if (!allowed()) return tr("Available in a live desktop session.");
     if (a.error)
       return tr("No live response. Check the agent version and connection.");
     if (!a.data) return tr("Waiting for the agent…");
+    if (a.data.off && !a.data.legacy)
+      return tr(
+        "Live inspection is off for this source. Check Recording and app permissions.",
+      );
     if (a.data.off)
       return a.view === "state"
         ? tr("Live state is disabled in the agent.")

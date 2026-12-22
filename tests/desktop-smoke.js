@@ -236,7 +236,6 @@
     )
       throw Error("Agent command");
     find("#dialog [data-install=standalone]").click();
-    find("#dialog [data-mode=profile]").click();
     if (
       !help.textContent.includes(location.origin + "/pulse-rn.js") ||
       !help.textContent.includes("require('./pulse-rn')")
@@ -245,9 +244,72 @@
     find("#dialog [data-install=npm]").click();
     if (
       !help.textContent.includes("require('@madreir/react-native-pulse')") ||
-      !help.textContent.includes("mode: 'profile'")
+      !help.textContent.includes(".start(") ||
+      help.textContent.includes("mode:")
     )
       throw Error("npm example");
+    find("#dialog [data-action=close]").click();
+    stage("checking desktop recording controls");
+    const agent = {
+      v: 1,
+      applied: 0,
+      mode: "light",
+      app: "smoke.test",
+      enabled: ["network", "errors"],
+      locked: ["stateValues"],
+      missing: [],
+      mocks: false,
+    };
+    async function contact() {
+      const result = await fetch("/api/v1/presence", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Pulse-Capture": JSON.stringify(agent),
+        },
+        body: JSON.stringify({
+          id: "smoke",
+          build: "Test",
+          device: "Test",
+          source: "rn",
+        }),
+      });
+      if (!result.ok) throw Error("Agent heartbeat failed");
+      return (await result.json()).capture;
+    }
+    await contact();
+    (await ready('#top [data-action="capture"]')).click();
+    const inspect = await ready('#captureForm [data-preset="inspect"]');
+    const apply = find("#captureForm [type=submit]");
+    if (!apply.disabled) throw Error("No changes to save");
+    inspect.click();
+    if (apply.disabled) throw Error("Mode change ignored");
+    if (
+      !find("#captureForm [name=bodies]").checked ||
+      !find("#captureForm [name=stateValues]").disabled ||
+      find("#captureForm [name=stateValues]").checked
+    )
+      throw Error("App restrictions not enforced");
+    find("#captureForm [name=components]").value = "App, *Screen";
+    find("#captureForm [type=submit]").click();
+    await ready("#top .captureButton.pending");
+    const capture = await contact();
+    if (
+      capture?.profile.mode !== "inspect" ||
+      capture.profile.components.join(",") !== "App,*Screen" ||
+      !capture.profile.enabled.includes("bodies") ||
+      capture.profile.enabled.includes("stateValues")
+    )
+      throw Error("Invalid profile");
+    Object.assign(agent, {
+      applied: capture.revision,
+      mode: "inspect",
+      enabled: capture.profile.enabled,
+    });
+    if (await contact()) throw Error("Agent acknowledgement ignored");
+    const active = await ready("#top .captureButton:not(.pending)");
+    if (!active.textContent.includes("Inspect"))
+      throw Error("Wrong recording mode");
     find("#dialog [data-action=close]").click();
     find("#rail [data-nav=timeline]").click();
     stage("waiting for network events");

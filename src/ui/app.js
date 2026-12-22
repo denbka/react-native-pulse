@@ -221,6 +221,7 @@ function settings() {
             `<option value="${id}" ${id === preference ? "selected" : ""}>${tr(name)}</option>`,
         )
         .join("")}</select></label>
+      ${capturePanel.button(true)}
       <div class="settingsTitle"><h2>${tr("Visible screens")}</h2><button class="link" data-action="show-all">${tr("Show all")}</button></div>
       <p>${tr("Choose which screens to show on this device. Recording continues for hidden screens.")}</p>
       <div class="settingsGroups"><div>${group("Workspace")}${group("Developer")}</div>${group("Inspector")}</div>
@@ -301,7 +302,7 @@ function shell() {
   $("#top").innerHTML =
     `<button class="icon" data-action="menu" aria-label="${tr("Toggle sidebar")}">${icon("panel")}</button>
     <span class="divider"></span><span class="crumb">${tr("Workspace")} ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
-    ${deviceButton()}${connectionStatus()}
+    ${deviceButton()}${connectionStatus()}${capturePanel.button()}
     ${report || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}${tr("Connect app")}</button>` : ""}`;
 }
 
@@ -348,7 +349,7 @@ const translatedHints = () => ({
   renders: tr(
     "Use Inspect or Profile mode and interact with a component to see its updates.",
   ),
-  socket: tr("Enable sockets in the agent and open a WebSocket connection."),
+  socket: tr("Enable WebSocket in Recording, then open a new connection."),
   state: tr("Connect a state manager to the agent and trigger a state change."),
   storage: tr(
     "Connect a storage library to the agent and perform a read or write.",
@@ -919,7 +920,7 @@ function networkPart(e, key) {
       : `<p>${!request && !e.status ? tr("No HTTP response received.") : tr("No headers recorded.")}</p>`;
   let content;
   if (part.bodyState === "disabled")
-    content = `<p>${tr("Body capture is off. Start the agent with bodies: true and repeat the request.")}</p>`;
+    content = `<p>${tr("No body was recorded. Enable bodies in Recording and repeat the request.")}</p>`;
   else if (part.body != null && part.body !== "")
     content = code(
       typeof part.body === "string"
@@ -1093,7 +1094,7 @@ async function component(name) {
   );
   await populate();
 }
-function help(mode = "light", install = "npm") {
+function help(install = "npm") {
   const local = install === "standalone";
   dialog(
     tr("Connect your app"),
@@ -1104,12 +1105,11 @@ function help(mode = "light", install = "npm") {
     <h3>${tr("1 · Connect the development device")}</h3>
     <p>${tr("iOS Simulator uses the local server directly. For Android, run")}</p>
     ${code("adb reverse tcp:" + location.port + " tcp:" + location.port)}
-    <h3>${tr("2 · Select a capture mode")}</h3>
-    <div class="seg">${["light", "inspect", "profile"].map((k) => `<button data-mode="${k}" class="${mode === k ? "active" : ""}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>
-    <p>${mode === "light" ? tr("Startup, FPS, JS heap, errors and HTTP metadata. No render inspection or request bodies by default.") : mode === "inspect" ? tr("Adds component renders, JS delays, request bodies and state values.") : tr("Adds reference comparisons and estimated self time. Restrict profileComponent to your target.")}</p>
-    ${code(`const pulse = __DEV__\n  ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start({\n    mode: '${mode}', build: 'v1.0.0'${mode === "profile" ? ",\n    profileComponent: name => name.startsWith('Product')" : ""}${location.port === "7391" ? "" : ",\n    endpoint: '" + location.origin + "'"}\n  })\n  : undefined`)}
-    <p>${tr("Reload the app and select its device above. For devices with the same name, give each a different stable deviceId. Find previous recordings in Sessions. The server stores local development data in SQLite.")}</p>
-    <h3>${tr("3 · Add screen timings")}</h3>
+    <h3>${tr("2 · Start once in the entry file")}</h3>
+    ${code(`const pulse = __DEV__ ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start(${location.port === "7391" ? "" : "{ endpoint: '" + location.origin + "' }"}) : undefined`)}
+    <p>${tr("Reload once and select your device. Open Recording to switch from Light to Inspect or Profile without a reload.")}</p>
+    ${capturePanel.button(true)}
+    <h3>${tr("Optional · Screen timings")}</h3>
     <p>${tr("For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.")}</p>
     ${code("<Stack.Navigator screenListeners={pulse?.screenListeners}>")}
     <p>${tr("Use test data only. Pulse RN does not mask tokens or passwords. Even in light mode, URLs, headers and errors can expose credentials in recordings and exports.")}</p>
@@ -1135,9 +1135,12 @@ async function load(fresh = false) {
     ]);
     if (n !== generation) return;
     const signature = (items) =>
-      JSON.stringify(items.map((d) => [d.key, d.id, d.active, d.build]));
+      JSON.stringify(
+        items.map((d) => [d.key, d.id, d.active, d.build, d.capture]),
+      );
     const last = signature(devices),
       previousKey = deviceKey;
+    const previousCapture = currentDevice()?.capture;
     devices = list;
     if (
       !currentDevice() ||
@@ -1155,6 +1158,15 @@ async function load(fresh = false) {
     cpuPanel.checkSession(currentDevice());
     if (statusChanged) {
       shell();
+      capturePanel.sync();
+      const capture = currentDevice()?.capture;
+      if (
+        previousCapture?.revision !== capture?.revision ||
+        previousCapture?.pending !== capture?.pending
+      ) {
+        previewPanel.clear();
+        previewPanel.mount();
+      }
       if ($("#devices")) $("#devices").innerHTML = deviceOptions();
     }
     if (view === "debugger") {
@@ -1187,6 +1199,7 @@ async function load(fresh = false) {
         $("#dialog[open]") &&
         !$("#devices") &&
         !$(".screenSettings") &&
+        !$("#captureForm") &&
         !$("#dialog [data-install]")
       )
         $("#dialog").close();
@@ -1360,12 +1373,9 @@ async function click(e) {
   if (d.screenToggle) return changeScreens(d.screenToggle);
   if (d.inspect || d.jump || d.trace || d.zoom)
     return inspector.click(d, button);
-  if (d.mode || d.install) {
+  if (d.install) {
     const top = $(".dcontent").scrollTop;
-    help(
-      d.mode || $("#dialog [data-mode].active")?.dataset.mode,
-      d.install || $("#dialog [data-install].active")?.dataset.install,
-    );
+    help(d.install);
     $(".dcontent").scrollTop = top;
     return;
   }
@@ -1421,6 +1431,8 @@ async function click(e) {
       autoSelect = true;
       polling = true;
       return load(true);
+    case "capture":
+      return capturePanel.open();
     case "settings":
       document.body.classList.remove("open");
       settings();

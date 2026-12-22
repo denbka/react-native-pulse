@@ -123,15 +123,13 @@ function profileDetail(fiber, ms) {
     self_ms: self == null ? null : Math.max(0, self),
   };
 }
-module.exports = function observeRenders(emit, include, profile) {
+module.exports = function observeRenders(emit, include, profile, tracker) {
   const hook = globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__;
   if (!hook || typeof hook.onCommitFiberRoot !== "function") return null;
   const original = hook.onCommitFiberRoot;
-  const ids = new WeakMap();
-  let instanceId = 0,
-    commit = 0;
+  const { ids } = tracker;
   function observe(root) {
-    commit++;
+    const commit = ++tracker.commit;
     const pending = [root.current];
     while (pending.length) {
       const fiber = pending.pop();
@@ -145,7 +143,7 @@ module.exports = function observeRenders(emit, include, profile) {
       if (!name || (include && !include(name))) continue;
       const prev = fiber.alternate;
       const instance =
-        ids.get(fiber) || (prev && ids.get(prev)) || ++instanceId;
+        ids.get(fiber) || (prev && ids.get(prev)) || ++tracker.instance;
       ids.set(fiber, instance);
       const duration = fiber.actualDuration;
       const ms = duration >= 0 && fiber.actualStartTime >= 0 ? duration : null;

@@ -2,6 +2,127 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  Recording: ["Запись", "Aufnahme"],
+  Performance: ["Производительность", "Leistung"],
+  "Startup and FPS": ["Запуск и FPS", "Start und FPS"],
+  "JS delays": ["Задержки JS", "JS-Verzögerungen"],
+  "Automatic errors": ["Сбор ошибок", "Fehler automatisch erfassen"],
+  "Only HTTP and HTTPS": ["Только HTTP и HTTPS", "Nur HTTP und HTTPS"],
+  "HTTP and socket bodies": [
+    "Тела HTTP и сообщений WebSocket",
+    "HTTP- und WebSocket-Inhalte",
+  ],
+  "Actions in Timeline": ["Действия в ленте", "Aktionen in der Zeitachse"],
+  "Values in Timeline": ["Значения в ленте", "Werte in der Zeitachse"],
+  "Live state tree": ["Текущее состояние", "Aktueller Zustandsbaum"],
+  "Operations in Timeline": ["Операции в ленте", "Vorgänge in der Zeitachse"],
+  "Live storage tree": ["Содержимое хранилищ", "Aktuelle Speichereinträge"],
+  "Live Keychain and Keystore": [
+    "Значения Keychain и Keystore",
+    "Werte aus Keychain und Keystore",
+  ],
+  "Recording filters": ["Фильтры записи", "Aufnahmefilter"],
+  "Separate entries with commas. Empty fields allow everything the app permits.":
+    [
+      "Перечислите значения через запятую. Пустое поле оставляет только ограничения приложения.",
+      "Einträge durch Kommas trennen. Bei leeren Feldern gelten nur die Vorgaben der App.",
+    ],
+  "Component names": ["Имена компонентов", "Komponentennamen"],
+  "Skip URLs containing": [
+    "Пропускать URL с текстом",
+    "URLs mit diesem Text auslassen",
+  ],
+  "Live state paths": [
+    "Пути в текущем состоянии",
+    "Pfade im aktuellen Zustand",
+  ],
+  "Use * at the ends of names. In paths, * matches one segment and # a numeric index. Paths disable values in Timeline.":
+    [
+      "В начале или конце имени можно поставить *. В пути * заменяет один сегмент, а # — числовой индекс. При выборе путей значения состояния в ленте не сохраняются.",
+      "Bei Namen ist * am Anfang und Ende möglich. In Pfaden steht * für ein Segment und # für einen numerischen Index. Pfadfilter deaktivieren Zustandswerte in der Zeitachse.",
+    ],
+  "Requests and timing": ["Запросы и замеры", "Anfragen und Messwerte"],
+  "Bodies, renders and state": [
+    "Тела, рендеры и состояние",
+    "Inhalte, Renderings und Zustand",
+  ],
+  "Render costs and references": [
+    "Стоимость рендера и ссылки",
+    "Renderzeiten und Referenzen",
+  ],
+  "Locked by the app. Its filters always apply.": [
+    "Заблокировано приложением. Его фильтры действуют всегда.",
+    "Von der App gesperrt. Ihre Filter gelten immer.",
+  ],
+  "Only new events change. Reopen sockets to capture them. Use test data. Values are not redacted.":
+    [
+      "Настройки действуют на новые события. Для записи WebSocket откройте соединение заново. Используйте тестовые данные, значения не маскируются.",
+      "Gilt für neue Ereignisse. Öffne WebSockets erneut. Nutze Testdaten, die Werte werden nicht maskiert.",
+    ],
+  "Remember for {0} on this device": [
+    "Запомнить для {0} на этом устройстве",
+    "Für {0} auf diesem Gerät speichern",
+  ],
+  "This session only. Set appId to remember settings across reloads.": [
+    "Только для этой сессии. Чтобы запомнить настройки после перезагрузки, укажите appId.",
+    "Nur für diese Sitzung. Gib appId an, um die Einstellungen über Neustarts hinweg zu speichern.",
+  ],
+  "Use app defaults": [
+    "Сбросить до настроек приложения",
+    "App-Vorgaben wiederherstellen",
+  ],
+  "Active · {0}": ["Действует · {0}", "Aktiv · {0}"],
+  "Unavailable in this runtime · {0}": [
+    "В этой среде недоступно · {0}",
+    "In dieser Umgebung nicht verfügbar · {0}",
+  ],
+  "Settings changed. Reopen Recording.": [
+    "Настройки изменились. Снова откройте «Запись».",
+    "Einstellungen geändert. Öffne „Aufnahme“ erneut.",
+  ],
+  "Use up to 32 entries of 160 characters per filter.": [
+    "На фильтр допускается до 32 значений по 160 символов.",
+    "Pro Filter sind bis zu 32 Einträge mit je 160 Zeichen möglich.",
+  ],
+  "Could not save. Check the connection and reopen Recording.": [
+    "Не удалось сохранить. Проверьте соединение и снова откройте «Запись».",
+    "Speichern fehlgeschlagen. Prüfe die Verbindung und öffne „Aufnahme“ erneut.",
+  ],
+  "Connect a compatible development agent on localhost and follow its live session.":
+    [
+      "Подключите совместимый агент в отладочной сборке через localhost и откройте текущую сессию.",
+      "Verbinde einen kompatiblen Entwicklungsagenten über localhost und öffne die Live-Sitzung.",
+    ],
+  "The live session changed. Reopen Recording.": [
+    "Текущая сессия сменилась. Снова откройте «Запись».",
+    "Die Live-Sitzung hat sich geändert. Öffne „Aufnahme“ erneut.",
+  ],
+  "Live inspection is off for this source. Check Recording and app permissions.":
+    [
+      "Просмотр текущих данных отключён. Проверьте настройки записи и ограничения приложения.",
+      "Live-Ansicht für diese Quelle deaktiviert. Prüfe die Aufnahme und die App-Vorgaben.",
+    ],
+  "2 · Start once in the entry file": [
+    "2 · Запустите один раз в точке входа",
+    "2 · Einmal in der Einstiegsdatei starten",
+  ],
+  "Reload once and select your device. Open Recording to switch from Light to Inspect or Profile without a reload.":
+    [
+      "Перезагрузите приложение один раз и выберите устройство. В разделе «Запись» переключайтесь с Light на Inspect или Profile без перезапуска.",
+      "Lade die App einmal neu und wähle dein Gerät. Wechsle unter „Aufnahme“ von Light zu Inspect oder Profile, ohne erneut zu laden.",
+    ],
+  "Optional · Screen timings": [
+    "Дополнительно · Время открытия экранов",
+    "Optional · Ladezeiten von Ansichten",
+  ],
+  "Enable WebSocket in Recording, then open a new connection.": [
+    "Включите WebSocket в разделе «Запись» и откройте новое соединение.",
+    "Aktiviere WebSocket unter „Aufnahme“ und öffne eine neue Verbindung.",
+  ],
+  "No body was recorded. Enable bodies in Recording and repeat the request.": [
+    "Тело не записано. Включите запись тел в разделе «Запись» и повторите запрос.",
+    "Kein Inhalt erfasst. Aktiviere Inhalte unter „Aufnahme“ und wiederhole die Anfrage.",
+  ],
   "Average JS FPS": ["Средний JS FPS", "Ø JS FPS"],
   "Average UI FPS": ["Средний UI FPS", "Ø UI FPS"],
   "Latest sample": ["Последний замер", "Letzte Messung"],
@@ -144,6 +265,7 @@ const translations = {
   Developer: ["Разработка", "Entwicklung"],
   Inspector: ["Инспектор", "Inspektor"],
   Done: ["Готово", "Fertig"],
+  Cancel: ["Отмена", "Abbrechen"],
   "Keep at least one screen visible.": [
     "Оставьте хотя бы один экран.",
     "Mindestens eine Ansicht muss sichtbar bleiben.",
@@ -201,10 +323,6 @@ const translations = {
       "Выберите режим Inspect или Profile и вызовите обновление компонента.",
       "Wähle Inspect oder Profile und löse ein Komponenten-Update aus.",
     ],
-  "Enable sockets in the agent and open a WebSocket connection.": [
-    "Включите sockets в агенте и откройте соединение WebSocket.",
-    "Aktiviere sockets im Agenten und öffne eine WebSocket-Verbindung.",
-  ],
   "Connect a state manager to the agent and trigger a state change.": [
     "Подключите менеджер состояния к агенту и измените данные.",
     "Verbinde die Zustandsverwaltung mit dem Agenten und ändere den Zustand.",
@@ -333,11 +451,6 @@ const translations = {
     "Keine HTTP-Antwort erhalten.",
   ],
   "No headers recorded.": ["Заголовки не записаны.", "Keine Header erfasst."],
-  "Body capture is off. Start the agent with bodies: true and repeat the request.":
-    [
-      "Запись тел выключена. Включите bodies: true в агенте и повторите запрос.",
-      "Inhaltserfassung ist aus. Starte den Agenten mit bodies: true und wiederhole die Anfrage.",
-    ],
   "The transport failed before receiving a response.": [
     "Соединение прервалось до получения ответа.",
     "Die Verbindung brach vor der Antwort ab.",
@@ -401,33 +514,6 @@ const translations = {
   "iOS Simulator uses the local server directly. For Android, run": [
     "Для iOS Simulator доступен локальный сервер. Для Android выполните",
     "Der iOS-Simulator erreicht den lokalen Server direkt. Für Android nutze",
-  ],
-  "2 · Select a capture mode": [
-    "2 · Выберите режим записи",
-    "2 · Aufnahmemodus wählen",
-  ],
-  "Startup, FPS, JS heap, errors and HTTP metadata. No render inspection or request bodies by default.":
-    [
-      "Запуск, FPS, куча JS, ошибки и метаданные HTTP. По умолчанию рендеры и тела запросов отключены.",
-      "Startzeit, FPS, JS-Heap, Fehler und HTTP-Metadaten. Renderings und Inhalte sind standardmäßig aus.",
-    ],
-  "Adds component renders, JS delays, request bodies and state values.": [
-    "Добавляет рендеры, задержки JS, тела запросов и значения состояния.",
-    "Ergänzt Renderings, JS-Verzögerungen, Anfrageinhalte und Zustandswerte.",
-  ],
-  "Adds reference comparisons and estimated self time. Restrict profileComponent to your target.":
-    [
-      "Добавляет сравнение ссылок и оценку собственного времени. Ограничьте выбор через profileComponent.",
-      "Ergänzt Referenzvergleiche und geschätzte Eigenzeit. Grenze die Auswahl mit profileComponent ein.",
-    ],
-  "Reload the app and select its device above. For devices with the same name, give each a different stable deviceId. Find previous recordings in Sessions. The server stores local development data in SQLite.":
-    [
-      "Перезапустите приложение и выберите устройство сверху. Для одноимённых устройств задайте разные постоянные deviceId. Прошлые записи доступны в разделе «Сессии».",
-      "Starte die App neu und wähle oben das Gerät. Vergib bei gleichem Namen jeweils eine eigene feste deviceId. Bisherige Aufnahmen findest du unter Sitzungen.",
-    ],
-  "3 · Add screen timings": [
-    "3 · Добавьте время открытия экранов",
-    "3 · Ladezeiten erfassen",
   ],
   "For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.":
     [

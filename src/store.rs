@@ -19,6 +19,10 @@ impl Store {
         let db = Connection::open(path)?;
         db.execute_batch("PRAGMA journal_mode=WAL;
             PRAGMA foreign_keys=ON;
+            CREATE TABLE IF NOT EXISTS capture_profiles(
+                app TEXT NOT NULL, device TEXT NOT NULL, settings TEXT NOT NULL,
+                PRIMARY KEY(app,device)
+            );
             CREATE TABLE IF NOT EXISTS sessions(
                 id TEXT PRIMARY KEY, meta TEXT NOT NULL, created INTEGER, updated INTEGER, revision INTEGER DEFAULT 0
             );
@@ -33,6 +37,37 @@ impl Store {
             CREATE INDEX IF NOT EXISTS recent ON events(id,kind,seq);
             CREATE INDEX IF NOT EXISTS by_time ON events(id,json_extract(event,'$.at'),seq);")?;
         Ok(Self(db))
+    }
+
+    pub fn capture_profile(&self, app: &str, device: &str) -> Result<Option<String>> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT settings FROM capture_profiles WHERE app=?1 AND device=?2",
+                params![app, device],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_capture_profile(
+        &self,
+        app: &str,
+        device: &str,
+        settings: Option<&str>,
+    ) -> Result<()> {
+        if let Some(settings) = settings {
+            self.0.execute(
+                "INSERT OR REPLACE INTO capture_profiles VALUES (?1, ?2, ?3)",
+                params![app, device, settings],
+            )?;
+        } else {
+            self.0.execute(
+                "DELETE FROM capture_profiles WHERE app=?1 AND device=?2",
+                params![app, device],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn insert(&mut self, batch: &Batch) -> Result<()> {

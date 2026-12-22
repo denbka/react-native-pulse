@@ -3,6 +3,9 @@ export type StorageOptions = {
   name?: string;
   area?: "storage" | "keychain" | "keystore";
   methods?: string[];
+  /** Override live enumeration with an app-owned snapshot reader. */
+  previewEntries?: () =>
+    Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Record ordinary storage values in history, including keys such as token. */
   values?: boolean;
   /** Include secure key names in the recorded history. */
@@ -10,7 +13,24 @@ export type StorageOptions = {
 };
 export type SnapshotOptions = Pick<StorageOptions, "name" | "showNames">;
 export type Options = {
+  /** Initial recording preset. Defaults to light. */
   mode?: "light" | "inspect" | "profile";
+  /** Disable desktop control over recording for this app. */
+  desktop?: boolean;
+  /** Stable non-secret application label for saved settings. */
+  appId?: string;
+  /** Skip non-HTTP(S) fetch and XHR traffic. Defaults to true. */
+  httpOnly?: boolean;
+  stateHistory?: boolean;
+  storageHistory?: boolean;
+  liveState?: boolean;
+  liveStorage?: boolean;
+  /** Allow live inspection of observed secure entries. False cannot be overridden. */
+  dangerAccess?: boolean;
+  /** Permit only these live state leaves. [] denies all. * matches a segment and # a numeric index. */
+  statePaths?: readonly string[];
+  /** Additional app-owned predicate evaluated before visiting a property. */
+  allowStatePath?: (path: readonly string[]) => boolean;
   profileComponent?: (name: string) => boolean;
   build?: string;
   device?: string;

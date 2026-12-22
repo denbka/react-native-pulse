@@ -12,7 +12,7 @@ Step through JavaScript in Hermes, find out why a component re-rendered and insp
 
 **Use test data only.** Pulse RN records values without masking passwords, tokens or cookies. Even in light mode, URLs, headers and errors can contain credentials. Review recordings, HAR files and copied cURL commands before sharing them.
 
-Install the [development agent](https://www.npmjs.com/package/@madreir/react-native-pulse) in your app.
+**Source preview** · The Recording controls require both the desktop app and the agent from this checkout. For a local trial, use **Connect app → Standalone** or install the local `agent` folder. With older builds, use `start({ mode: 'light' })` explicitly. The npm command installs the published agent.
 
 ```sh
 npm install -D @madreir/react-native-pulse
@@ -22,11 +22,13 @@ In the entry file, start it once before registering your root component.
 
 ```js
 if (__DEV__) {
-  require('@madreir/react-native-pulse').start({ mode: 'light', build: 'dev' })
+  require('@madreir/react-native-pulse').start()
 }
 ```
 
 Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **Connect app** for the standalone setup. You can use the Hermes debugger without installing the agent.
+
+Select the live device and click **Light** at the top. In **Recording**, choose **Inspect** for request bodies and re-renders or **Profile** for component timing and references. Click **Apply**, wait for the agent to confirm, then repeat the action. The same session keeps recording. You can also change individual switches, [narrow the recording](agent/README.md#choose-a-recording-mode) or restore the app defaults.
 
 The inspector starts with empty views. Select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
@@ -46,7 +48,7 @@ Open **Inspector → Settings → Language** to follow the system or choose Engl
 - **Profile your app** — inspect startup, memory and screen timings in Overview. **Memory & FPS** separates the latest JS rate from the session average and shows an [optional UI rate with Reanimated](agent/README.md#frame-rates).
 - [**Inspect network traffic**](https://madreir.github.io/react-native-pulse-site/docs/network/) — search up to 5,000 requests per session. Rust returns short previews for the visible rows and a buffer. Select a request for headers and bodies or export all retained requests to HAR.
 - **Timeline** — use checkboxes to combine requests, errors, state changes, storage operations and render commits in timestamp order. Click a row for details. Scroll through retained Timeline events and render commits continuously. Use the fields below a table to include or hide matching entries. Filter by event type and time, render phase, HTTP method, library or WebSocket direction.
-- **Inspect failures** — show or hide Network, Local JS, Redux, Console, Promise and Native independently. Open an error in Timeline for messages, available stacks and related HTTP responses. To record supported bodies in light mode, set `bodies: true` and repeat the request with test data.
+- **Inspect failures** — show or hide Network, Local JS, Redux, Console, Promise and Native independently. Open an error in Timeline for messages, available stacks and related HTTP responses. To record bodies in Light, enable **HTTP and socket bodies** in Recording and repeat the request with test data.
 - [**Track state**](https://madreir.github.io/react-native-pulse-site/docs/state/) — inspect the current Redux, Zustand and other store trees in any recording mode. See actions in Timeline.
 - [**Inspect storage**](https://madreir.github.io/react-native-pulse-site/docs/storage/) — browse nested JSON and click the stars to reveal individual values. [Configure live trees](docs/storage.md).
 - [**Automate checks**](https://madreir.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.

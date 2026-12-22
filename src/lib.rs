@@ -2,6 +2,7 @@ mod analysis;
 mod android;
 mod automation;
 mod budget;
+mod capture;
 mod model;
 mod presence;
 mod preview;
@@ -24,11 +25,13 @@ const LIMIT: u64 = 512 * 1024;
 fn standalone_agent() -> Vec<u8> {
     let mut script = String::from("'use strict';\nconst factories=Object.create(null);\n");
     for (name, src) in [
+        ("capture", include_str!("../agent/capture.js")),
         ("preview", include_str!("../agent/preview.js")),
         ("serialize", include_str!("../agent/serialize.js")),
         ("network", include_str!("../agent/network.js")),
         ("errors", include_str!("../agent/errors.js")),
         ("stores", include_str!("../agent/stores.js")),
+        ("recorders", include_str!("../agent/recorders.js")),
         ("renders", include_str!("../agent/renders.js")),
         ("sockets", include_str!("../agent/sockets.js")),
         ("storage", include_str!("../agent/storage.js")),
@@ -113,7 +116,10 @@ fn decode(s: &str) -> Option<String> {
 }
 
 impl ServerState {
-    fn attach_preview(&self, req: &Request, id: &str, body: &mut Value) {
+    fn attach_controls(&mut self, req: &Request, id: &str, body: &mut Value) {
+        if let Some(status) = header(req, "X-Pulse-Capture").and_then(capture::Status::parse) {
+            self.devices.report_capture(id, status, &self.live, body);
+        }
         if let Some(protocol) = preview::Protocol::parse(header(req, "X-Pulse-Inspect")) {
             if self.devices.active(id) {
                 self.preview.attach(id, protocol, body);
@@ -173,6 +179,41 @@ impl ServerState {
                 }
             }
             (Method::Get, ["api", "v1", "devices"]) => self.devices.list(),
+            (
+                method @ (Method::Get | Method::Post | Method::Delete),
+                ["api", "v1", "capture", id],
+            ) if valid_id(id) => {
+                let Some(control) = self.devices.capture(id) else {
+                    return error(409, "capture requires a connected development agent");
+                };
+                if method != &Method::Get {
+                    let (revision, change) = if method == &Method::Post {
+                        if header(req, "Content-Type") != Some("application/json") {
+                            return error(415, "expected application/json");
+                        }
+                        let mut raw = vec![];
+                        req.as_reader()
+                            .take(capture::MAX_BYTES + 1)
+                            .read_to_end(&mut raw)?;
+                        if raw.len() as u64 > capture::MAX_BYTES {
+                            return error(413, "capture settings too large");
+                        }
+                        let Some(change) = capture::Change::parse(&raw) else {
+                            return error(400, "invalid capture settings");
+                        };
+                        (change.revision, Some(change))
+                    } else {
+                        let Some(revision) = param("revision").and_then(|s| s.parse().ok()) else {
+                            return error(400, "missing capture revision");
+                        };
+                        (revision, None)
+                    };
+                    if !control.change(&self.live, revision, change)? {
+                        return error(409, "capture settings changed or app identity unavailable");
+                    }
+                }
+                control.details()
+            }
             (Method::Post, ["api", "v1", "preview"]) => {
                 let Some(protocol) = preview::Protocol::parse(header(req, "X-Pulse-Inspect"))
                 else {
@@ -232,7 +273,7 @@ impl ServerState {
                     self.live.revision(&session.id)?,
                 );
                 let mut reply = json!({"connected":true});
-                self.attach_preview(req, &session.id, &mut reply);
+                self.attach_controls(req, &session.id, &mut reply);
                 reply
             }
             (Method::Delete, ["api", "v1", "presence", id]) if valid_id(id) => {
@@ -436,7 +477,7 @@ impl ServerState {
                     self.live.revision(&batch.session.id)?,
                 );
                 let mut reply = json!({"accepted":batch.events.len()});
-                self.attach_preview(req, &batch.session.id, &mut reply);
+                self.attach_controls(req, &batch.session.id, &mut reply);
                 if let Some(rule) = self.mocks.get(&batch.session.id) {
                     reply["mock"] = rule.clone();
                 }
@@ -533,6 +574,10 @@ impl ServerState {
                         include_str!("ui/inspect.js"),
                         "\n",
                         include_str!("ui/live.js"),
+                        "\nconst captureSchema = (() => { const module = {};\n",
+                        include_str!("../agent/capture.js"),
+                        "\nreturn module.exports; })();\n",
+                        include_str!("ui/capture.js"),
                         "\n",
                         include_str!("ui/app.js")
                     )
