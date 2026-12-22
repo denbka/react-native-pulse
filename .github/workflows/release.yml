@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-26
             target: macOS-arm64
           - os: macos-15-intel
             target: macOS-x64
@@ -193,23 +193,23 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat > notes.md <<'EOF'
-          Local React Native debugger powered by Rust. Follow one session in Overview, then inspect Hermes, renders, requests, state, errors and storage operations. Select a different recording from Sessions. CLI budgets now use `pulse-rn check runs.json ci/budgets.json`.
+          **One-time update after the GitHub account rename.** Older builds verify a different GitHub Actions identity. Install this build manually once to receive future automatic updates from madreir/react-native-pulse. Your application identifier and local recordings stay in place.
 
-          **Request and error details** — Open a failed request in Errors to inspect the related response. JavaScript errors keep console context and available stack traces. Set `bodies: true` in light mode to capture supported payloads in new requests. The running version appears below the Pulse RN logo.
+          **Timeline** — Select any combination of requests, errors, state changes, storage operations, renders and other events using checkboxes. Open a row for headers, bodies, stack traces or the exact commit. Use Session summary for grouped errors and action correlations. Live lists wake on new batches. The agent batches for 75 ms by default.
 
-          **Virtualized lists** — Search up to 5,000 requests per session. Network loads headers and bodies when you open a request. HAR exports all retained requests. Timeline, component commits, State, WebSocket, Errors and Storage scroll continuously. Use filters under each table to include or hide matches.
+          **State and Storage** — Explore current values in the desktop app. Local development previews are separate from recording. Use `dangerAccess: true` with named `previewEntries` callbacks only for non-secret test data. Values hide after 60 seconds or when the window loses focus.
 
-          **Error sources** — Toggle Network, Local JS, Redux, Console, Promise and Native separately. The Redux middleware in agent 0.5.4 also reports exceptions and rejected actions.
+          **Memory & FPS** — View the latest sample, average and minimum, with a 60-second chart. Apps with Reanimated 3 can opt into a separate UI rate via PulseUIFrames. Choose English, Russian or German in Settings.
 
           **Live data** — The inspector now opens with empty screens and setup hints. Your first events start a live view. Choose a device in the top bar. Connected and Disconnected reflect app traffic, including idle heartbeats. Reloading the app switches to the newest recording for that device. Open **Sessions** to review previous recordings and choose **Follow live** to resume.
 
           **Screen visibility** — Open **Inspector → Settings** or use the sliders next to the Pulse RN logo. Hide unused screens and individual Keychain or Keystore tabs. Your choices are saved locally and do not change recording. **Show all** restores the default layout.
 
-          **React Native agent** — Install with `npm install -D @madreir/react-native-pulse` or choose **Connect app → Standalone**. Existing integrations can stay as they are.
+          **React Native agent** — Install with `npm install -D @madreir/react-native-pulse` or choose **Connect app → Standalone**. Use agent 0.5.5 for faster delivery and live trees.
 
           **Hermes debugger** — Start a Hermes development build with Metro. Open **Developer → Debugger** and attach to your target. Set breakpoints in original sources when Metro provides a source map, step into or out of functions, expand variables and evaluate expressions in a selected stack frame. No Pulse agent or project changes are needed for debugging.
 
-          **Automatic desktop updates from GitHub Releases.** Install once if upgrading from 0.3 or earlier. From 0.4 onwards, Pulse RN checks at launch and daily, downloads a verified update, and lets you restart when ready. Use **Inspector → Check for updates** or turn off **Automatic updates**. The update manifest is signed with Sigstore by this repository's release workflow. The standalone CLI does not check for updates.
+          **Automatic desktop updates from GitHub Releases.** After the one-time installation, Pulse RN checks at launch and daily, downloads a verified update, and lets you restart when ready. Use **Inspector → Check for updates** or turn off **Automatic updates**. The update manifest is signed with Sigstore by this repository's release workflow. The standalone CLI does not check for updates.
 
           - **macOS 12+** • Choose arm64 for Apple silicon or x64 for Intel. Quit the old menu bar app. Drag Pulse RN from the DMG to Applications and open it. ZIPs also include a CLI shortcut.
           - **Windows x64** • Extract the ZIP and open **Pulse RN.exe**. Requires the WebView2 Runtime.
