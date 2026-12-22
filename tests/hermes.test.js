@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 test("Hermes starts Runtime before Debugger and routes replies during a pause", async () => {
-  const { Hermes } = await import("../ui/hermes.mjs");
+  const { Hermes } = await import("../src/ui/hermes.mjs");
   const calls = [],
     events = [];
   let receive;
@@ -48,7 +48,7 @@ test("Hermes starts Runtime before Debugger and routes replies during a pause", 
 
 test("mapped breakpoints keep zero columns, reject empty lines and work on generated scripts", async () => {
   const { breakpointLocation, sourceRank, valueText } =
-    await import("../ui/hermes.mjs");
+    await import("../src/ui/hermes.mjs");
   const file = { script: "5", path: "src/App.tsx" };
   const source = { lines: { 8: [3999, 0] } };
   assert.deepEqual(breakpointLocation(file, source, 8), {

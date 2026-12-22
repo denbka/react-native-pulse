@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "format": "prettier --write 'agent/*.{js,ts}' 'ui/*.{js,css,html}' 'tests/*.js' 'examples/*.js'",
+    "format": "prettier --write 'agent/*.{js,ts}' 'src/ui/*.{js,css,html}' 'tests/*.js' 'examples/*.js'",
     "pretest": "cargo build --locked",
     "typecheck": "tsc --noEmit --strict --skipLibCheck --target es2022 --module node16 examples/typecheck.ts"
   },

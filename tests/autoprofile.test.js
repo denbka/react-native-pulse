@@ -39,7 +39,7 @@ const profile = {
 };
 
 test("only samples in the late part of the timer count, including idle and native work", async () => {
-  const { SampleWindow } = await import("../ui/autoprofile.mjs");
+  const { SampleWindow } = await import("../src/ui/autoprofile.mjs");
   const window = new SampleWindow();
   window.append(profile, scripts, clock);
   const { total, top } = window.delay(delay);
@@ -69,7 +69,7 @@ test("only samples in the late part of the timer count, including idle and nativ
 });
 
 test("matches a delay across rotations with a different device clock origin", async () => {
-  const { SampleWindow } = await import("../ui/autoprofile.mjs");
+  const { SampleWindow } = await import("../src/ui/autoprofile.mjs");
   const window = new SampleWindow();
   window.append(
     { ...profile, endTime: 1160000, samples: [3], timeDeltas: [150000] },
@@ -95,7 +95,7 @@ test("matches a delay across rotations with a different device clock origin", as
 });
 
 test("the Android emulator host can differ, but ambiguous script URLs never link a guessed source", async () => {
-  const { SampleWindow } = await import("../ui/autoprofile.mjs");
+  const { SampleWindow } = await import("../src/ui/autoprofile.mjs");
   const window = new SampleWindow();
   const android = new SampleWindow();
   android.append(
@@ -113,7 +113,7 @@ test("the Android emulator host can differ, but ambiguous script URLs never link
 });
 
 async function setup(t, agentId = "session") {
-  const { AutoProfiler } = await import("../ui/autoprofile.mjs");
+  const { AutoProfiler } = await import("../src/ui/autoprofile.mjs");
   const calls = [];
   let receive;
   const invoke = async (command, { request }) => {

@@ -68,7 +68,6 @@ try {
       "scripts",
       "src",
       "desktop",
-      "ui",
       "tests",
       ".github",
       "Cargo.toml",

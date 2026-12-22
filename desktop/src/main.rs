@@ -222,7 +222,7 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         });
     if smoke {
         window = window
-            .initialization_script(include_str!("../smoke.js"))
+            .initialization_script(include_str!("../../tests/desktop-smoke.js"))
             .on_document_title_changed(|window, title| {
                 if title.starts_with("Smoke failed: ") {
                     eprintln!("{title}");

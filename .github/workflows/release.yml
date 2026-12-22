@@ -10,7 +10,8 @@ on:
       - 'scripts/package*'
       - 'scripts/macos/**'
       - 'desktop/**'
-      - 'ui/**'
+      - 'src/ui/**'
+      - 'tests/desktop-smoke.js'
   workflow_dispatch:
   release:
     types: [published]

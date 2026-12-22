@@ -493,30 +493,29 @@ impl ServerState {
             let asset: Option<(&str, &[u8])> = match req.url() {
                 "/debugger.js" => Some((
                     "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/debugger.js"),
+                    include_bytes!("ui/debugger.js"),
                 )),
                 "/hermes.mjs" => Some((
                     "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/hermes.mjs"),
+                    include_bytes!("ui/hermes.mjs"),
                 )),
                 "/autoprofile.mjs" => Some((
                     "text/javascript; charset=utf-8",
-                    include_bytes!("../ui/autoprofile.mjs"),
+                    include_bytes!("ui/autoprofile.mjs"),
                 )),
-                "/debugger.css" => Some((
-                    "text/css; charset=utf-8",
-                    include_bytes!("../ui/debugger.css"),
-                )),
+                "/debugger.css" => {
+                    Some(("text/css; charset=utf-8", include_bytes!("ui/debugger.css")))
+                }
                 "/worker.js" => Some((
                     "text/javascript; worker=wasm",
-                    include_bytes!("../ui/worker.js"),
+                    include_bytes!("ui/worker.js"),
                 )),
                 "/pulse-rn.d.ts" => Some((
                     "text/plain; charset=utf-8",
                     include_bytes!("../agent/index.d.ts"),
                 )),
                 "/" => {
-                    let html = include_str!("../ui/index.html")
+                    let html = include_str!("ui/index.html")
                         .replace("__PULSE_VERSION__", env!("CARGO_PKG_VERSION"));
                     return respond(req, 200, "text/html; charset=utf-8", html.into_bytes());
                 }
@@ -525,24 +524,22 @@ impl ServerState {
                 "/app.js" => Some((
                     "text/javascript; charset=utf-8",
                     concat!(
-                        include_str!("../ui/i18n.js"),
+                        include_str!("ui/i18n.js"),
                         "\n",
-                        include_str!("../ui/virtual.js"),
+                        include_str!("ui/virtual.js"),
                         "\n",
-                        include_str!("../ui/cpu.js"),
+                        include_str!("ui/cpu.js"),
                         "\n",
-                        include_str!("../ui/inspect.js"),
+                        include_str!("ui/inspect.js"),
                         "\n",
-                        include_str!("../ui/live.js"),
+                        include_str!("ui/live.js"),
                         "\n",
-                        include_str!("../ui/app.js")
+                        include_str!("ui/app.js")
                     )
                     .as_bytes(),
                 )),
-                "/style.css" => {
-                    Some(("text/css; charset=utf-8", include_bytes!("../ui/style.css")))
-                }
-                "/logo.svg" => Some(("image/svg+xml", include_bytes!("../ui/logo.svg"))),
+                "/style.css" => Some(("text/css; charset=utf-8", include_bytes!("ui/style.css"))),
+                "/logo.svg" => Some(("image/svg+xml", include_bytes!("ui/logo.svg"))),
                 _ => None,
             };
             if let Some((mime, bytes)) = asset {

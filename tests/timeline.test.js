@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-const script = fs.readFileSync("ui/inspect.js", "utf8");
+const script = fs.readFileSync("src/ui/inspect.js", "utf8");
 
 function storage() {
   const items = new Map();
