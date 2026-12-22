@@ -12,14 +12,22 @@ function diff(a, b) {
   if (!a || !b || typeof a !== "object" || typeof b !== "object")
     return { from: a, to: b };
   const out = Object.create(null);
+  if (a === b) return out;
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (!Object.is(a[k], b[k]) || k in a !== k in b)
-      out[k] = { from: a[k], to: b[k] };
+    const from = a[k],
+      to = b[k];
+    if (!Object.is(from, to) || k in a !== k in b) out[k] = { from, to };
   }
   return out;
 }
 
-module.exports = function stores(state, register, captureError, preview) {
+module.exports = function stores(
+  state,
+  register,
+  captureError,
+  preview,
+  history,
+) {
   function observe(name, read, unsubscribe) {
     const remove = preview(name, read);
     return register(() => {
@@ -38,6 +46,15 @@ module.exports = function stores(state, register, captureError, preview) {
       "Redux",
     );
   });
+  const skipped = Symbol();
+  function readRedux(store) {
+    if (!history.ready()) return skipped;
+    try {
+      return store.getState();
+    } catch {
+      return skipped;
+    }
+  }
   const recordRedux = safely((action, before, store) => {
     if (
       captureError &&
@@ -46,7 +63,10 @@ module.exports = function stores(state, register, captureError, preview) {
         action?.error instanceof Error)
     )
       reportRedux(action, action.error);
-    state("Redux", action?.type || "dispatch", diff(before, store.getState()));
+    // Queue capacity may change during dispatch. A diff requires both reads.
+    const after = before === skipped ? skipped : readRedux(store);
+    if (after === skipped) return history.skip();
+    state("Redux", action?.type || "dispatch", diff(before, after));
   });
   return {
     xstate: (actor) => {
@@ -100,7 +120,7 @@ module.exports = function stores(state, register, captureError, preview) {
     redux: (store) => {
       preview("Redux", () => store.getState(), "redux");
       return (next) => (action) => {
-        const before = store.getState();
+        const before = readRedux(store);
         let result;
         try {
           result = next(action);
@@ -118,6 +138,7 @@ module.exports = function stores(state, register, captureError, preview) {
         () => store.getState(),
         store.subscribe(
           safely((value, prev) => {
+            if (!history.ready()) return history.skip();
             state("Zustand", name, diff(prev, value));
           }),
         ),

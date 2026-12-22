@@ -220,10 +220,22 @@ function start(local = {}) {
   function automaticError(err, source) {
     if (options.errors) captureError(err, source);
   }
+  const stateHistory = {
+    ready() {
+      // An app filter may need the changes to decide what counts as a loss.
+      return (
+        !stopped &&
+        options.stateHistory &&
+        !delivery.full &&
+        (!delivery.offline || !!options.filter)
+      );
+    },
+    skip() {
+      if (!stopped && options.stateHistory) delivery.drop();
+    },
+  };
   function state(plugin, name, changes) {
-    if (stopped || !options.stateHistory) return;
-    if (delivery.full || (delivery.offline && !options.filter))
-      return delivery.drop();
+    if (!stateHistory.ready()) return stateHistory.skip();
     emit({
       type: "state",
       plugin: label(plugin),
@@ -413,6 +425,7 @@ function start(local = {}) {
         automaticError,
         (plugin, read, adapter) =>
           preview.state(label(name) + " / " + plugin, read, adapter),
+        stateHistory,
       );
     },
     keychain(provider, options) {
@@ -425,7 +438,7 @@ function start(local = {}) {
         ? Promise.resolve(null)
         : storage.snapshot("keystore", provider, options, emit);
     },
-    ...stores(state, register, automaticError, preview.state),
+    ...stores(state, register, automaticError, preview.state, stateHistory),
     async stop() {
       if (stopped) return;
       stopped = true;

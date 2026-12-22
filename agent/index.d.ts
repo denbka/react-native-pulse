@@ -22,6 +22,7 @@ export type Options = {
   appId?: string;
   /** Skip non-HTTP(S) fetch and XHR traffic. Defaults to true. */
   httpOnly?: boolean;
+  /** Block action history and Redux/Zustand comparisons with false. Live snapshots are independent. */
   stateHistory?: boolean;
   storageHistory?: boolean;
   liveState?: boolean;

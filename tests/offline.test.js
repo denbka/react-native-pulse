@@ -356,3 +356,97 @@ test("repeated loss reports cannot acknowledge an app recording before or after 
   }
   assert.equal((await server.read("/summary/only-loss")).summary.dropped, 95);
 });
+
+test("offline and full queues count Redux actions without reading or diffing state", async (t) => {
+  const { agent, advance, delivered } = await run(t, ({ at }) =>
+    at < 1000 ? unavailable : ok,
+  );
+  let reads = 0;
+  const dispatch = agent.redux({
+    getState() {
+      reads++;
+      return {};
+    },
+  })((a) => a);
+  for (let i = 0; i < 50; i++) dispatch({ type: "offline" });
+  assert.equal(reads, 0);
+  await advance(1600);
+  assert.deepEqual(
+    delivered.map((e) => e.count),
+    [50],
+  );
+  for (let i = 0; i < 512; i++) agent.mark("fill");
+  dispatch({ type: "full" });
+  assert.equal(reads, 0);
+  await agent.flush();
+  assert.deepEqual(
+    delivered.filter((e) => e.type === "dropped").map((e) => e.count),
+    [50, 1],
+  );
+  dispatch({ type: "online" });
+  await agent.flush();
+  assert.equal(reads, 2);
+  assert.equal(delivered.at(-1).name, "online");
+});
+
+test("offline app filters can still decide which Redux changes to count", async (t) => {
+  const { agent, advance, delivered } = await run(
+    t,
+    ({ at }) => (at < 1000 ? unavailable : ok),
+    {
+      filter: (event) => event.changes?.includes("selected"),
+    },
+  );
+  let current = { selected: 1, ignored: 1 };
+  const dispatch = agent.redux({ getState: () => current })((a) => {
+    current = { ...current, [a.type]: 2 };
+    return a;
+  });
+  dispatch({ type: "ignored" });
+  dispatch({ type: "selected" });
+  await advance(1600);
+  assert.deepEqual(
+    delivered.map((e) => e.count),
+    [1],
+  );
+});
+
+test("draining a full queue inside dispatch cannot turn a missed diff into an empty action", async (t) => {
+  const { agent, delivered } = await run(t, () => ok);
+  let pending;
+  const dispatch = agent.redux({ getState: () => ({}) })((action) => {
+    pending = agent.flush();
+    return action;
+  });
+  for (let i = 0; i < 512; i++) agent.mark("fill");
+  dispatch({ type: "drain" });
+  await pending;
+  await agent.flush();
+  assert.equal(delivered.length, 513);
+  assert.equal(delivered.at(-1).type, "dropped");
+  assert.equal(delivered.at(-1).count, 1);
+});
+
+test("a failing Redux reader never intercepts dispatch or creates a false change", async (t) => {
+  const { agent, advance, delivered } = await run(t, () => ok);
+  let success = false;
+  const dispatch = agent.redux({
+    getState() {
+      if (!success) throw Error("store unavailable");
+      return { value: 1 };
+    },
+  })((action) => {
+    success = !success;
+    return action;
+  });
+  const action = { type: "toggle" };
+  assert.equal(dispatch(action), action);
+  assert.equal(dispatch(action), action);
+  await advance(74);
+  assert.equal(delivered.length, 0);
+  await advance(75);
+  assert.deepEqual(
+    delivered.map((e) => [e.type, e.count]),
+    [["dropped", 2]],
+  );
+});

@@ -205,6 +205,8 @@ module.exports = function delivery({
     },
     drop() {
       dropped++;
+      // A missed read may be the only activity until the next user action.
+      if (!queue.length) schedule();
     },
     enqueue(event, at) {
       if (backoff && event.type !== "startup") {

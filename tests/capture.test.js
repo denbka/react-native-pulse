@@ -645,3 +645,118 @@ test("Redux root labels respect denied stores, custom predicates and disabled li
   assert.deepEqual(await read("state"), { stores: [], off: true });
   assert.equal(reads, 1);
 });
+
+test("Redux dispatch skips history work while live State, errors and scope remain independent", async (t) => {
+  const { agent, events, apply, read } = await connect(t, {
+    samples: false,
+    network: false,
+  });
+  const paused = preset("light");
+  paused.enabled = paused.enabled.filter((key) => key !== "stateHistory");
+  await apply(paused);
+  let reads = 0,
+    walks = 0;
+  let current = new Proxy(
+    { cart: 11 },
+    {
+      ownKeys(target) {
+        walks++;
+        return Reflect.ownKeys(target);
+      },
+    },
+  );
+  const store = {
+    getState() {
+      reads++;
+      return current;
+    },
+  };
+  const dispatch = agent.redux(store)((action) => {
+    if (action.type === "inc") current = { cart: current.cart + 1 };
+    if (action.type === "throw") throw action.reason;
+    return action;
+  });
+  const scoped = agent.scope("Demo").redux(store)((a) => a);
+  const action = { type: "idle" };
+  assert.equal(dispatch(action), action);
+  assert.equal(scoped(action), action);
+  const reason = new Error("failed dispatch");
+  assert.throws(
+    () => dispatch({ type: "throw", reason }),
+    (e) => e === reason,
+  );
+  dispatch({ type: "load", error: true });
+  assert.equal(reads, 0);
+  assert.equal(walks, 0);
+  const live = await read("state");
+  assert.deepEqual(
+    live.stores.map((s) => s.name),
+    ["Redux", "Demo / Redux"],
+  );
+  assert.equal(live.stores[0].root.children[0][1].value, 11);
+  assert.equal(reads, 2);
+  assert.equal(
+    events.filter((e) => e.type === "error" && e.name === "Redux").length,
+    2,
+  );
+  assert.ok(!events.some((e) => e.type === "state"));
+  await apply(preset("light"));
+  walks = 0;
+  scoped(action);
+  assert.equal(walks, 0);
+  dispatch({ type: "inc" });
+  await apply(preset("inspect"));
+  dispatch({ type: "inc" });
+  await agent.stop();
+  assert.deepEqual(
+    events.filter((e) => e.type === "state").map((e) => [e.plugin, e.changes]),
+    [
+      ["Demo / Redux", []],
+      ["Redux", ["cart"]],
+      ["Redux", { cart: { from: 12, to: 13 } }],
+    ],
+  );
+  reads = 0;
+  dispatch(action);
+  scoped(action);
+  assert.equal(reads, 0);
+});
+
+test("Zustand compares only while recording and avoids walking unchanged objects", async (t) => {
+  const { agent, apply, events } = await connect(t, {
+    samples: false,
+    network: false,
+  });
+  let update,
+    walks = 0;
+  const from = new Proxy(
+    { a: 1 },
+    {
+      ownKeys(target) {
+        walks++;
+        return Reflect.ownKeys(target);
+      },
+    },
+  );
+  agent.scope("Demo").zustand({
+    subscribe(fn) {
+      update = fn;
+      return () => {};
+    },
+  });
+  await apply({ ...preset("light"), enabled: [] });
+  update({ a: 2 }, from);
+  assert.equal(walks, 0);
+  await apply(preset("light"));
+  update(from, from);
+  assert.equal(walks, 0);
+  update({ a: 2 }, from);
+  await agent.stop();
+  assert.deepEqual(
+    events.filter((e) => e.type === "state").map((e) => [e.plugin, e.changes]),
+    [
+      ["Demo / Zustand", []],
+      ["Demo / Zustand", ["a"]],
+    ],
+  );
+});

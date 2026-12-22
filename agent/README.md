@@ -84,6 +84,8 @@ For multiple allowed fields under the same prefix you can use `statePaths: { 'Re
 
 With `pulse.redux`, **State** lists the slices in the current root reducer. Search by slice name or by a shared field, even when a branch is collapsed. Large stores open as compact lists. **Expand slices** opens their branches. If Pulse filters are active, click **Edit paths**, clear the paths and apply to see everything the app shares.
 
+If you just need the current tree, open **Recording → State**, turn off **Actions in Timeline**, keep **Live state tree** on and apply. The Redux middleware stops reading the store on every action. Redux and Zustand skip comparisons until you enable history again. Automatic errors have a separate switch.
+
 When your app uses `statePaths`, you can separately allow the names of the other Redux slices. Add `reduxSliceNames: true` to the same `start` call. For example, `start({ reduxSliceNames: true, statePaths: ['Redux.ui.theme'] })` shares the theme and lists the other slice names with **Values hidden by the app**. Choose this only for non-sensitive root keys. A custom `allowStatePath` predicate and desktop filters can still narrow the list. An empty app list keeps all readers off. No option is needed for an unrestricted store.
 
 ### Inspect storage values
