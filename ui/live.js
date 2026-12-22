@@ -10,7 +10,8 @@ const previewPanel = (() => {
     currentDevice()?.source === "rn" &&
     currentDevice().active &&
     !document.hidden;
-  const call = (area, id) => nativeDebugger("preview", { area, id });
+  const call = (area, id, expanded) =>
+    nativeDebugger("preview", { area, id, expanded });
   function clear() {
     const last = active;
     if (!last) return;
@@ -18,13 +19,16 @@ const previewPanel = (() => {
     if (last.busy) call("cancel", last.id).catch(() => {});
     last.node.replaceChildren();
   }
-  function status(a, stores) {
+  function status(a, stores, limited) {
     if (!allowed()) return tr("Available in a live desktop session.");
     if (a.error)
       return tr("No live response. Check the agent version and connection.");
     if (!a.data) return tr("Waiting for the agent…");
-    if (a.data.limited)
-      return tr("The snapshot is too large to display in full.");
+    if (a.data.off)
+      return a.view === "state"
+        ? tr("Live state is disabled in the agent.")
+        : tr("Update the agent to 0.6.0 or later to inspect secure storage.");
+    if (limited) return tr("The snapshot is too large to display in full.");
     if (stores.length) return "";
     return a.view === "state"
       ? tr("Waiting for a connected store.")
@@ -44,7 +48,7 @@ const previewPanel = (() => {
         s.name === selectedSource ||
         s.name.startsWith(selectedSource + " · "),
     );
-    const message = status(a, stores);
+    let limited = a.data?.limited;
     const old = node.querySelector(".liveTree")?.scrollTop || 0;
     const prior = document.activeElement;
     const query = a.query.toLowerCase();
@@ -58,7 +62,8 @@ const previewPanel = (() => {
       const masked = storage && leaf;
       const shown =
         masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
-      const open = !a.collapsed.has(id);
+      const open = a.data.legacy ? a.expanded.has(id) : !a.collapsed.has(id);
+      if (entry.limited) limited = true;
       const value = !leaf
         ? entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
         : masked && !shown
@@ -90,6 +95,7 @@ const previewPanel = (() => {
     const rows = stores
       .map((s) => {
         const root = s.root;
+        if (root?.limited) limited = true;
         const fields = root?.children
           ?.map(([k, v]) => tree(v, [s.name, k]))
           .join("");
@@ -101,6 +107,7 @@ const previewPanel = (() => {
         return `<section><h3>${esc(s.name)}</h3>${s.unavailable ? empty(tr("Unavailable")) : fields || (root?.children ? empty(missing) : tree(root, [s.name]))}</section>`;
       })
       .join("");
+    const message = status(a, stores, limited);
     // Retain a reveal only while the same value at the same path stays visible.
     a.revealed = revealed;
     a.leaves = leaves;
@@ -140,7 +147,11 @@ const previewPanel = (() => {
     const button = a.node.querySelector('[data-live="refresh"]');
     if (button) button.disabled = true;
     try {
-      const data = await call(a.view, a.id);
+      const data = await call(
+        a.view,
+        a.id,
+        Array.from(a.expanded, (key) => JSON.parse(key)),
+      );
       if (active !== a || !allowed() || currentDevice().id !== a.id) return;
       if (!Array.isArray(data?.stores)) throw Error();
       a.data = data;
@@ -152,6 +163,10 @@ const previewPanel = (() => {
         a.updated = Date.now();
         a.busy = false;
         paint();
+        if (a.pending) {
+          a.pending = false;
+          refresh();
+        }
       }
     }
   }
@@ -170,6 +185,7 @@ const previewPanel = (() => {
         id,
         view,
         collapsed: new Set(),
+        expanded: new Set(),
         revealed: new Map(),
         query: "",
       };
@@ -187,6 +203,20 @@ const previewPanel = (() => {
         if (b.dataset.leaf != null) {
           const { id, value } = a.leaves[b.dataset.leaf];
           if (!a.revealed.delete(id)) a.revealed.set(id, value);
+        } else if (b.dataset.branch && a.data.legacy) {
+          // v1 sends only the top level and explicitly requested branches.
+          const key = b.dataset.branch;
+          if (a.expanded.delete(key)) {
+            const prefix = key.slice(0, -1) + ",";
+            for (const path of a.expanded)
+              if (path.startsWith(prefix)) a.expanded.delete(path);
+          } else {
+            if (a.expanded.size >= 64)
+              return toast(tr("Collapse a branch before opening another."));
+            a.expanded.add(key);
+            if (a.busy) a.pending = true;
+            else refresh();
+          }
         } else if (b.dataset.branch) {
           if (!a.collapsed.delete(b.dataset.branch))
             a.collapsed.add(b.dataset.branch);
@@ -204,6 +234,7 @@ const previewPanel = (() => {
     if (!allowed() || a.id !== currentDevice().id) return mount();
     if (
       !a.busy &&
+      !a.data?.off &&
       polling &&
       Date.now() - a.updated > 1500 &&
       !$("#dialog").open

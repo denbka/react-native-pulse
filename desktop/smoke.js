@@ -65,12 +65,12 @@
     find("#rail [data-nav=overview]").click();
     await ready("#main [data-action=export]");
     await ready("#plot svg");
-    async function liveTree(area, value) {
-      stage("checking live " + area);
+    async function liveTree(area, value, version = "2") {
+      stage("checking live " + area + " v" + version);
       await ready('#main [data-live="refresh"]:disabled');
       const headers = {
         "Content-Type": "application/json",
-        "X-Pulse-Inspect": "2",
+        "X-Pulse-Inspect": version,
       };
       // The loopback server and WebKit IPC run independently. On slower
       // runners a burst of local heartbeats can finish before IPC starts.
@@ -97,14 +97,22 @@
       }
       if (request.area !== area)
         throw Error("Expected " + area + " preview, received " + request.area);
+      // The 0.5.5 agent only sends children requested by path.
+      if (version === "1") {
+        const expected = value ? [["Test", "settings"]] : [];
+        if (JSON.stringify(request.expanded) !== JSON.stringify(expected))
+          throw Error("Unexpected preview paths");
+      } else if ("expanded" in request) throw Error("Unexpected v2 paths");
       const object = (children) => ({ kind: "Object", children });
       const root = object([
         [
           "settings",
-          object([
-            ["theme", { value }],
-            ["size", { value: 42 }],
-          ]),
+          value
+            ? object([
+                ["theme", { value }],
+                ["size", { value: 42 }],
+              ])
+            : { kind: "Object" },
         ],
       ]);
       const delivery = await fetch("/api/v1/preview", {
@@ -118,7 +126,7 @@
       });
       if (!delivery.ok) throw Error("Preview delivery failed");
       await ready('#main [data-live="refresh"]:enabled');
-      return ready('.liveTree [data-branch][aria-expanded="true"]');
+      return ready(`.liveTree [data-branch][aria-expanded="${!!value}"]`);
     }
     find("#rail [data-nav=state]").click();
     const settings = await liveTree("state", "cerulean");
@@ -167,6 +175,19 @@
         if (find(".liveTree").innerHTML.includes("sienna"))
           throw Error("Replacement value exposed");
       }
+    }
+    for (const area of ["state", "storage"]) {
+      find(`#rail [data-nav=${area}]`).click();
+      const branch = await liveTree(area, null, "1");
+      branch.click();
+      await liveTree(area, "indigo", "1");
+      if (area === "storage") {
+        if (find(".liveTree").innerHTML.includes("indigo"))
+          throw Error("Legacy storage value exposed");
+        find('.liveTree [data-leaf="0"]').click();
+      }
+      if (!find(".liveTree").textContent.includes("indigo"))
+        throw Error("Missing legacy value");
     }
     find("#rail [data-nav=overview]").click();
     await ready("#plot svg");

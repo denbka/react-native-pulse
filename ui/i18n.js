@@ -32,6 +32,18 @@ const translations = {
     "Keine Antwort. Prüfe Verbindung und Agentenversion.",
   ],
   "Waiting for the agent…": ["Ожидание агента…", "Warte auf den Agenten…"],
+  "Live state is disabled in the agent.": [
+    "Просмотр текущего состояния отключён в агенте.",
+    "Die Live-Ansicht des Zustands ist im Agenten deaktiviert.",
+  ],
+  "Update the agent to 0.6.0 or later to inspect secure storage.": [
+    "Для просмотра защищённых хранилищ обновите агент до версии 0.6.0 или новее.",
+    "Aktualisiere den Agenten auf Version 0.6.0 oder neuer, um geschützte Speicher einzusehen.",
+  ],
+  "Collapse a branch before opening another.": [
+    "Сверните одну из веток, чтобы открыть другую.",
+    "Klappe zuerst einen anderen Zweig zu.",
+  ],
   "The snapshot is too large to display in full.": [
     "Снимок слишком большой, показана только часть дерева.",
     "Der Schnappschuss ist zu groß für eine vollständige Anzeige.",

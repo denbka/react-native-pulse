@@ -113,6 +113,14 @@ fn decode(s: &str) -> Option<String> {
 }
 
 impl ServerState {
+    fn attach_preview(&self, req: &Request, id: &str, body: &mut Value) {
+        if let Some(protocol) = preview::Protocol::parse(header(req, "X-Pulse-Inspect")) {
+            if self.devices.active(id) {
+                self.preview.attach(id, protocol, body);
+            }
+        }
+    }
+
     fn api(&mut self, req: &mut Request) -> Result<(u16, Value)> {
         let error = |code, msg: &str| Ok((code, json!({"error":msg})));
         let url = req.url().to_owned();
@@ -166,9 +174,12 @@ impl ServerState {
             }
             (Method::Get, ["api", "v1", "devices"]) => self.devices.list(),
             (Method::Post, ["api", "v1", "preview"]) => {
-                if header(req, "X-Pulse-Inspect") != Some(preview::VERSION)
-                    || header(req, "Content-Type").unwrap_or("").split(';').next()
-                        != Some("application/json")
+                let Some(protocol) = preview::Protocol::parse(header(req, "X-Pulse-Inspect"))
+                else {
+                    return error(415, "invalid preview");
+                };
+                if header(req, "Content-Type").unwrap_or("").split(';').next()
+                    != Some("application/json")
                 {
                     return error(415, "invalid preview");
                 }
@@ -182,7 +193,7 @@ impl ServerState {
                 let Ok(reply) = serde_json::from_slice::<preview::Reply>(&raw) else {
                     return error(400, "invalid preview");
                 };
-                if !self.devices.active(&reply.id) || !self.preview.deliver(reply) {
+                if !self.devices.active(&reply.id) || !self.preview.deliver(protocol, reply) {
                     return error(409, "expired preview");
                 }
                 json!({"accepted":true})
@@ -221,11 +232,7 @@ impl ServerState {
                     self.live.revision(&session.id)?,
                 );
                 let mut reply = json!({"connected":true});
-                if header(req, "X-Pulse-Inspect") == Some(preview::VERSION)
-                    && self.devices.active(&session.id)
-                {
-                    self.preview.attach(&session.id, &mut reply);
-                }
+                self.attach_preview(req, &session.id, &mut reply);
                 reply
             }
             (Method::Delete, ["api", "v1", "presence", id]) if valid_id(id) => {
@@ -429,11 +436,7 @@ impl ServerState {
                     self.live.revision(&batch.session.id)?,
                 );
                 let mut reply = json!({"accepted":batch.events.len()});
-                if header(req, "X-Pulse-Inspect") == Some(preview::VERSION)
-                    && self.devices.active(&batch.session.id)
-                {
-                    self.preview.attach(&batch.session.id, &mut reply);
-                }
+                self.attach_preview(req, &batch.session.id, &mut reply);
                 if let Some(rule) = self.mocks.get(&batch.session.id) {
                     reply["mock"] = rule.clone();
                 }
