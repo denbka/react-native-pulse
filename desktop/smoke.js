@@ -72,8 +72,11 @@
         "Content-Type": "application/json",
         "X-Pulse-Inspect": "2",
       };
+      // The loopback server and WebKit IPC run independently. On slower
+      // runners a burst of local heartbeats can finish before IPC starts.
+      const deadline = performance.now() + 7000;
       let request;
-      for (let i = 0; i < 30 && !request; i++) {
+      while (!request) {
         const response = await fetch("/api/v1/presence", {
           method: "POST",
           headers,
@@ -84,9 +87,16 @@
             source: "rn",
           }),
         });
+        if (!response.ok) throw Error("Heartbeat HTTP " + response.status);
         request = (await response.json()).preview;
+        if (!request) {
+          if (performance.now() >= deadline)
+            throw Error("No preview request within 7s for " + area);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
       }
-      if (request?.area !== area) throw Error("Unexpected preview request");
+      if (request.area !== area)
+        throw Error("Expected " + area + " preview, received " + request.area);
       const object = (children) => ({ kind: "Object", children });
       const root = object([
         [
@@ -259,8 +269,8 @@
     }
     throw Error("Invalid debugger target accepted");
   }
-  if (document.readyState === "loading")
-    window.addEventListener("DOMContentLoaded", () => run().catch(fail), {
+  if (document.readyState !== "complete")
+    window.addEventListener("load", () => run().catch(fail), {
       once: true,
     });
   else run().catch(fail);
