@@ -89,13 +89,14 @@
     find("#rail [data-nav=overview]").click();
     await ready("#main [data-action=export]");
     await ready("#plot svg");
-    async function liveTree(area, value, version = "2") {
+    async function liveTree(area, value, version = "2", control) {
       stage("checking live " + area + " v" + version);
       await ready('#main [data-live="refresh"]:disabled');
       const headers = {
         "Content-Type": "application/json",
         "X-Pulse-Inspect": version,
       };
+      if (control) headers["X-Pulse-Capture"] = JSON.stringify(control);
       // The loopback server and WebKit IPC run independently. On slower
       // runners a burst of local heartbeats can finish before IPC starts.
       const deadline = performance.now() + 7000;
@@ -139,13 +140,28 @@
             : { kind: "Object" },
         ],
       ]);
+      const stores = [{ name: "Test", root }];
+      if (area === "state") {
+        stores.push({
+          name: "Redux",
+          redux: true,
+          root: object(
+            Array.from({ length: 33 }, (_, i) => [
+              "slice" + i,
+              i < 4
+                ? object([["allowed", { value: "visible-" + i }]])
+                : { kind: "Restricted", children: [], restricted: true },
+            ]),
+          ),
+        });
+      }
       const delivery = await fetch("/api/v1/preview", {
         method: "POST",
         headers,
         body: JSON.stringify({
           id: "smoke",
           ticket: request.ticket,
-          data: { stores: [{ name: "Test", root }] },
+          data: { stores, filtered: !!control },
         }),
       });
       if (!delivery.ok) throw Error("Preview delivery failed");
@@ -159,6 +175,50 @@
     settings.click();
     if (find(".liveTree").textContent.includes("cerulean"))
       throw Error("State did not collapse");
+    stage("checking the Redux slice list");
+    const slices = () => find(".sliceHeader").closest("section");
+    const queryState = (text) => {
+      const field = find("#livePreview input[type=search]");
+      field.value = text;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    if (
+      slices().querySelectorAll(".branch").length !== 33 ||
+      slices().querySelectorAll("div[data-restricted]").length !== 29 ||
+      !slices().textContent.includes("slice32") ||
+      slices().textContent.includes("visible-3")
+    )
+      throw Error("Expected all Redux names and compact initial view");
+    slices().querySelector("[data-slices]").click();
+    if (!slices().textContent.includes("visible-3"))
+      throw Error("Expand Redux");
+    slices().querySelector("[data-slices]").click();
+    queryState("visible-2");
+    if (
+      !slices().textContent.includes("1 / 33") ||
+      !slices().textContent.includes("slice2") ||
+      !slices().textContent.includes("visible-2")
+    )
+      throw Error("Search in collapsed Redux");
+    slices().querySelector("[data-branch]").click();
+    if (
+      slices().textContent.includes("visible-2") ||
+      !slices().textContent.includes("slice2")
+    )
+      throw Error("Search collapse lost its match");
+    queryState("slice0");
+    if (!slices().textContent.includes("visible-0"))
+      throw Error("Matching slice should show all allowed fields");
+    queryState("SLICE32");
+    if (
+      !slices().textContent.includes("1 / 33") ||
+      slices().querySelector("button") ||
+      !slices().querySelector("[data-restricted]")
+    )
+      throw Error("Restricted slice should be a label only");
+    queryState("");
+    if (slices().querySelectorAll(".branch").length !== 33)
+      throw Error("Search lost collapsed branches");
     find("#rail [data-nav=storage]").click();
     for (const area of ["storage", "keychain", "keystore"]) {
       if (area !== "storage") find(`#main [data-nav="${area}"]`).click();
@@ -592,6 +652,21 @@
     if (!active.textContent.includes("Inspect"))
       throw Error("Wrong recording mode");
     find("#dialog [data-action=close]").click();
+    stage("editing a narrowed state tree");
+    find("#rail [data-nav=state]").click();
+    await liveTree("state", "test", "2", agent);
+    (await ready('#livePreview [data-enable="statePaths"]')).click();
+    const paths = await ready("#dialog[open] #captureForm [name=statePaths]");
+    if (
+      !paths.closest("details").open ||
+      paths.value !== "Shop.count" ||
+      document.activeElement !== paths ||
+      !find("#captureForm [type=submit]").disabled
+    )
+      throw Error("State path shortcut must only focus the current filter");
+    find("#dialog [data-action=close]").click();
+    find("#rail [data-nav=overview]").click();
+    await ready("#plot svg");
     stage("checking saved profiles and confirmation");
     find("#rail [data-action=settings]").click();
     find('#dialog [data-action="saved-recordings"]').click();

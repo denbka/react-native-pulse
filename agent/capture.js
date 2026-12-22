@@ -129,6 +129,16 @@ function resolve(options, profile) {
       (!appPath || appPath(path, leaf)) &&
       (!selectedPath || selectedPath(path, leaf)) &&
       (leaf || !options.allowStatePath || options.allowStatePath(path));
+  config.stateFiltered = !!selectedPath;
+  // Only an app may grant access to additional slice names. Desktop paths
+  // and a custom predicate can narrow the list, but never expand it.
+  config.allowSliceName =
+    options.reduxSliceNames === true && appPath
+      ? (path, leaf = false) =>
+          !appPath(path, leaf) &&
+          (!selectedPath || selectedPath(path)) &&
+          (leaf || !options.allowStatePath || options.allowStatePath(path))
+      : undefined;
   const excluded = source.excludeUrls.map((s) => s.toLowerCase());
   config.ignoreURL = (url) =>
     !!options.ignoreURL?.(url) ||

@@ -17,6 +17,7 @@ export const grouped: Options = {
     key: "pulse",
     store: { getString: () => undefined, set: () => {} },
   },
+  reduxSliceNames: true,
   statePaths: { "Redux.cart": ["count"], "Cart.items.#": ["name"] },
 };
 

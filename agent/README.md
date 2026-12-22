@@ -80,6 +80,14 @@ Use `liveState: false` or `liveStorage: false` to block the corresponding tree, 
 
 For multiple allowed fields under the same prefix you can use `statePaths: { 'Redux.ui': ['theme', 'locale'], 'Cart.items.#': ['name'] }`. If you only need a live projection of a store, call `pulse?.inspectStorage('Preferences', () => ({theme: readTheme()}))`. The agent only invokes this callback while the corresponding tree is requested. It does not wrap any methods.
 
+### Find a Redux slice
+
+With `pulse.redux`, **State** lists the slices in the current root reducer. Search by slice name or by a shared field, even when a branch is collapsed. Large stores open as compact lists. **Expand slices** opens their branches. If Pulse filters are active, click **Edit paths**, clear the paths and apply to see everything the app shares.
+
+When your app uses `statePaths`, you can separately allow the names of the other Redux slices. Add `reduxSliceNames: true` to the same `start` call. For example, `start({ reduxSliceNames: true, statePaths: ['Redux.ui.theme'] })` shares the theme and lists the other slice names with **Values hidden by the app**. Choose this only for non-sensitive root keys. A custom `allowStatePath` predicate and desktop filters can still narrow the list. An empty app list keeps all readers off. No option is needed for an unrestricted store.
+
+### Inspect storage values
+
 **Storage** expands JSON objects and arrays inside stored strings. Click the stars to reveal one value. Click it again to hide it. Values hide when they change or the window loses focus.
 
 ```ts

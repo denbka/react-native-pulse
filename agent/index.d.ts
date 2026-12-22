@@ -30,6 +30,8 @@ export type Options = {
   dangerAccess?: boolean;
   /** Live leaves as paths or fields grouped by prefix. Empty denies all. * matches a segment and # a numeric index. */
   statePaths?: readonly string[] | Readonly<Record<string, readonly string[]>>;
+  /** Allow Redux middleware to list root slice names omitted by statePaths. Values stay restricted. */
+  reduxSliceNames?: boolean;
   /** Additional app-owned predicate evaluated before visiting a property. */
   allowStatePath?: (path: readonly string[]) => boolean;
   profileComponent?: (name: string) => boolean;

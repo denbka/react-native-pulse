@@ -268,7 +268,10 @@ const capturePanel = (() => {
     showMissing(status.missing);
     choose(profile);
     initial = JSON.stringify(draft());
-    if (enable && captureSchema.flags.includes(enable)) {
+    if (enable === "statePaths") {
+      form.querySelector(".captureFilters").open = true;
+      field("statePaths").focus();
+    } else if (enable && captureSchema.flags.includes(enable)) {
       for (const key of required(enable)) {
         if (!field(key).disabled) field(key).checked = true;
       }

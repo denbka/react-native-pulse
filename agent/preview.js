@@ -18,7 +18,9 @@ function stringCost(value) {
   return value.length * (/[\x00-\x1f\ud800-\udfff]/.test(value) ? 6 : 3);
 }
 
-function tree(value, storage, budget, seen, allow, path) {
+const restricted = { kind: "Restricted", children: [], restricted: true };
+
+function tree(value, storage, budget, seen, allow, path, redux) {
   if (storage && typeof value === "string" && /^\s*(?:\{|\[)/.test(value)) {
     try {
       value = JSON.parse(value);
@@ -54,36 +56,50 @@ function tree(value, storage, budget, seen, allow, path) {
   const node = { kind: array ? "Array" : "Object", children: [] };
   if (array) node.size = value.length;
   seen.add(value);
+  function visit(prop, next) {
+    try {
+      // Never invoke an app getter, method or toJSON during inspection.
+      const field = Object.getOwnPropertyDescriptor(value, prop);
+      if (!field || !("value" in field)) return { value: "[accessor]" };
+      if (
+        allow &&
+        (!field.value || typeof field.value !== "object") &&
+        !allow(next, true)
+      )
+        return redux?.allowSliceName?.(next, true) ? restricted : null;
+      return tree(field.value, storage, budget, seen, allow, next);
+    } catch {
+      return { value: "[unavailable]" };
+    }
+  }
   try {
     for (const prop in value) {
       if (!Object.prototype.hasOwnProperty.call(value, prop)) continue;
       const next = allow && [...path, prop];
-      if (allow && !allow(next)) continue;
+      const hidden = allow && !allow(next);
+      if (hidden && !redux?.allowSliceName?.(next)) continue;
       budget.left -= 96 + stringCost(prop);
       if (budget.left < 0) {
         budget.limited = true;
         break;
       }
-      let child;
-      try {
-        // Never invoke an app getter, method or toJSON during inspection.
-        const field = Object.getOwnPropertyDescriptor(value, prop);
-        if (
-          allow &&
-          field &&
-          "value" in field &&
-          (!field.value || typeof field.value !== "object") &&
-          !allow(next, true)
-        )
-          continue;
-        child =
-          field && "value" in field
-            ? tree(field.value, storage, budget, seen, allow, next)
-            : { value: "[accessor]" };
-      } catch {
-        child = { value: "[unavailable]" };
+      if (redux) {
+        // Reserve all root labels before one large branch can use the budget.
+        node.children.push([prop, hidden ? restricted : null]);
+      } else {
+        const child = visit(prop, next);
+        if (child) node.children.push([prop, child]);
       }
-      node.children.push([prop, child]);
+    }
+    if (redux) {
+      for (const pair of node.children) {
+        if (pair[1]) continue;
+        pair[1] =
+          budget.left < 0
+            ? { value: "[limit]" }
+            : visit(pair[0], allow && [...path, pair[0]]);
+      }
+      node.children = node.children.filter(([, child]) => child);
     }
   } finally {
     seen.delete(value);
@@ -126,7 +142,7 @@ module.exports = function previews(
         allowed(area) && source.reader?.record(method, args, value);
     return remove;
   }
-  const state = (name, read) => add("state", name, { read });
+  const state = (name, read, adapter) => add("state", name, { read, adapter });
   function storage(store, opts) {
     if (!enabled) return none;
     const area = opts.area || "storage";
@@ -151,6 +167,7 @@ module.exports = function previews(
     const budget = { left: maxBytes - 1024 };
     const data = { stores: [] };
     if (!allowed(area)) data.off = true;
+    else if (area === "state" && options.stateFiltered) data.filtered = true;
     for (const source of sources.values()) {
       if (data.off || area !== source.area) continue;
       if (
@@ -187,6 +204,13 @@ module.exports = function previews(
           (!allow(path) || !allow(path, true))
         )
           continue;
+        if (
+          source.reader.adapter === "redux" &&
+          value &&
+          typeof value === "object" &&
+          !Array.isArray(value)
+        )
+          item.redux = true;
         item.root = tree(
           value,
           area !== "state",
@@ -194,6 +218,7 @@ module.exports = function previews(
           new Set(),
           allow,
           path,
+          item.redux && options,
         );
       } catch {
         item.unavailable = true;

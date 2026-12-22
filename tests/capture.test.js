@@ -516,3 +516,132 @@ test("state paths never authorize scalar ancestors", async (t) => {
   next.agent.inspectState("Redux", () => ({ ui: "sensitive parent" }));
   assert.deepEqual((await next.read("state")).stores[0].root.children, []);
 });
+
+test("Redux exposes opted-in root names separately from allowed fields, even after replacing reducers", async (t) => {
+  const { agent, read, apply, events } = await connect(t, {
+    statePaths: {
+      "Redux.ui": ["theme"],
+      "Redux.settings": ["flag"],
+      "Redux._persist": ["version"],
+      "Redux.features": ["enabled"],
+    },
+    reduxSliceNames: true,
+  });
+  let blocked = 0;
+  let state = {
+    ui: { theme: "mint", other: "excluded" },
+    settings: { flag: false },
+    _persist: { version: 1 },
+    features: { enabled: true },
+    ...Object.fromEntries(
+      Array.from({ length: 27 }, (_, i) => [
+        "slice" + i,
+        new Proxy(
+          {},
+          {
+            ownKeys() {
+              blocked++;
+              throw Error("hidden");
+            },
+          },
+        ),
+      ]),
+    ),
+    primitive: "excluded",
+    get secret() {
+      blocked++;
+      throw Error("getter");
+    },
+  };
+  agent.redux({ getState: () => state });
+  const snapshot = async () => (await read("state")).stores[0];
+  const first = await snapshot();
+  assert.equal(first.redux, true);
+  assert.equal(first.root.children.length, 33);
+  assert.deepEqual(
+    first.root.children.map(([k]) => k),
+    Object.keys(state),
+  );
+  assert.equal(first.root.children.filter(([, v]) => v.restricted).length, 29);
+  assert.equal(first.root.children[0][1].children[0][1].value, "mint");
+  assert.doesNotMatch(
+    JSON.stringify(first),
+    /excluded|other|getter|unavailable/,
+  );
+  delete state.slice1;
+  state.next = { private: "excluded" };
+  const second = await snapshot();
+  assert.deepEqual(
+    second.root.children.map(([k]) => k),
+    Object.keys(state),
+  );
+  assert.equal(second.root.children.at(-1)[1].restricted, true);
+  await apply({ ...preset("inspect"), statePaths: ["Redux.ui.theme"] });
+  const narrowed = await read("state");
+  assert.equal(narrowed.filtered, true);
+  assert.deepEqual(
+    narrowed.stores[0].root.children.map(([k]) => k),
+    ["ui"],
+  );
+  await apply({ ...preset("profile"), statePaths: ["Redux.secret.value"] });
+  assert.equal((await snapshot()).root.children[0][1].restricted, true);
+  await apply(preset("light"));
+  assert.equal((await snapshot()).root.children.length, 33);
+  assert.doesNotMatch(JSON.stringify(events), /slice0|secret|excluded|mint/);
+  assert.equal(blocked, 0);
+});
+
+test("slice names require an explicit app grant and the Redux adapter", async (t) => {
+  const { agent, read } = await connect(t, { statePaths: ["Redux.ui.theme"] });
+  const state = { ui: { theme: "dark" }, private: "excluded" };
+  agent.redux({ getState: () => state });
+  assert.doesNotMatch(JSON.stringify(await read("state")), /private|excluded/);
+  await agent.stop();
+  const next = await connect(t, {
+    statePaths: ["Redux.ui.theme", "Test / Redux.ui.theme"],
+    reduxSliceNames: true,
+  });
+  next.agent.inspectState("Redux", () => state);
+  next.agent.scope("Test").redux({ getState: () => state });
+  const { stores } = await next.read("state");
+  assert.doesNotMatch(JSON.stringify(stores[0]), /private|excluded/);
+  assert.equal(stores[1].name, "Test / Redux");
+  assert.equal(stores[1].root.children[1][1].restricted, true);
+  assert.doesNotMatch(JSON.stringify(stores), /excluded/);
+});
+
+test("Redux root labels respect denied stores, custom predicates and disabled live state", async (t) => {
+  let reads = 0;
+  const store = {
+    getState() {
+      reads++;
+      return {
+        ui: { theme: "dark" },
+        hidden: { value: 1 },
+        other: { value: 2 },
+      };
+    },
+  };
+  const first = await connect(t, { statePaths: [], reduxSliceNames: true });
+  first.agent.redux(store);
+  assert.deepEqual((await first.read("state")).stores, []);
+  assert.equal(reads, 0);
+  await first.agent.stop();
+  const { agent, read, apply } = await connect(t, {
+    statePaths: ["Redux.ui.theme"],
+    reduxSliceNames: true,
+    allowStatePath: (p) => p[1] !== "hidden",
+  });
+  agent.redux(store);
+  const result = await read("state");
+  assert.deepEqual(
+    result.stores[0].root.children.map(([k]) => k),
+    ["ui", "other"],
+  );
+  assert.doesNotMatch(JSON.stringify(result), /hidden/);
+  const off = preset("light");
+  off.enabled = off.enabled.filter((key) => key !== "liveState");
+  await apply(off);
+  assert.deepEqual(await read("state"), { stores: [], off: true });
+  assert.equal(reads, 1);
+});

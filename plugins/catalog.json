@@ -16,7 +16,7 @@
   {
     "id": "redux",
     "name": "Redux Toolkit",
-    "description": "Add this middleware to configureStore. Dispatch an action to see it in Timeline.",
+    "description": "Add this middleware to configureStore. Open State to search Redux slices. Dispatch an action to see it in Timeline.",
     "example": "middleware: getDefault => pulse ? getDefault().concat(pulse.redux) : getDefault()",
     "target": "state"
   },

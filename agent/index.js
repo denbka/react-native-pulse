@@ -411,7 +411,8 @@ function start(local = {}) {
           state(label(name) + " / " + plugin, event, data),
         register,
         automaticError,
-        (plugin, read) => preview.state(label(name) + " / " + plugin, read),
+        (plugin, read, adapter) =>
+          preview.state(label(name) + " / " + plugin, read, adapter),
       );
     },
     keychain(provider, options) {

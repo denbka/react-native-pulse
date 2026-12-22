@@ -2,6 +2,18 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Values hidden by the app": [
+    "Значения скрыты приложением",
+    "Werte durch die App ausgeblendet",
+  ],
+  Slices: ["Слайсы", "Slices"],
+  "Expand slices": ["Развернуть слайсы", "Slices aufklappen"],
+  "Collapse slices": ["Свернуть слайсы", "Slices zuklappen"],
+  "Recording filters limit this tree.": [
+    "Дерево ограничено фильтрами записи.",
+    "Aufnahmefilter schränken diesen Baum ein.",
+  ],
+  "Edit paths": ["Изменить пути", "Pfade bearbeiten"],
   "Copy from another device": [
     "Скопировать с другого устройства",
     "Von einem anderen Gerät kopieren",
@@ -296,10 +308,10 @@ const translations = {
       "Для npm-агента с Reanimated добавьте компонент один раз у корня приложения. Включите «Запуск и FPS» в настройках записи.",
       "Rendere diese Komponente beim npm-Agenten mit Reanimated einmal nahe der Wurzel. Aktiviere „Start und FPS“ in der Aufnahme.",
     ],
-  "Add this middleware to configureStore. Dispatch an action to see it in Timeline.":
+  "Add this middleware to configureStore. Open State to search Redux slices. Dispatch an action to see it in Timeline.":
     [
-      "Добавьте middleware в configureStore. Вызовите действие, чтобы увидеть его в ленте.",
-      "Füge die Middleware zu configureStore hinzu. Löse eine Aktion aus und prüfe sie in der Zeitachse.",
+      "Добавьте middleware в configureStore. Найдите слайс Redux в разделе «Состояние». Выполните действие и проверьте его в ленте.",
+      "Füge die Middleware zu configureStore hinzu. Suche im Bereich „Zustand“ nach Redux-Slices. Löse eine Aktion aus und prüfe sie in der Zeitachse.",
     ],
   "Pass a store and a name. Change a field and check the live tree.": [
     "Передайте стор и его имя. Измените поле и откройте дерево состояния.",

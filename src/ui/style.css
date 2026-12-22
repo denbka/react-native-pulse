@@ -1943,6 +1943,21 @@ pre {
   margin: 8px 0;
   font: 600 13px var(--mono);
 }
+.sliceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+.sliceHeader small,
+.liveTree .branch[data-restricted] code {
+  color: var(--soft);
+  font-family: inherit;
+  font-size: 12px;
+}
+.sliceHeader button {
+  margin-left: auto;
+}
 .liveTree .branch {
   display: grid;
   grid-template-columns: minmax(155px, 36%) 1fr;

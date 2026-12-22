@@ -98,7 +98,7 @@ module.exports = function stores(state, register, captureError, preview) {
         }),
       ),
     redux: (store) => {
-      preview("Redux", () => store.getState());
+      preview("Redux", () => store.getState(), "redux");
       return (next) => (action) => {
         const before = store.getState();
         let result;

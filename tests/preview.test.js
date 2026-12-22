@@ -358,3 +358,40 @@ test("non-loopback endpoints cannot request live entries", async (t) => {
   assert.equal(await read("state"), undefined);
   assert.equal(calls, 0);
 });
+
+test("Redux reserves room for later root labels before a large first branch fills the budget", async (t) => {
+  const { agent, read } = preview(t);
+  const large = Object.fromEntries(
+    Array.from({ length: 95 }, (_, i) => ["field" + i, "x".repeat(90000)]),
+  );
+  const slices = { large, last: { active: true } };
+  agent.redux({ getState: () => slices });
+  const data = await read("state");
+  assert.equal(data.limited, true);
+  assert.deepEqual(
+    data.stores[0].root.children.map(([k]) => k),
+    ["large", "last"],
+  );
+  assert.ok(Buffer.byteLength(JSON.stringify(data)) < 8 * 1024 * 1024);
+});
+
+test("Redux names cannot bypass a custom predicate or grant access to a primitive prefix", async (t) => {
+  let checks = 0;
+  const { agent, read } = preview(t, {
+    statePaths: ["Redux.hidden.theme", "Redux.visible.child"],
+    reduxSliceNames: true,
+    allowStatePath: (path) => path[1] !== "hidden" || ++checks > 1,
+  });
+  agent.redux({
+    getState: () => ({ hidden: { theme: "excluded" }, visible: "excluded" }),
+  });
+  const data = await read("state");
+  assert.equal(checks, 1);
+  const { children } = data.stores[0].root;
+  assert.deepEqual(
+    children.map(([k]) => k),
+    ["visible"],
+  );
+  assert.equal(children[0][1].restricted, true);
+  assert.doesNotMatch(JSON.stringify(data), /hidden|excluded/);
+});
