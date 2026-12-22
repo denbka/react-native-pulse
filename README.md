@@ -32,6 +32,8 @@ Select the live device and click **Light** at the top. In **Recording**, choose 
 
 Open **Integrations** before connecting to find an example for navigation, a store, storage or UI frames. Use the existing `pulse` instance. When the app connects, select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
+Pulse distinguishes apps on the same device by bundle ID when RNDeviceInfo is available, or by an explicit `appId`. Select **Remember** to reuse a recording profile for this app and device. In **Settings → Saved recording profiles**, reset one profile even when the app is closed. Existing sessions stay in place.
+
 ### Updating from builds signed before the repository rename
 
 Install [the current desktop release](https://github.com/madreir/react-native-pulse/releases/latest) once. Older versions pin a different GitHub Actions identity and will reject updates signed under the new account. The application identifier and local data folder are unchanged.

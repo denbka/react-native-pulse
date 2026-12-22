@@ -404,6 +404,7 @@
     ) {
       throw Error("Export must contain only the draft with app restrictions");
     }
+    find("#captureForm [name=remember]").click();
     find("#captureForm [type=submit]").click();
     await ready("#top .captureButton.pending");
     const capture = await contact();
@@ -423,6 +424,27 @@
     const active = await ready("#top .captureButton:not(.pending)");
     if (!active.textContent.includes("Inspect"))
       throw Error("Wrong recording mode");
+    find("#dialog [data-action=close]").click();
+    stage("checking saved profiles and confirmation");
+    find("#rail [data-action=settings]").click();
+    find('#dialog [data-action="saved-recordings"]').click();
+    const reset = await ready("#savedRecordings .savedRecording button");
+    if (!find("#savedRecordings").textContent.includes("smoke.test"))
+      throw Error("Missing saved recording profile");
+    reset.click();
+    if ((await contact()) || !find("#resetSaved"))
+      throw Error("Profile reset needs confirmation");
+    find("#resetSaved").click();
+    await ready("#savedRecordings p");
+    const restored = await contact();
+    if (!restored || restored.profile !== null)
+      throw Error("Forgotten profile not reset on the device");
+    Object.assign(agent, {
+      applied: restored.revision,
+      mode: "light",
+      enabled: ["network", "errors"],
+    });
+    if (await contact()) throw Error("Reset acknowledgement ignored");
     find("#dialog [data-action=close]").click();
     find("#rail [data-nav=timeline]").click();
     stage("waiting for network events");

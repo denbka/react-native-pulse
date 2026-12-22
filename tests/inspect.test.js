@@ -43,17 +43,48 @@ function healthPage(source = "rn", desktop = false) {
     `
     sessionId = "test";
     deviceKey = "phone";
-    devices = [{key:deviceKey, id:sessionId, source:sessionSource, active:true}];
+    devices = [{key:deviceKey, id:sessionId, source:sessionSource, active:true, revision:3}];
     report = { session: { source: sessionSource } };
     load = () => logUrl(sessionId);
     logFilters.set("timeline", ["old", "excluded"]);
-    ({ click, inspector, cpuPanel, capturePanel, networkDetails,
+    ({ click, inspector, cpuPanel, capturePanel, networkDetails, watchToken,
+       deviceList: (entries) => {
+         devices=entries;
+         return deviceOptions();
+       },
        setCapture: (options={})=>{currentDevice().capture={enabled:[],missing:[],locked:[],...options};},
        pin:()=>{autoSelect=false;} })
   `,
     context,
   );
 }
+
+test("the device picker distinguishes applications and installations with the same label", () => {
+  const { deviceList } = healthPage();
+  const row = {
+    device: "Test <phone>",
+    build: "Build",
+    source: "rn",
+    active: true,
+  };
+  const first = {
+    ...row,
+    key: "app:example.a:rn:id:first",
+    capture: { app: "example.a" },
+  };
+  const second = {
+    ...row,
+    key: "app:example.b:rn:id:first",
+    capture: { app: "example.b" },
+  };
+  const other = { ...first, key: "app:example.a:rn:id:other" };
+  const names = deviceList([first, second, other]);
+  assert(names.includes("Test &lt;phone&gt; · example.a · first"));
+  assert(names.includes("Test &lt;phone&gt; · example.a · other"));
+  assert(names.includes("Test &lt;phone&gt; · example.b</b>"));
+  assert(!names.includes("<phone>"));
+  assert(deviceList([first]).includes("Test &lt;phone&gt;</b>"));
+});
 
 test("CPU sampling is opt-in and only offered for live RN sessions on desktop", () => {
   const { cpuPanel, pin } = healthPage("rn", true);
@@ -62,6 +93,18 @@ test("CPU sampling is opt-in and only offered for live RN sessions on desktop", 
   assert.equal(cpuPanel.status(), "");
   assert.equal(healthPage().cpuPanel.status(), "");
   assert.equal(healthPage("android", true).cpuPanel.status(), "");
+});
+
+test("pending changes watch the live agent even when there is no timeline", () => {
+  const page = healthPage();
+  assert.equal(page.watchToken(), null);
+  page.setCapture({ pending: true, revision: 7 });
+  assert.equal(page.watchToken(), "test/3/7");
+  page.setCapture({ pending: false, revision: 7 });
+  assert.equal(page.watchToken(), null);
+  page.setCapture({ pending: true, revision: 8 });
+  page.pin();
+  assert.equal(page.watchToken(), null);
 });
 
 test("disabled sources offer recording setup only for a compatible live device", () => {

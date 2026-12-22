@@ -221,7 +221,10 @@ function settings() {
             `<option value="${id}" ${id === preference ? "selected" : ""}>${tr(name)}</option>`,
         )
         .join("")}</select></label>
-      ${capturePanel.button(true)}
+      <div class="recordingSettings">
+        ${capturePanel.button(true)}
+        <button class="link" data-action="saved-recordings">${tr("Saved recording profiles")}${icon("right", 14)}</button>
+      </div>
       <div class="settingsTitle"><h2>${tr("Visible screens")}</h2><button class="link" data-action="show-all">${tr("Show all")}</button></div>
       <p>${tr("Choose which screens to show on this device. Recording continues for hidden screens.")}</p>
       <div class="settingsGroups"><div>${group("Workspace")}${group("Developer")}</div>${group("Inspector")}</div>
@@ -394,9 +397,18 @@ function deviceButton() {
 }
 function deviceName(d) {
   const duplicates = devices.filter((item) => item.device === d.device);
-  return duplicates.length > 1
-    ? d.device + " · " + (d.key.includes(":id:") ? d.key.slice(-5) : d.source)
-    : d.device;
+  if (duplicates.length < 2) return d.device;
+  const app = d.capture?.app;
+  const sharedApp = duplicates.some(
+    (other) => other !== d && other.capture?.app === app,
+  );
+  const labels = [d.device];
+  if (app) labels.push(app);
+  if (!app || sharedApp) {
+    const alias = d.key.match(/:id:([\w-]+)$/)?.[1];
+    labels.push(alias ? alias.slice(-5) : d.source);
+  }
+  return labels.join(" · ");
 }
 const pageTitle = (title, actions = "") =>
   `<div class="pageTitle"><h1>${title}</h1>${actions}</div>`;
@@ -1116,12 +1128,11 @@ async function load(fresh = false) {
   busy = true;
   try {
     const history = view === "sessions" || !autoSelect;
+    const watch = !fresh && watchToken();
     const [list, recordings] = await Promise.all([
       get(
         "/devices",
-        !fresh && followTimeline()
-          ? { headers: { "X-Pulse-Watch": sessionId + "/" + meta().revision } }
-          : undefined,
+        watch ? { headers: { "X-Pulse-Watch": watch } } : undefined,
       ),
       history ? get("/sessions") : null,
     ]);
@@ -1152,6 +1163,7 @@ async function load(fresh = false) {
       shell();
       capturePanel.sync();
       const capture = currentDevice()?.capture;
+      if (capture?.pending) schedulePoll();
       if (
         previousCapture?.revision !== capture?.revision ||
         previousCapture?.pending !== capture?.pending
@@ -1192,6 +1204,8 @@ async function load(fresh = false) {
         !$("#devices") &&
         !$(".screenSettings") &&
         !$("#captureForm") &&
+        !$("#savedRecordings") &&
+        !$("#resetSaved") &&
         !$("#dialog [data-install]")
       )
         $("#dialog").close();
@@ -1444,6 +1458,8 @@ async function click(e) {
       return load(true);
     case "capture":
       return capturePanel.open(d.enable);
+    case "saved-recordings":
+      return capturePanel.saved();
     case "settings":
       document.body.classList.remove("open");
       settings();
@@ -1532,9 +1548,15 @@ function followTimeline() {
     !document.hidden
   );
 }
+function watchToken() {
+  const d = capturePanel.device();
+  if (!document.hidden && d?.capture?.pending)
+    return `${d.id}/${d.revision}/${d.capture.revision}`;
+  return followTimeline() ? sessionId + "/" + meta().revision : null;
+}
 function schedulePoll() {
   clearTimeout(tick);
-  tick = setTimeout(poll, followTimeline() ? 40 : 1000);
+  tick = setTimeout(poll, watchToken() ? 40 : 1000);
 }
 async function poll() {
   try {

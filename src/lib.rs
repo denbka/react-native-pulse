@@ -58,7 +58,7 @@ fn standalone_agent() -> Vec<u8> {
 }
 struct Watch {
     id: String,
-    revision: u64,
+    revision: presence::Revision,
     deadline: Instant,
     request: Request,
 }
@@ -112,15 +112,33 @@ fn decode(s: &str) -> Option<String> {
 }
 
 impl ServerState {
-    fn attach_controls(&mut self, req: &Request, id: &str, body: &mut Value) {
-        if let Some(status) = header(req, "X-Pulse-Capture").and_then(capture::Status::parse) {
+    fn touch(
+        &mut self,
+        req: &Request,
+        session: &Session,
+        fast: bool,
+        body: &mut Value,
+    ) -> Result<bool> {
+        let id = &session.id;
+        let status = header(req, "X-Pulse-Capture")
+            .filter(|_| session.source == Source::Rn)
+            .and_then(capture::Status::parse);
+        if !self.devices.touch(
+            session,
+            header(req, "X-Pulse-Device").filter(|s| valid_id(s)),
+            status.as_ref(),
+            fast,
+            self.live.revision(id)?,
+        ) {
+            return Ok(false);
+        }
+        if let Some(status) = status {
             self.devices.report_capture(id, status, &self.live, body);
         }
         if let Some(protocol) = preview::Protocol::parse(header(req, "X-Pulse-Inspect")) {
-            if self.devices.active(id) {
-                self.preview.attach(id, protocol, body);
-            }
+            self.preview.attach(id, protocol, body);
         }
+        Ok(true)
     }
 
     fn api(&mut self, req: &mut Request) -> Result<(u16, Value)> {
@@ -175,6 +193,20 @@ impl ServerState {
                 }
             }
             (Method::Get, ["api", "v1", "devices"]) => self.devices.list(),
+            (Method::Get, ["api", "v1", "capture-profiles"]) => self.live.capture_profiles()?,
+            (Method::Delete, ["api", "v1", "capture-profiles", id]) => {
+                let (Ok(id), Some(revision)) = (
+                    id.parse::<i64>(),
+                    param("revision").and_then(|v| v.parse::<i64>().ok()),
+                ) else {
+                    return error(400, "expected profile id and revision");
+                };
+                let Some((app, key)) = self.live.forget_capture_profile(id, revision)? else {
+                    return error(409, "saved profile changed or missing");
+                };
+                self.devices.forget_profile(&app, &key);
+                json!({"forgotten":true})
+            }
             (
                 method @ (Method::Get | Method::Post | Method::Delete),
                 ["api", "v1", "capture", id],
@@ -262,14 +294,9 @@ impl ServerState {
                 {
                     return error(409, "session mismatch");
                 }
-                self.devices.touch(
-                    &session,
-                    header(req, "X-Pulse-Device").filter(|s| valid_id(s)),
-                    true,
-                    self.live.revision(&session.id)?,
-                );
-                let mut reply = json!({"connected":true});
-                self.attach_controls(req, &session.id, &mut reply);
+                let mut reply = json!({});
+                let connected = self.touch(req, &session, true, &mut reply)?;
+                reply["connected"] = json!(connected);
                 reply
             }
             (Method::Delete, ["api", "v1", "presence", id]) if valid_id(id) => {
@@ -466,16 +493,17 @@ impl ServerState {
                 if let Err(e) = self.live.insert(&batch) {
                     return error(400, &e.to_string());
                 }
-                self.devices.touch(
-                    &batch.session,
-                    header(req, "X-Pulse-Device").filter(|s| valid_id(s)),
-                    header(req, "X-Pulse-Presence") == Some("1"),
-                    self.live.revision(&batch.session.id)?,
-                );
                 let mut reply = json!({"accepted":batch.events.len()});
-                self.attach_controls(req, &batch.session.id, &mut reply);
-                if let Some(rule) = self.mocks.get(&batch.session.id) {
-                    reply["mock"] = rule.clone();
+                let connected = self.touch(
+                    req,
+                    &batch.session,
+                    header(req, "X-Pulse-Presence") == Some("1"),
+                    &mut reply,
+                )?;
+                if connected {
+                    if let Some(rule) = self.mocks.get(&batch.session.id) {
+                        reply["mock"] = rule.clone();
+                    }
                 }
                 reply
             }
@@ -507,8 +535,10 @@ impl ServerState {
             if req.url() == "/api/v1/devices" && self.watches.len() < 8 {
                 if let Some((id, revision)) = header(&req, "X-Pulse-Watch")
                     .and_then(|v| v.split_once('/'))
-                    .and_then(|(id, rev)| Some((id, rev.parse().ok()?)))
-                    .filter(|(id, rev)| self.devices.unchanged(id, *rev))
+                    .and_then(|(id, requested)| {
+                        let revision = self.devices.revision(id)?;
+                        revision.matches(requested).then_some((id, revision))
+                    })
                 {
                     self.watches.push(Watch {
                         id: id.to_owned(),
@@ -696,13 +726,16 @@ impl Inspector {
             }
             let state = &mut self.state;
             let now = Instant::now();
-            let ready = state
-                .watches
-                .extract_if(.., |w| {
-                    now >= w.deadline || !state.devices.unchanged(&w.id, w.revision)
-                })
-                .collect::<Vec<_>>();
-            for w in ready {
+            // At most eight waiters, ordered by deadline. A profile change
+            // or acknowledgement can arrive with no new events at all.
+            let mut index = 0;
+            while index < state.watches.len() {
+                let w = &state.watches[index];
+                if now < w.deadline && state.devices.revision(&w.id).as_ref() == Some(&w.revision) {
+                    index += 1;
+                    continue;
+                }
+                let w = state.watches.remove(index);
                 respond(
                     w.request,
                     200,

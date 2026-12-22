@@ -4,7 +4,7 @@
 
 В соседнем репозитории сайта выполните `npm test`. Дополнительно проверьте `SITE_PATH=/react-native-pulse-site npm test` и `SITE_URL=http://127.0.0.1:7392 DOCS_URL=http://127.0.0.1:7393 npm test`. Ничего публиковать не требуется.
 
-1. В основном проекте выполните `cargo build --locked && node --test --test-name-pattern='capture settings reach|standalone' tests/api.test.js`.
+1. В основном проекте выполните `cargo build --locked && node --test --test-name-pattern='capture settings reach|standalone' tests/api.test.js tests/capture-api.test.js`.
 2. В отдельной папке приложения установите `npm install -D --install-links "/path/to/ReactNativePerformanceInspector/agent"`. Повторите пример из раздела «Быстрый старт» с этой установкой и с файлами Standalone из окна подключения. В Standalone меняются оба упоминания пакета.
 3. Проверьте два значения `__DEV__`. При `false` модуль не должен загружаться. При `true` ожидается один вызов `start()` без параметров. В ответе `/api/v1/capture/{id}` у нового приложения без профиля ожидается `status.mode` равный `light`.
 4. Сравните результат с примером на лендинге. Переключение демонстрации меняет описание, вызов в приложении остаётся прежним.

@@ -132,6 +132,32 @@ const translations = {
       "Registriere einen eigenen Messwert. Gib in setup eine Funktion zurück, die beim Beenden Ressourcen freigibt.",
     ],
   Recording: ["Запись", "Aufnahme"],
+  "Saved recording profiles": [
+    "Сохранённые профили записи",
+    "Gespeicherte Aufnahmeprofile",
+  ],
+  "No saved profiles. Choose Remember in Recording to reuse settings for an app and device.":
+    [
+      "Нет сохранённых профилей. Включите «Запомнить» в настройках записи для нужного приложения и устройства.",
+      "Keine gespeicherten Profile. Aktiviere in der Aufnahme das Speichern für die gewünschte App und das Gerät.",
+    ],
+  "Reset profile for {0}": [
+    "Сбросить профиль для {0}",
+    "Profil für {0} zurücksetzen",
+  ],
+  "Reset saved profile?": [
+    "Сбросить сохранённый профиль?",
+    "Gespeichertes Profil zurücksetzen?",
+  ],
+  "Pulse will forget these settings and restore the app defaults on this device. Recordings will stay in Sessions.":
+    [
+      "Pulse удалит профиль и вернёт настройки приложения для этого устройства. Записи останутся в разделе «Сессии».",
+      "Pulse löscht das Profil und stellt die App-Vorgaben für dieses Gerät wieder her. Aufnahmen bleiben unter Sitzungen erhalten.",
+    ],
+  "Could not reset. Refresh the list and check the profile.": [
+    "Не удалось сбросить настройки. Обновите список и проверьте профиль.",
+    "Zurücksetzen fehlgeschlagen. Aktualisiere die Liste und prüfe das Profil.",
+  ],
   Performance: ["Производительность", "Leistung"],
   "Startup and FPS": ["Запуск и FPS", "Start und FPS"],
   "JS delays": ["Задержки JS", "JS-Verzögerungen"],

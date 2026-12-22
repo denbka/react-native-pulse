@@ -3,6 +3,76 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
 
+test("saved profiles require confirmation, handle stale choices and work without a device in every language", async () => {
+  const script = ["i18n", "capture"]
+    .map((file) => fs.readFileSync("src/ui/" + file + ".js", "utf8"))
+    .join("\n");
+  for (const language of ["en", "ru", "de"]) {
+    const calls = [];
+    const select = {};
+    const list = { isConnected: true, querySelectorAll: () => [select] };
+    const elements = {
+      "#dialog": { open: true },
+      "#savedRecordings": list,
+      "#resetNotice": {},
+      '[data-action="saved-recordings"]': {},
+    };
+    let active = true;
+    let conflict = true;
+    const context = {
+      captureSchema: require("../agent/capture"),
+      document: { documentElement: {} },
+      navigator: { language },
+      window: {},
+      $: (selector) => elements[selector],
+      dialog: () => {
+        elements["#resetSaved"] = { isConnected: true };
+      },
+      load: () => {},
+      esc: (s) => s.replaceAll("<", "&lt;"),
+      get: async (path, params) => {
+        if (!params) {
+          assert.equal(path, "/capture-profiles");
+          return active
+            ? [
+                {
+                  id: 7,
+                  revision: 15,
+                  app: "shop",
+                  device: "Test <phone>",
+                  alias: "local",
+                  mode: "light",
+                },
+              ]
+            : [];
+        }
+        calls.push([path, params.method]);
+        if (conflict) throw Error("changed");
+        active = false;
+      },
+    };
+    const panel = vm.runInNewContext(script + "\ncapturePanel", context);
+    await panel.saved();
+    assert(list.innerHTML.includes("Test &lt;phone> · local · Light"));
+    select.onclick();
+    assert.deepEqual(calls, []);
+    await elements["#resetSaved"].onclick();
+    assert.deepEqual(calls, [["/capture-profiles/7?revision=15", "DELETE"]]);
+    assert(elements["#resetNotice"].textContent.length > 10);
+    assert.equal(elements["#resetSaved"].disabled, true);
+    await elements["#resetSaved"].onclick();
+    assert.equal(calls.length, 1);
+    conflict = false;
+    await panel.saved();
+    select.onclick();
+    await elements["#resetSaved"].onclick();
+    assert(!list.innerHTML.includes("shop"));
+    assert(!list.innerHTML.includes("undefined"));
+    if (language !== "en") assert(!list.innerHTML.includes("No saved"));
+    assert.equal(calls.length, 2);
+  }
+});
+
 test("all integration snippets parse as TSX and remain available in each locale before startup", async () => {
   const ts = require("typescript");
   const catalog = require("../plugins/catalog.json");

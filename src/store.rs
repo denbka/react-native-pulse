@@ -43,9 +43,52 @@ impl Store {
         Ok(self
             .0
             .query_row(
-                "SELECT settings FROM capture_profiles WHERE app=?1 AND device=?2",
+                "SELECT coalesce(json_extract(settings,'$.profile'), settings)
+                 FROM capture_profiles WHERE app=?1 AND device=?2 AND json_valid(settings)",
                 params![app, device],
                 |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    // Older preferences store the profile directly. Only return enough
+    // information to identify a saved choice, never the filter contents.
+    pub fn capture_profiles(&self) -> Result<Value> {
+        let mut stmt = self.0.prepare(
+            "SELECT rowid, app,
+                    CASE WHEN device GLOB 'rn:id:*' THEN substr(substr(device,7),-5) END,
+                    coalesce(json_extract(settings,'$.device'),
+                        CASE WHEN device GLOB 'rn:label:*' THEN substr(device,10) ELSE 'React Native' END),
+                    coalesce(json_extract(settings,'$.profile.mode'), json_extract(settings,'$.mode')),
+                    coalesce(json_extract(settings,'$.revision'),0)
+             FROM capture_profiles WHERE json_valid(settings) ORDER BY app, device",
+        )?;
+        let mut rows = stmt.query([])?;
+        let mut profiles = vec![];
+        while let Some(row) = rows.next()? {
+            profiles.push(json!({
+                "id":row.get::<_, i64>(0)?, "app":row.get::<_, String>(1)?,
+                "device":row.get::<_, String>(3)?, "alias":row.get::<_, Option<String>>(2)?,
+                "mode":row.get::<_, Option<String>>(4)?, "revision":row.get::<_, u64>(5)?
+            }));
+        }
+        Ok(Value::Array(profiles))
+    }
+
+    pub fn forget_capture_profile(
+        &self,
+        id: i64,
+        revision: i64,
+    ) -> Result<Option<(String, String)>> {
+        Ok(self
+            .0
+            .query_row(
+                "DELETE FROM capture_profiles
+             WHERE rowid=?1 AND json_valid(settings)
+               AND coalesce(json_extract(settings,'$.revision'),0)=?2
+             RETURNING app, device",
+                params![id, revision],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?)
     }
@@ -670,4 +713,40 @@ pub struct LogWindow {
     pub query: String,
     pub name: String,
     pub method: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_profiles_read_old_settings_and_guard_replacements() -> Result<()> {
+        let store = Store::open(":memory:")?;
+        let app = "example.store";
+        let device = "rn:label:Test";
+        let legacy = r#"{"mode":"light","components":["Private"]}"#;
+        store.set_capture_profile(app, device, Some(legacy))?;
+        assert_eq!(store.capture_profile(app, device)?.as_deref(), Some(legacy));
+        let list = store.capture_profiles()?;
+        let entry = &list[0];
+        assert_eq!(entry["device"], "Test");
+        assert_eq!(entry["revision"], 0);
+        assert!(!list.to_string().contains("Private"));
+        let old_id = entry["id"].as_i64().unwrap();
+        let current = r#"{"revision":7,"profile":{"mode":"profile"},"device":"Phone"}"#;
+        store.set_capture_profile(app, device, Some(current))?;
+        assert!(store.forget_capture_profile(old_id, 0)?.is_none());
+        store.set_capture_profile(app, "rn:id:opaque-alias", Some(current))?;
+        let list = store.capture_profiles()?;
+        assert_eq!(list[0]["alias"], "alias");
+        assert!(!list.to_string().contains("opaque"));
+        assert_eq!(list[1]["mode"], "profile");
+        let id = list[1]["id"].as_i64().unwrap();
+        assert!(store.forget_capture_profile(id, 0)?.is_none());
+        assert_eq!(
+            store.forget_capture_profile(id, 7)?,
+            Some((app.into(), device.into()))
+        );
+        Ok(())
+    }
 }

@@ -85,6 +85,10 @@ pub struct Status {
 }
 
 impl Status {
+    pub fn app(&self) -> Option<&str> {
+        self.app.as_deref()
+    }
+
     pub fn parse(header: &str) -> Option<Self> {
         if header.len() > 1024 {
             return None;
@@ -125,6 +129,7 @@ impl Change {
 
 pub struct Capture {
     key: String,
+    device: String,
     status: Status,
     revision: u64,
     profile: Option<Profile>,
@@ -140,7 +145,7 @@ fn revision() -> u64 {
 }
 
 impl Capture {
-    pub fn connect(key: String, status: Status, store: &Store) -> Self {
+    pub fn connect(key: String, device: String, status: Status, store: &Store) -> Self {
         let profile = status
             .app
             .as_ref()
@@ -150,6 +155,7 @@ impl Capture {
         let remember = profile.is_some();
         Self {
             key,
+            device,
             status,
             profile,
             remember,
@@ -157,10 +163,11 @@ impl Capture {
         }
     }
 
+    pub fn accepts(&self, status: &Status) -> bool {
+        self.status.app == status.app
+    }
+
     pub fn update(&mut self, status: Status, reply: &mut Value) {
-        if self.status.app != status.app {
-            return;
-        }
         // A disconnected agent reverts to its defaults. Resend the profile
         // even if an earlier batch already acknowledged it. Late batches
         // must not roll the desktop's confirmed status back.
@@ -180,8 +187,13 @@ impl Capture {
         }
     }
 
+    pub fn progress(&self) -> (u64, bool) {
+        (self.revision, self.status.applied != self.revision)
+    }
+
     pub fn summary(&self) -> Value {
-        json!({"revision":self.revision,"pending":self.status.applied != self.revision,
+        let (revision, pending) = self.progress();
+        json!({"app":self.status.app,"revision":revision,"pending":pending,
                "mode":self.status.mode,"enabled":self.status.enabled,"missing":self.status.missing,
                "locked":self.status.locked,"mocks":self.status.mocks})
     }
@@ -190,24 +202,31 @@ impl Capture {
         json!({"revision":self.revision,"profile":self.profile,"remember":self.remember,"status":self.status})
     }
 
+    pub fn forget(&mut self, app: &str) {
+        if self.remember && self.status.app() == Some(app) {
+            self.remember = false;
+            self.profile = None;
+            self.revision = revision();
+        }
+    }
+
     pub fn change(&mut self, store: &Store, expected: u64, change: Option<Change>) -> Result<bool> {
         if expected != self.revision {
             return Ok(false);
         }
         let remember = change.as_ref().is_some_and(|c| c.remember);
         let profile = change.map(|c| c.profile);
+        let next = revision();
         if remember || self.remember {
             let Some(app) = &self.status.app else {
                 return Ok(false);
             };
-            let saved = if remember {
-                Some(serde_json::to_string(&profile)?)
-            } else {
-                None
-            };
+            let saved = remember.then(|| {
+                json!({"profile":profile, "device":self.device, "revision":next}).to_string()
+            });
             store.set_capture_profile(app, &self.key, saved.as_deref())?;
         }
-        self.revision = revision();
+        self.revision = next;
         self.profile = profile;
         self.remember = remember;
         Ok(true)

@@ -375,6 +375,80 @@ const capturePanel = (() => {
     const info = await get("/capture/" + d.id);
     if (device()?.id === d.id) render(d, info, enable);
   }
+
+  function summary(item) {
+    const name = [item.device, item.alias].filter(Boolean).join(" · ");
+    const mode = captureSchema.modes.includes(item.mode)
+      ? title(item.mode)
+      : tr("Unavailable");
+    return `<div><b>${esc(item.app)}</b><small>${esc(name)} · ${mode}</small></div>`;
+  }
+
+  function confirmReset(item) {
+    dialog(
+      tr("Reset saved profile?"),
+      `<div class="savedRecording">${summary(item)}</div>
+       <p id="resetNotice" role="status">${tr("Pulse will forget these settings and restore the app defaults on this device. Recordings will stay in Sessions.")}</p>
+       <div class="settingsFooter">
+         <button class="outline" data-action="saved-recordings">${tr("Cancel")}</button>
+         <button class="primary" id="resetSaved">${tr("Reset")}</button>
+       </div>`,
+    );
+    const button = $("#resetSaved");
+    button.onclick = async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await get(`/capture-profiles/${item.id}?revision=${item.revision}`, {
+          method: "DELETE",
+        });
+      } catch {
+        if (button.isConnected) {
+          $("#resetNotice").textContent = tr(
+            "Could not reset. Refresh the list and check the profile.",
+          );
+          $('[data-action="saved-recordings"]').textContent = tr("Refresh");
+        }
+        return;
+      }
+      if (button.isConnected && $("#dialog").open) await saved();
+      await load(true);
+    };
+  }
+
+  async function saved() {
+    dialog(
+      tr("Saved recording profiles"),
+      `<div id="savedRecordings" aria-live="polite">${tr("Loading…")}</div>
+       <div class="settingsFooter">
+         <button class="link" data-action="settings">${tr("Settings")}</button>
+         <button class="primary" data-action="close">${tr("Done")}</button>
+       </div>`,
+    );
+    const list = $("#savedRecordings");
+    let rows;
+    try {
+      rows = await get("/capture-profiles");
+    } catch {
+      list.innerHTML = `<p>${tr("Request failed")}</p>
+        <button class="link" data-action="saved-recordings">${tr("Refresh")}</button>`;
+      return;
+    }
+    if (!list.isConnected || !$("#dialog").open) return;
+    list.innerHTML = rows.length
+      ? rows
+          .map(
+            (item) => `<div class="savedRecording">${summary(item)}
+          <button class="outline" aria-label="${esc(tr("Reset profile for {0}", item.app + " · " + item.device))}">${tr("Reset")}</button>
+        </div>`,
+          )
+          .join("")
+      : `<p>${tr("No saved profiles. Choose Remember in Recording to reuse settings for an app and device.")}</p>`;
+    list.querySelectorAll("button").forEach((button, index) => {
+      button.onclick = () => confirmReset(rows[index]);
+    });
+  }
+
   function sync() {
     const form = $("#dialog[open] #captureForm");
     if (!form) return;
@@ -384,5 +458,5 @@ const capturePanel = (() => {
       toast(tr("The live session changed. Reopen Recording."));
     } else form.updateStatus(d.capture);
   }
-  return { button, open, sync, device, offer, canMock };
+  return { button, open, saved, sync, device, offer, canMock };
 })();

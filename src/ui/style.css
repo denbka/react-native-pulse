@@ -1835,8 +1835,29 @@ pre {
 .captureMissing {
   color: #ebc185;
 }
-.screenSettings .captureButton {
+.recordingSettings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   margin-bottom: 16px;
+}
+.savedRecording {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.savedRecording small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.savedRecording button {
+  flex-shrink: 0;
 }
 dialog.wide:has(#captureForm) {
   max-width: min(94vw, 710px);
