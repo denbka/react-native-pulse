@@ -13,6 +13,7 @@ mod store;
 use model::*;
 use serde_json::{json, Value};
 use std::io::Read;
+use std::time::{Duration, Instant};
 use store::{Result, Store};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -52,7 +53,14 @@ fn standalone_agent() -> Vec<u8> {
     );
     script.into_bytes()
 }
+struct Watch {
+    id: String,
+    revision: u64,
+    deadline: Instant,
+    request: Request,
+}
 struct ServerState {
+    watches: Vec<Watch>,
     mocks: std::collections::BTreeMap<String, Value>,
     live: Store,
     devices: presence::Devices,
@@ -444,6 +452,23 @@ impl ServerState {
             return respond(req, 403, "text/plain", b"Local requests only".to_vec());
         }
         if req.method() == &Method::Get {
+            // At most one outstanding wait per visible Timeline. Retain the HTTP
+            // request, never a worker or a database lock. Recheck after each write.
+            if req.url() == "/api/v1/devices" && self.watches.len() < 8 {
+                if let Some((id, revision)) = header(&req, "X-Pulse-Watch")
+                    .and_then(|v| v.split_once('/'))
+                    .and_then(|(id, rev)| Some((id, rev.parse().ok()?)))
+                    .filter(|(id, rev)| self.devices.unchanged(id, *rev))
+                {
+                    self.watches.push(Watch {
+                        id: id.to_owned(),
+                        revision,
+                        deadline: Instant::now() + Duration::from_millis(900),
+                        request: req,
+                    });
+                    return;
+                }
+            }
             if req.url() == "/pulse-rn.js" {
                 return respond(
                     req,
@@ -570,6 +595,7 @@ impl Inspector {
     pub fn bind(path: &std::path::Path, port: u16) -> Result<Self> {
         let server = Server::http(("127.0.0.1", port))?;
         let state = ServerState {
+            watches: Vec::new(),
             mocks: Default::default(),
             live: Store::open(path)?,
             devices: Default::default(),
@@ -587,8 +613,34 @@ impl Inspector {
 
     pub fn run(mut self) {
         let port = self.port();
-        for req in self.server.incoming_requests() {
-            self.state.serve(req, port);
+        loop {
+            let next = match self.state.watches.first() {
+                Some(first) => self
+                    .server
+                    .recv_timeout(first.deadline.saturating_duration_since(Instant::now())),
+                None => self.server.recv().map(Some),
+            };
+            match next {
+                Ok(Some(req)) => self.state.serve(req, port),
+                Ok(None) => (),
+                Err(_) => break,
+            }
+            let state = &mut self.state;
+            let now = Instant::now();
+            let ready = state
+                .watches
+                .extract_if(.., |w| {
+                    now >= w.deadline || !state.devices.unchanged(&w.id, w.revision)
+                })
+                .collect::<Vec<_>>();
+            for w in ready {
+                respond(
+                    w.request,
+                    200,
+                    "application/json",
+                    serde_json::to_vec(&state.devices.list()).unwrap(),
+                );
+            }
         }
     }
 }

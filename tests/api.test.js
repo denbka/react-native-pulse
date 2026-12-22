@@ -838,6 +838,68 @@ test("Continuous time and render windows apply exclusions and error sources befo
     (await rows("render?name=Product&phase=update&exclude=hooks")).total,
     100,
   );
+  await send([
+    {
+      type: "network",
+      method: "POST",
+      status: 201,
+      at: 9,
+      url: "https://example.test/ok",
+      request: {},
+      response: {},
+      ms: 4,
+    },
+    {
+      type: "network",
+      method: "GET",
+      status: 503,
+      at: 9,
+      url: "https://example.test/down",
+      request: {},
+      response: {},
+      ms: 8,
+    },
+    { type: "state", plugin: "Redux", name: "add", at: 9, changes: {} },
+    {
+      type: "storage",
+      area: "storage",
+      name: "Cache",
+      operation: "getItem",
+      value: null,
+      at: 9,
+      ok: true,
+      ms: 2,
+    },
+  ]);
+  const rev = (await s.read("/devices"))[0].revision;
+  const pending = fetch(s.api + "/devices", {
+    headers: { "X-Pulse-Watch": "flow/" + rev },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await send([{ ...renders[0], at: 501 }]);
+  assert.equal((await (await pending).json())[0].revision, rev + 1);
+  const mixed = await rows(
+    "timeline?kind=network,state,error,storage&hide=Redux,Network&method=failed",
+  );
+  assert.deepEqual(
+    mixed.events.map((e) => [e.at, e.type]),
+    [
+      [11, "error"],
+      [10, "error"],
+      [9, "storage"],
+      [9, "state"],
+      [9, "network"],
+      [9, "error"],
+      [8, "error"],
+    ],
+  );
+  assert.equal(mixed.events[0].category, "Native");
+  assert.equal(mixed.events[4].status, 503);
+  assert.equal((await rows("timeline?kind=none")).total, 0);
+  assert.equal(
+    (await rows("timeline?kind=network%2Cstate&method=POST")).total,
+    2,
+  );
   const timeline = await rows("timeline?kind=render&from=1&to=299");
   assert.equal(timeline.total, 299);
   assert.equal(timeline.events.length, 96);

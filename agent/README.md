@@ -27,7 +27,7 @@ export const pulse: Agent | undefined = __DEV__
 
 4. Put `import './inspector'` first in your entry file. Use your own device name and build label. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Reload your app and choose the device at the top of Pulse RN.
 
-Start the agent once. Use either the npm package or the standalone agent from **Connect app**. The Hermes debugger works independently of the agent.
+Start the agent once. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**. The Hermes debugger works independently of the agent.
 
 ## Choose a recording mode
 
@@ -37,9 +37,9 @@ Start the agent once. Use either the npm package or the standalone agent from **
 
 The device picker follows the latest recording for each device. Set `device` to a recognizable name. If two devices share a name, pass a different stable `deviceId` on each, such as a locally generated random string. Avoid hardware identifiers. An idle agent sends a small heartbeat. Calling `await pulse.stop()` also marks it disconnected.
 
-For HTTP debugging with light mode, set `bodies: true` and repeat the request. Pulse captures supported fetch and XHR headers and small text or JSON payloads. Binary and oversized bodies are omitted. Inspect a failed request in Errors to see the response when available. JavaScript errors include their messages and available stacks.
+For HTTP debugging with light mode, set `bodies: true` and repeat the request. Pulse captures supported fetch and XHR headers and small text or JSON payloads. Binary and oversized bodies are omitted. Inspect a failed request in Timeline to see the response when available. JavaScript errors include their messages and available stacks.
 
-With `pulse.redux` installed as middleware, Errors includes synchronous exceptions from downstream middleware and reducers, Redux Toolkit rejected actions and actions flagged with `error: true` or an Error object. The Redux error entry contains the action type and available error message and stack. It omits the action payload. Dispatch keeps its original result or exception. Use `errors: false` to disable automatic error reporting.
+With `pulse.redux` installed as middleware, Timeline includes synchronous exceptions from downstream middleware and reducers, Redux Toolkit rejected actions and actions flagged with `error: true` or an Error object. The Redux error entry contains the action type and available error message and stack. It omits the action payload. Dispatch keeps its original result or exception. Use `errors: false` to disable automatic error reporting.
 
 Use only development builds and test data. Session data is stored locally in an unencrypted SQLite database. Automatic masking does not catch every secret. Disable bodies with `bodies: false` and state values with `stateValues: false`.
 

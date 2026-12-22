@@ -1483,7 +1483,7 @@ pre {
   color: var(--soft);
 }
 .liveTree {
-  max-height: 34vh;
+  max-height: 59vh;
   overflow: auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
@@ -1538,4 +1538,39 @@ pre {
   padding: 8px;
   text-align: left;
   min-height: 0;
+}
+
+.timelineTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.kinds {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  gap: 10px 15px;
+  font-size: 12px;
+}
+.kinds label {
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.kinds label:has(input:not(:checked)) {
+  color: var(--muted);
+}
+.kinds + #rows.virtual {
+  height: clamp(195px, calc(100vh - 425px), 920px);
+}
+[data-kind="error"] .tag {
+  color: var(--red);
+}
+[data-kind="network"] .tag {
+  color: var(--mint);
+}
+[data-kind="state"] .tag {
+  color: #b59afb;
+}
+[data-kind="storage"] .tag {
+  color: #f5bc65;
 }

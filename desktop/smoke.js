@@ -81,34 +81,37 @@ window.addEventListener("DOMContentLoaded", () => {
     find("#rail [data-action=settings]").click();
     const originalLanguage = find("#language").value;
     for (const [language, label] of [
-      ["ru", "Ошибки"],
-      ["de", "Fehler"],
-      ["en", "Errors"],
+      ["ru", "События"],
+      ["de", "Zeitachse"],
+      ["en", "Timeline"],
       [originalLanguage, null],
     ]) {
       const field = find("#language");
       field.value = language;
       field.dispatchEvent(new Event("change", { bubbles: true }));
-      if (label && !find("#rail [data-nav=errors]").textContent.includes(label))
+      if (
+        label &&
+        !find("#rail [data-nav=timeline]").textContent.includes(label)
+      )
         return;
     }
     const toggle = (key) => find(`[data-screen-toggle="${key}"]`);
-    toggle("network").click();
+    toggle("timeline").click();
     toggle("storage").click();
     toggle("debugger").click();
     if (
-      find("#rail [data-nav=network]") ||
+      find("#rail [data-nav=timeline]") ||
       find("#rail [data-nav=storage]") ||
       find("#rail [data-nav=debugger]") ||
       !toggle("keychain").disabled ||
-      toggle("network").getAttribute("aria-checked") !== "false" ||
+      toggle("timeline").getAttribute("aria-checked") !== "false" ||
       !JSON.parse(localStorage.getItem("pulse.hiddenScreens.v1")).includes(
-        "network",
+        "timeline",
       )
     )
       return;
     find("[data-action=show-all]").click();
-    if (!find("#rail [data-nav=network]") || toggle("keystore").disabled)
+    if (!find("#rail [data-nav=timeline]") || toggle("keystore").disabled)
       return;
     find("#dialog [data-action=close]").click();
     stage("checking connection help");
@@ -132,10 +135,21 @@ window.addEventListener("DOMContentLoaded", () => {
     )
       return;
     find("#dialog [data-action=close]").click();
-    find("#rail [data-nav=network]").click();
+    find("#rail [data-nav=timeline]").click();
     stage("waiting for network events");
+    let filtered = false;
     const network = setInterval(() => {
       if (!find("[data-inspect=har]") || !find("#rows tr")) return;
+      if (!filtered) {
+        if (
+          find("#rail [data-nav=network], #rail [data-nav=errors]") ||
+          !find("#rows [aria-rowcount='212']")
+        )
+          return;
+        filtered = true;
+        find("[data-event-kind=sample]").click();
+        return;
+      }
       const list = find("#rows");
       if (
         !find('#rows [aria-rowcount="210"]') ||
@@ -152,7 +166,7 @@ window.addEventListener("DOMContentLoaded", () => {
       clearInterval(network);
       stage("hiding the current screen");
       find("#rail [data-action=settings]").click();
-      toggle("network").click();
+      toggle("timeline").click();
       if (location.hash !== "#overview" || !find("#dialog[open]")) return;
       find("[data-action=show-all]").click();
       find("#dialog [data-action=close]").click();

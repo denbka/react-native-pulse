@@ -18,7 +18,7 @@ export type Options = {
   /** Optional per-install alias to distinguish simulators sharing a name. Use an opaque local ID. */
   deviceId?: string;
   endpoint?: string;
-  /** Batch interval in milliseconds, minimum 250. */
+  /** Maximum wait for a normal batch in milliseconds. Defaults to 75, minimum 40. */
   interval?: number;
   samples?: boolean;
   thread?: boolean;

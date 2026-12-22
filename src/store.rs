@@ -378,11 +378,21 @@ impl Store {
         let mut args: Vec<rusqlite::types::Value> =
             vec![id.to_owned().into(), window.anchor.into()];
         let order = if kind == "timeline" {
-            predicate.push_str(" AND json_extract(event,'$.at') BETWEEN ? AND ?");
-            args.extend([rusqlite::types::Value::from(window.from), window.to.into()]);
+            if window.from != 0 || window.to != 1_000_000_000 {
+                predicate.push_str(" AND json_extract(event,'$.at') BETWEEN ? AND ?");
+                args.extend([rusqlite::types::Value::from(window.from), window.to.into()]);
+            }
             if !window.event_type.is_empty() {
-                predicate.push_str(" AND kind=?");
-                args.push(window.event_type.into());
+                let kinds: Vec<_> = window.event_type.split(',').take(16).collect();
+                predicate.push_str(&format!(
+                    " AND kind IN ({})",
+                    vec!["?"; kinds.len()].join(",")
+                ));
+                args.extend(
+                    kinds
+                        .into_iter()
+                        .map(|k| rusqlite::types::Value::from(k.to_owned())),
+                );
             }
             "json_extract(event,'$.at') DESC,seq DESC"
         } else {
@@ -399,7 +409,7 @@ impl Store {
             args.push(window.direction.into());
         }
         // Keep arbitrary error names local. Only known agent sources form groups.
-        let category = if kind == "error" {
+        let category = if matches!(kind, "error" | "timeline") {
             "CASE WHEN json_extract(event,'$.name') GLOB 'HTTP [0-9][0-9][0-9]' OR json_extract(event,'$.name')='Network error' THEN 'Network'
              WHEN json_extract(event,'$.name')='Redux' THEN 'Redux'
              WHEN json_extract(event,'$.name')='console.error' THEN 'Console'
@@ -409,8 +419,10 @@ impl Store {
         } else {
             "NULL"
         };
-        if kind == "error" && !window.hidden.is_empty() {
-            predicate.push_str(&format!(" AND instr(?,','||({category})||',')=0"));
+        if matches!(kind, "error" | "timeline") && !window.hidden.is_empty() {
+            predicate.push_str(&format!(
+                " AND (kind != 'error' OR instr(?,','||({category})||',')=0)"
+            ));
             args.push(format!(",{},", window.hidden).into());
         }
         if !window.exclude.is_empty() {
@@ -430,12 +442,16 @@ impl Store {
             args.push(window.name.into());
         }
         if !window.method.is_empty() {
+            predicate.push_str(" AND (kind!='network' OR ");
             if window.method == "failed" {
-                predicate.push_str(" AND (json_extract(event,'$.status')=0 OR json_extract(event,'$.status')>=400)");
+                predicate.push_str(
+                    " (json_extract(event,'$.status')=0 OR json_extract(event,'$.status')>=400)",
+                );
             } else {
-                predicate.push_str(" AND json_extract(event,'$.method')=?");
+                predicate.push_str(" json_extract(event,'$.method')=?");
                 args.push(window.method.into());
             }
+            predicate.push(')');
         }
         let (total, anchor): (usize, Option<i64>) = self.0.query_row(
             &format!("SELECT count(*),max(seq) FROM events WHERE {predicate}"),
@@ -460,7 +476,7 @@ impl Store {
         }
         args.push(window.offset.into());
         let mut stmt = self.0.prepare_cached(&format!(
-            "SELECT seq,event,{category} FROM events WHERE seq IN (
+            "SELECT seq,event,CASE WHEN kind='error' THEN {category} END FROM events WHERE seq IN (
               SELECT seq FROM events WHERE {predicate} ORDER BY {order} LIMIT 96 OFFSET ?
             ) ORDER BY {order}"
         ))?;
@@ -499,7 +515,7 @@ impl Store {
                     obj.remove(key);
                 }
             }
-            if kind == "error" {
+            if e["type"] == "error" {
                 e["category"] = json!(row.get::<_, String>(2)?);
             }
             if e["type"] == "network" {

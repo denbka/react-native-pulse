@@ -8,11 +8,8 @@ const paths = {
   sessions: "M3 11a9 9 0 1 1 2.5 7M3 4v7h6m3-4v5l3 2",
   renders: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
   screens: "M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2m3 17h2",
-  network:
-    "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18m-9-9q-8 9 0 18 8-9 0-18",
   state:
     "M4 6a8 3 0 1 1 16 0 8 3 0 1 1-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
-  errors: "M10.3 4q1.7-3 3.4 0l8 14q1.7 3-1.7 3H4q-3.4 0-1.7-3zM12 9v4m0 4h.01",
   plugins:
     "M4 4h6a2.5 2.5 0 1 1 5 0h5v6a2.5 2.5 0 1 1 0 5v5h-6a2.5 2.5 0 1 0-5 0H4v-6a2.5 2.5 0 1 1 0-5z",
   plug: "m14 4 6 6M16 6l4-4m-2 6 4-4M7 10l7 7M6 11l-2 2a4 4 0 0 0 6 6l2-2m-7 2-3 3m7-10 3-3m0 6 3-3",
@@ -89,11 +86,9 @@ const translatedTitles = () => ({
   sessions: tr("Sessions"),
   screens: tr("Screens"),
   renders: tr("Re-renders"),
-  network: tr("Network"),
   state: tr("State"),
   storage: tr("Storage"),
   socket: "WebSocket",
-  errors: tr("Errors"),
   plugins: tr("Plugins"),
 });
 const titles = translatedTitles();
@@ -106,11 +101,9 @@ const sections = {
     "health",
     "screens",
     "renders",
-    "network",
     "socket",
     "state",
     "storage",
-    "errors",
   ],
   Developer: nativeDebugger
     ? ["debugger", "profile", "plugins"]
@@ -136,14 +129,7 @@ const visible = (key) =>
   !(storageTabs.includes(key) && hiddenScreens.has("storage"));
 const homeScreen = () => pages.find(visible);
 let leaveDebugger;
-const kinds = {
-  storage: "storage",
-  socket: "socket",
-  network: "network",
-  state: "state",
-  errors: "error",
-  timeline: "timeline",
-};
+const kinds = { socket: "socket", timeline: "timeline" };
 const api = "/api/v1";
 let sessions = [],
   devices = [],
@@ -299,7 +285,7 @@ function changeScreens(key) {
 
 function shell() {
   const nav = (key) =>
-    `<button data-nav="${key}" class="nav ${view === key || (key === "storage" && ["keychain", "keystore"].includes(view)) ? "on" : ""}">${icon(key)}${titles[key]}${key === "errors" && selected()?.counts.error ? `<span class="count">${selected().counts.error}</span>` : ""}</button>`;
+    `<button data-nav="${key}" class="nav ${view === key || (key === "storage" && ["keychain", "keystore"].includes(view)) ? "on" : ""}">${icon(key)}${titles[key]}${key === "timeline" && selected()?.counts.error ? `<span class="count">${selected().counts.error}</span>` : ""}</button>`;
   $("#rail").innerHTML =
     `<div class="brand"><img src="/logo.svg" width="34" height="34" alt=""><div class="brandName">Pulse <b>RN</b><small class="appVersion">v${esc(document.documentElement.dataset.version)}</small></div><button class="icon" data-action="settings" title="${tr("Settings")}" aria-label="${tr("Settings")}">${icon("settings")}</button></div>
     ${Object.entries(sections)
@@ -360,7 +346,6 @@ const translatedHints = () => ({
   renders: tr(
     "Use Inspect or Profile mode and interact with a component to see its updates.",
   ),
-  network: "Make an HTTP request in the app to see its timing and status.",
   socket: tr("Enable sockets in the agent and open a WebSocket connection."),
   state: tr("Connect a state manager to the agent and trigger a state change."),
   storage: tr(
@@ -368,7 +353,6 @@ const translatedHints = () => ({
   ),
   keychain: tr("Observe Keychain operations or request a metadata snapshot."),
   keystore: tr("Observe Keystore operations or request a metadata snapshot."),
-  errors: tr("Errors captured by the agent will appear here."),
   profile: tr("Select a recording to import a CPU profile."),
   plugins: tr("Connect the agent to start collecting plugin metrics."),
 });
@@ -732,25 +716,6 @@ function mountLogs() {
   const root = $("#rows"),
     page = logPage;
   if (!root || !page) return;
-  const groups = $("#groups");
-  if (groups) {
-    groups.querySelector("summary").textContent = tr(
-      "{0} distinct errors · grouped by message",
-      page.groups.length,
-    );
-    const show = () => {
-      groups.querySelector("div").innerHTML = groups.open
-        ? page.groups
-            .map(
-              (e) =>
-                `<button class="edge" ${visible("timeline") ? `data-jump="${e.last}"` : "disabled"}>${esc(e.name)} · ${esc(e.message)} <b>× ${e.count}</b></button>`,
-            )
-            .join("")
-        : "";
-    };
-    groups.ontoggle = show;
-    show();
-  }
   $("#matches").textContent = tr(
     page.total === 1 ? "{0} event" : "{0} events",
     page.total.toLocaleString(locale),
@@ -765,51 +730,39 @@ function mountLogs() {
     );
     return;
   }
-  const windowSize = Math.max(1, page.summary.duration);
   virtualTable.mount(root, {
     total: page.total,
     label: titles[view],
-    columns: [
-      "110px",
-      view === "network" ? "100px" : "145px",
-      "auto",
-      ...(view === "network"
-        ? ["86px", "95px"]
-        : view === "timeline"
-          ? ["105px"]
-          : []),
-      "50px",
-    ],
+    columns:
+      view === "timeline"
+        ? ["112px", "130px", "auto", "83px", "93px", "50px"]
+        : ["110px", "110px", "auto", "50px"],
     first: page.events,
     loadPage: (offset, signal) =>
       get(`${page.url}&anchor=${page.anchor}&offset=${offset}`, { signal }),
     row(e) {
-      const badge =
-        view === "timeline"
-          ? e.type
-          : view === "errors"
-            ? e.category
-            : view === "socket"
-              ? e.direction
-              : view === "storage"
-                ? e.operation
-                : view === "network"
-                  ? e.method
-                  : view === "state"
-                    ? e.plugin
-                    : e.name;
-      return `<tr tabindex="0" data-event="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag">${esc(["errors", "timeline", "socket"].includes(view) ? tr(badge) : badge)}</span></td>
-      <td class="stretch"><strong>${esc(inspector.eventName(e))}</strong>${view === "network" ? `<div class="waterfall"><i style="left:${(100 * Math.max(e.at - e.ms, 0)) / windowSize}%;width:${(100 * e.ms) / windowSize}%"></i></div>` : ""}</td>
-      ${view === "network" ? `<td><span class="delta ${e.status >= 400 || !e.status ? "bad" : "good"}">${e.status || tr("Failed")}</span></td><td>${fmt(e.ms)} ${tr("ms")}</td>` : ""}
-      ${view === "timeline" ? `<td>${e.ms == null ? "—" : fmt(e.ms, 2) + " ms"}</td>` : ""}<td>${icon("right", 15)}</td></tr>`;
+      const timeline = view === "timeline";
+      const badge = timeline ? e.type : e.direction;
+      const status =
+        e.type === "network"
+          ? e.status || tr("Failed")
+          : e.type === "storage"
+            ? e.ok
+              ? "OK"
+              : tr("Failed")
+            : "";
+      const bad = e.type === "network" ? !e.status || e.status >= 400 : !e.ok;
+      return `<tr tabindex="0" data-event="${e.seq}" data-kind="${e.type}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag">${esc(tr(badge))}</span></td>
+      <td class="stretch"><strong>${esc(inspector.eventName(e))}</strong></td>
+      ${timeline ? `<td><span class="delta ${bad ? "bad" : "good"}">${status}</span></td><td>${e.ms == null ? "" : fmt(e.ms, 2) + " " + tr("ms")}</td>` : ""}<td>${icon("right", 15)}</td></tr>`;
     },
   });
 }
 function logs() {
   return (
-    pageTitle(titles[view]) +
-    inspector.logTools(view) +
+    pageTitle(titles[view], inspector.logTools(view)) +
     `<section class="panel tableBox">
+    ${view === "timeline" ? inspector.kindControls() : ""}
     <div id="rows"></div>
     <div class="tableFilters">${filterBar(titles[view], filter, exclude, true)}${inspector.logFilters(view)}<small id="matches"></small></div></section>`
   );
@@ -1146,7 +1099,12 @@ async function load(fresh = false) {
   try {
     const history = view === "sessions" || !autoSelect;
     const [list, recordings] = await Promise.all([
-      get("/devices"),
+      get(
+        "/devices",
+        !fresh && followTimeline()
+          ? { headers: { "X-Pulse-Watch": sessionId + "/" + meta().revision } }
+          : undefined,
+      ),
       history ? get("/sessions") : null,
     ]);
     if (n !== generation) return;
@@ -1258,7 +1216,10 @@ async function load(fresh = false) {
     const target = next.id;
     const url = kinds[view] ? logUrl(target) : null;
     const [summary, page, details] = await Promise.all([
-      url || view === "sessions" ? null : get("/summary/" + target),
+      url ||
+      ["sessions", "state", "storage", "keychain", "keystore"].includes(view)
+        ? null
+        : get("/summary/" + target),
       url ? get(url) : null,
       inspector.fetchView(view, target),
     ]);
@@ -1271,6 +1232,16 @@ async function load(fresh = false) {
     };
     inspector.accept(details);
     logPage = page && { ...page, url };
+    if (!fresh && !changed && !statusChanged && renderedView === view) {
+      if (url && $("#rows")) {
+        const errors = page.summary.counts.error;
+        const badge = $("#rail [data-nav=timeline] .count");
+        if ((Number(badge?.textContent) || 0) !== errors) shell();
+        mountLogs();
+        return;
+      }
+      if (view === "state" || view === "storage") return;
+    }
     const focus = document.activeElement;
     const controls = "#main .tableFilters :is(input, select)";
     const index =
@@ -1281,14 +1252,11 @@ async function load(fresh = false) {
       index >= 0 && focus.type === "search"
         ? [focus.selectionStart, focus.selectionEnd]
         : null;
-    const keepGroups = !changed && $("#groups")?.open;
     const draft = !fresh &&
       !changed &&
-      $("#range") && [$("#kind").value, $("#from").value, $("#to").value];
+      $("#range") && [$("#from").value, $("#to").value];
     render();
-    if (keepGroups && $("#groups")) $("#groups").open = true;
-    if (draft && $("#range"))
-      [$("#kind").value, $("#from").value, $("#to").value] = draft;
+    if (draft && $("#range")) [$("#from").value, $("#to").value] = draft;
     if (index >= 0) {
       const field = document.querySelectorAll(controls)[index];
       if (field && field.type === focus.type) {
@@ -1297,7 +1265,10 @@ async function load(fresh = false) {
       }
     }
   } finally {
-    if (n === generation) busy = false;
+    if (n === generation) {
+      busy = false;
+      if (fresh) schedulePoll();
+    }
   }
 }
 function failure(err) {
@@ -1364,7 +1335,7 @@ async function click(e) {
       previous = view;
     const event = await get(`/event/${id}/${d.event}`);
     if (id !== sessionId || previous !== view) return;
-    if (event.type === "render") return component(event.name);
+    if (event.type === "render") return nearby(null, event);
     if (["network", "error", "state", "storage", "socket"].includes(event.type))
       return showEvent(event);
     return dialog(
@@ -1460,12 +1431,19 @@ document.addEventListener("input", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches("tr[tabindex]")) e.target.click();
 });
+$("#dialog").addEventListener("close", () => {
+  if (followTimeline()) schedulePoll();
+});
 $("#dialog").addEventListener("click", (e) => {
   if (e.target === $("#dialog")) $("#dialog").close();
 });
 $("#shade").onclick = () => document.body.classList.remove("open");
 function fromHash() {
   const key = location.hash.slice(1);
+  if ((key === "network" || key === "errors") && visible("timeline")) {
+    history.replaceState(null, "", "#timeline");
+    return "timeline";
+  }
   if (visible(key)) return key;
   const fallback = homeScreen();
   if (key) history.replaceState(null, "", "#" + fallback);
@@ -1478,6 +1456,23 @@ window.onhashchange = () => {
 new ResizeObserver(draw).observe($("#main"));
 view = fromHash();
 load(true).catch(failure);
+function followTimeline() {
+  return (
+    view === "timeline" &&
+    online &&
+    polling &&
+    autoSelect &&
+    currentDevice()?.active &&
+    meta()?.id === currentDevice().id &&
+    !$("#dialog").open &&
+    !$(".virtual")?.scrollTop &&
+    !document.hidden
+  );
+}
+function schedulePoll() {
+  clearTimeout(tick);
+  tick = setTimeout(poll, followTimeline() ? 40 : 1000);
+}
 async function poll() {
   try {
     if (!document.hidden) {
@@ -1487,24 +1482,29 @@ async function poll() {
   } catch (e) {
     failure(e);
   } finally {
-    tick = setTimeout(poll, 1000);
+    schedulePoll();
   }
 }
-tick = setTimeout(poll, 1000);
+schedulePoll();
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) load().catch(failure);
 });
-async function nearby(row) {
-  const at = Number(row.dataset.at),
+async function nearby(row, selectedEvent) {
+  const at = selectedEvent?.at ?? Number(row.dataset.at),
     id = sessionId;
   const [event, items] = await Promise.all([
-    get(`/event/${id}/${row.dataset.commitId}`),
+    selectedEvent || get(`/event/${id}/${row.dataset.commitId}`),
     get(`/activity/${id}?at=${at}`),
   ]);
-  if (!row.isConnected || id !== sessionId) return;
+  if (
+    (row && !row.isConnected) ||
+    (!row && view !== "timeline") ||
+    id !== sessionId
+  )
+    return;
   $("#commits .expanded")?.classList.remove("expanded");
-  row.classList.add("expanded");
+  row?.classList.add("expanded");
   const content = items
     .map((e) => {
       const label =
@@ -1518,10 +1518,18 @@ async function nearby(row) {
       return `<details><summary>${tr("Earlier")} ${at - e.at} ${tr("ms")} · ${esc(e.type)} · ${esc(label)}</summary>${code(JSON.stringify(e.changes || e, null, 2))}</details>`;
     })
     .join("");
-  const target = $("#changes");
-  target.innerHTML = `<h3>${tr("Commit #")}${event.commit} · ${tr("Instance #")}${event.instance}</h3>
+  const detail = `<h3>${tr("Commit #")}${event.commit} · ${tr("Instance #")}${event.instance}</h3>
   ${code(event.reasons.join("\n") || event.phase)}
   ${event.detail ? code(JSON.stringify(event.detail, null, 2)) : ""}
   <h3>${tr("Previous 500 ms")}</h3>${content || `<p>${tr("No recorded state, network, error or screen events.")}</p>`}`;
+  if (!row)
+    return dialog(
+      event.name + " · " + timestamp(at),
+      detail +
+        `<button class="link" data-component="${esc(event.name)}">${tr("Re-renders")}</button>`,
+      true,
+    );
+  const target = $("#changes");
+  target.innerHTML = detail;
   target.scrollIntoView({ block: "nearest" });
 }

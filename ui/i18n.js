@@ -2,6 +2,8 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Session summary": ["Сводка сессии", "Sitzungsübersicht"],
+  socket: ["WebSocket", "WebSocket"],
   "Current state": ["Текущее состояние", "Aktueller Zustand"],
   "Available in a live desktop session.": [
     "Доступно при подключении приложения к Pulse RN на компьютере.",
@@ -532,10 +534,10 @@ const translations = {
     "Импорт профиля CPU Hermes или CDP заменит график сессии.",
     "Importiere ein Hermes- oder CDP-CPU-Profil, um den Sitzungsgraphen zu ersetzen.",
   ],
-  " Native crash reports appear in Errors at the specified time or at the end of the session.":
+  " Native crash reports appear in Timeline at the specified time or at the end of the session.":
     [
-      " Нативные отчёты появятся в ошибках на указанной отметке или в конце сессии.",
-      " Native Absturzberichte erscheinen unter Fehler zum angegebenen Zeitpunkt oder am Sitzungsende.",
+      " Нативные отчёты появятся в ленте событий на указанной отметке или в конце сессии.",
+      " Native Absturzberichte erscheinen in der Zeitachse zum angegebenen Zeitpunkt oder am Sitzungsende.",
     ],
   "Import CPU profile": ["Импорт профиля CPU", "CPU-Profil importieren"],
   "Import crash report": ["Импорт отчёта о сбое", "Absturzbericht importieren"],

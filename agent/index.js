@@ -109,7 +109,18 @@ function start(options = {}) {
   let stopped = false,
     dropped = 0,
     sending = null,
-    scheduled = null;
+    scheduled = null,
+    retryAt = 0;
+  const interval = Math.max(40, options.interval || 75);
+  function schedule() {
+    if (sending || stopped || (!queue.length && !dropped)) return;
+    if (scheduled && queue.length !== 128) return;
+    if (scheduled) clearTimeout(scheduled);
+    scheduled = setTimeout(
+      flush,
+      Math.max(retryAt - time(), queue.length >= 128 ? 0 : interval),
+    );
+  }
   const queue = [],
     cleanup = new Set();
   function register(fn) {
@@ -152,12 +163,7 @@ function start(options = {}) {
           timestamp,
         );
       }
-      if (queue.length === 128 && !scheduled && !sending) {
-        scheduled = setTimeout(() => {
-          scheduled = null;
-          flush();
-        }, 0);
-      }
+      schedule();
     } catch {
       dropped++;
     }
@@ -207,8 +213,10 @@ function start(options = {}) {
         });
         if (!response.ok) throw new Error("Rejected");
         lastContact = time();
+        retryAt = 0;
         await handleReply(response);
       } catch {
+        retryAt = time() + 1000;
         dropped += parts.length;
         break;
       } finally {
@@ -217,9 +225,12 @@ function start(options = {}) {
     }
   }
   function flush() {
+    if (scheduled) clearTimeout(scheduled);
+    scheduled = null;
     if (!sending)
       sending = send().finally(() => {
         sending = null;
+        schedule();
       });
     return sending;
   }
@@ -536,8 +547,6 @@ function start(options = {}) {
     }, 100);
     register(() => clearInterval(monitor));
   }
-  const interval = setInterval(flush, Math.max(250, options.interval || 1000));
-  register(() => clearInterval(interval));
   // Normal batches renew the connection. Only idle agents need a heartbeat.
   const heartbeat = setInterval(() => {
     if (!stopped && !pinging && !sending && time() - lastContact >= 2200)

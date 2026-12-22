@@ -196,7 +196,7 @@ impl Analysis {
                     ),
                     "Check retries, polling and overlapping requests.",
                     Some(b.end),
-                    "network",
+                    "timeline",
                 );
             }
         }
@@ -233,7 +233,7 @@ impl Analysis {
                     format!("{count} occurrences"),
                     "Inspect the stack and actions before the latest failure.",
                     Some(last),
-                    "errors",
+                    "timeline",
                 );
             }
             groups.push(json!({"name":name,"message":message.chars().take(200).collect::<String>(),"count":count,"last":last}));

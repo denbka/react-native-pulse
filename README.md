@@ -8,7 +8,7 @@ Pulse RN runs locally on macOS, Windows, and Linux. No account required.
 
 [**Download Pulse RN**](https://github.com/denbka/react-native-pulse/releases/latest) · [Documentation](https://denbka.github.io/react-native-pulse-site/docs/) · [Website](https://denbka.github.io/react-native-pulse-site/)
 
-![Network inspector showing a synthetic recording with 5,000 requests](docs/network.png)
+![Timeline with requests, errors, state and storage events from a test app](docs/network.png)
 
 ## Connect a React Native app
 
@@ -28,7 +28,7 @@ if (__DEV__) {
 
 Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **Connect app** for the standalone setup. You can use the Hermes debugger without installing the agent.
 
-The inspector starts with empty views. Select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The 0.5.4 agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
+The inspector starts with empty views. Select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
 ## Language
 
@@ -41,8 +41,8 @@ Open **Inspector → Settings → Language** to follow the system or choose Engl
 - [**Inspect re-renders**](https://denbka.github.io/react-native-pulse-site/docs/renders/) — trace component updates to changed props, state and hooks.
 - **Profile your app** — inspect startup, memory, frame rate and screen timings in Overview.
 - [**Inspect network traffic**](https://denbka.github.io/react-native-pulse-site/docs/network/) — search up to 5,000 requests per session. Rust returns short previews for the visible rows and a buffer. Select a request for headers and bodies or export all retained requests to HAR.
-- **Filter the list** — scroll through retained Timeline events and render commits continuously. Use the fields below a table to include or hide matching entries. Filter by event type and time, render phase, HTTP method, library or WebSocket direction.
-- **Inspect failures** — show or hide Network, Local JS, Redux, Console, Promise and Native independently. Open Errors for messages, available stacks and related HTTP responses. To record supported bodies in light mode, set `bodies: true` and repeat the request with test data.
-- [**Track state**](https://denbka.github.io/react-native-pulse-site/docs/state/) — follow updates in Redux, Zustand, MobX, and more.
-- [**Inspect storage**](https://denbka.github.io/react-native-pulse-site/docs/storage/) — see reads and writes across multiple storage libraries in one place.
+- **Timeline** — use checkboxes to combine requests, errors, state changes, storage operations and render commits in timestamp order. Click a row for details. Scroll through retained Timeline events and render commits continuously. Use the fields below a table to include or hide matching entries. Filter by event type and time, render phase, HTTP method, library or WebSocket direction.
+- **Inspect failures** — show or hide Network, Local JS, Redux, Console, Promise and Native independently. Open an error in Timeline for messages, available stacks and related HTTP responses. To record supported bodies in light mode, set `bodies: true` and repeat the request with test data.
+- [**Track state**](https://denbka.github.io/react-native-pulse-site/docs/state/) — expand current Redux, Zustand and other stores in State. See actions in Timeline.
+- [**Inspect storage**](https://denbka.github.io/react-native-pulse-site/docs/storage/) — view observed keys or explicitly shared development entries per library. [Configure live trees](docs/storage.md).
 - [**Automate checks**](https://denbka.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.

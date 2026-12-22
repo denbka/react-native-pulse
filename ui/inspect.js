@@ -1,9 +1,11 @@
 "use strict";
 const inspector = (() => {
   let data = {},
-    range = { from: 0, to: "", kind: "" },
+    range = { from: 0, to: "" },
     rangeId;
   const views = new Set([
+    "state",
+    "storage",
     "profile",
     "keychain",
     "keystore",
@@ -15,8 +17,6 @@ const inspector = (() => {
     profile: (id) => "profile/" + id,
     keychain: (id) => "vault/" + id + "/keychain",
     keystore: (id) => "vault/" + id + "/keystore",
-    state: (id) => "analysis/" + id,
-    storage: (id) => "analysis/" + id,
     health: (id) => "analysis/" + id,
     insights: (id) => "analysis/" + id,
   };
@@ -52,17 +52,39 @@ const inspector = (() => {
       case "sample":
         return fmt(e.fps) + " FPS · " + fmt(e.memory) + " MiB";
       case "storage":
+        return [e.name, e.area !== "storage" && e.area, e.operation, e.key]
+          .filter(Boolean)
+          .join(" · ");
+      case "keychain":
+      case "keystore":
         return (
-          e.name + " / " + e.operation + " · " + (e.ok ? "OK" : tr("Failed"))
+          e.source +
+          " · " +
+          (e.available ? tr("{0} entries", e.count) : tr("Unavailable"))
         );
+      case "socket":
+        return tr(e.direction) + " · " + e.url;
       case "state":
         return e.plugin + " / " + e.name;
       case "metric":
         return e.plugin + " / " + e.name + " · " + fmt(e.value) + " " + e.unit;
       case "network":
-        return e.status + " " + e.method + " " + e.url;
+        return [
+          e.method,
+          e.mocked && "Mock",
+          e.operationName && "GraphQL · " + e.operationName,
+          e.url,
+        ]
+          .filter(Boolean)
+          .join(" · ");
       case "error":
-        return e.name + " · " + e.message;
+        return [
+          e.category !== e.name && tr(e.category || "error"),
+          e.name,
+          e.message !== e.name && e.message,
+        ]
+          .filter(Boolean)
+          .join(" · ");
       case "startup":
         return e.kind;
       case "dropped":
@@ -71,8 +93,37 @@ const inspector = (() => {
         return e.name || e.type;
     }
   }
+  const eventTypes = [
+    "network",
+    "error",
+    "state",
+    "storage",
+    "render",
+    "screen",
+    "socket",
+    "sample",
+    "startup",
+    "metric",
+    "keychain",
+    "keystore",
+    "dropped",
+  ];
+  const hiddenKinds = new Set();
+  const kindName = (k) =>
+    ({
+      network: tr("Network"),
+      error: tr("Errors"),
+      state: titles.state,
+      storage: titles.storage,
+      socket: "WebSocket",
+      keychain: "Keychain",
+      keystore: "Keystore",
+    })[k] || tr(k);
+  function kindControls() {
+    return `<div class="sources kinds" role="group" aria-label="${tr("Event type")}"><label><input id="allKinds" type="checkbox" ${!hiddenKinds.size ? "checked" : ""}>${tr("All events")}</label>${eventTypes.map((k) => `<label><input type="checkbox" data-event-kind="${k}" ${hiddenKinds.has(k) ? "" : "checked"}>${kindName(k)}</label>`).join("")}</div>`;
+  }
   function rangeControls() {
-    return `<form class="tools" id="range"><select aria-label="${tr("Event type")}" id="kind">${["", "startup", "sample", "render", "screen", "network", "state", "storage", "socket", "error", "keychain", "keystore", "metric", "dropped"].map((kind) => `<option value="${kind}" ${range.kind === kind ? "selected" : ""}>${tr(kind || "All events")}</option>`).join("")}</select>
+    return `<form class="tools" id="range">
    <label>${tr("From")} <input id="from" type="number" min="0" max="1000000000" value="${range.from}"></label>
    <label>${tr("To")} <input id="to" type="number" min="0" max="1000000000" placeholder="${tr("End")}" value="${range.to}"> ${tr("ms")}</label>
    <button class="outline">${tr("Apply")}</button><button type="button" class="link" data-inspect="reset">${tr("Reset")}</button></form>`;
@@ -140,94 +191,45 @@ const inspector = (() => {
     networkFilter = "";
     direction = "";
     hiddenErrors.clear();
+    hiddenKinds.clear();
     providers.clear();
     zoom = null;
   };
   function eventName(e) {
-    if (view === "timeline") return description(e);
-    if (e.type === "error")
-      return e.message && e.message !== e.name
-        ? e.name + " · " + e.message
-        : e.name;
-    if (e.type === "storage")
-      return (
-        e.name +
-        " · " +
-        (e.area || "storage") +
-        " · " +
-        (e.key || "—") +
-        " · " +
-        fmt(e.ms, 2) +
-        " ms" +
-        (e.ok ? "" : " · " + tr("failed"))
-      );
-    if (e.type === "network") {
-      const b = e.request?.body || e;
-      const op =
-        b?.operationName ||
-        b?.query?.match?.(/(?:query|mutation|subscription)\s+(\w+)/)?.[1];
-      return (
-        (e.mocked || e.response?.mocked ? "Mock · " : "") +
-        (op ? "GraphQL · " + op + " · " : "") +
-        e.url
-      );
-    }
-    return e.url || e.message || e.name;
+    return view === "timeline" ? description(e) : e.url || e.message || e.name;
   }
   function logFilters(mode) {
-    if (mode === "network")
-      return `<select id="httpFilter" aria-label="${tr("HTTP filter")}">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(tr(k || "All responses"))}</option>`).join("")}</select>`;
-    if (mode === "state") return libraryFilter(data.libraries);
-    if (mode === "storage")
-      return libraryFilter(data.storage.map((x) => x.store));
-    if (mode === "timeline") return rangeControls();
-    if (mode === "errors")
-      return `<div class="sources" aria-label="${tr("Visible error sources")}">${["Network", "Local JS", "Redux", "Console", "Promise", "Native"].map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${tr(k)}</label>`).join("")}</div>`;
+    if (mode === "timeline")
+      return `<select id="httpFilter" aria-label="${tr("HTTP filter")}">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(tr(k || "All responses"))}</option>`).join("")}</select>${rangeControls()}
+    <div class="sources" role="group" aria-label="${tr("Visible error sources")}"><b>${tr("Errors")}</b>${["Network", "Local JS", "Redux", "Console", "Promise", "Native"].map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${tr(k)}</label>`).join("")}</div>`;
     if (mode === "socket")
       return `<select id="direction" aria-label="${tr("Direction")}">${["", "open", "in", "out", "close"].map((k) => `<option value="${k}" ${direction === k ? "selected" : ""}>${tr(k || "All directions")}</option>`).join("")}</select>`;
     return "";
   }
   function logTools(mode) {
-    if (mode === "network") {
-      return `<section class="panel"><div class="tools"><button class="link" data-inspect="har">${icon("export", 14)}${tr("HAR · all requests")}</button><button class="link" data-inspect="endpoints">${tr("Top endpoints")}</button>
-      ${source() === "rn" ? `<button class="link" data-inspect="clearMock">${tr("Remove mock")}</button>` : ""}</div>
-</section>`;
-    }
-    if (mode === "state")
-      return `<div id="livePreview"></div><section class="panel"><details class="fold"><summary>${tr("Action → subsequent component updates")}</summary><p>${tr("Closest preceding action within 150 ms. Timing suggests a relationship, not causation.")}</p>
-    ${
-      data.edges
-        .filter(
-          (e) =>
-            !providers.get(view) ||
-            e.action.startsWith(providers.get(view) + " / "),
-        )
-        .map(
-          (e) =>
-            `<button class="edge" data-component="${esc(e.name)}"><span>${esc(e.action)}</span>${icon("arrow", 14)}<span>${esc(e.name)}</span><b>× ${e.count}</b></button>`,
-        )
-        .join("") || empty(tr("No updates in the correlation window."))
-    }</details></section>`;
-    if (mode === "errors")
-      return '<section class="panel"><details class="fold" id="groups"><summary></summary><div></div></details></section>';
-    if (mode === "storage")
-      return (
-        storeTabs() +
-        '<div id="livePreview"></div>' +
-        `<section class="panel"><details class="fold" open><summary>${tr("Operations by store")}</summary>${
-          data.storage
-            .filter(
-              (x) => !providers.get(view) || x.store === providers.get(view),
-            )
-            .map(
-              (x) =>
-                `<p>${esc(x.store)} · ${esc(x.operation)} × ${x.count} · ${fmt(x.total)} ${tr("ms total")}</p>`,
-            )
-            .join("") ||
-          code("pulse?.storage(AsyncStorage, {name: 'AsyncStorage'})")
-        }</details></section>`
-      );
-    return "";
+    if (mode !== "timeline") return "";
+    return `<div class="timelineTools"><button class="link" data-inspect="summary">${tr("Session summary")}</button><button class="link" data-inspect="har">${icon("export", 14)}${tr("HAR · all requests")}</button><button class="link" data-inspect="endpoints">${tr("Top endpoints")}</button>
+      ${source() === "rn" ? `<button class="link" data-inspect="clearMock">${tr("Remove mock")}</button>` : ""}</div>`;
+  }
+  async function sessionSummary() {
+    const id = sessionId;
+    const [stats, errors] = await Promise.all([
+      get("/analysis/" + id),
+      get(
+        "/rows/" +
+          id +
+          "/error?hide=" +
+          encodeURIComponent([...hiddenErrors].join(",")),
+      ),
+    ]);
+    if (id !== sessionId || view !== "timeline") return;
+    dialog(
+      tr("Session summary"),
+      `<h3>${tr("{0} distinct errors · grouped by message", errors.groups.length)}</h3>${errors.groups.map((e) => `<button class="edge" data-jump="${e.last}">${esc(e.name)} · ${esc(e.message)} <b>× ${e.count}</b></button>`).join("") || "—"}
+    <h3>${tr("Operations by store")}</h3>${stats.storage.map((x) => `<p>${esc(x.store)} · ${esc(x.operation)} × ${x.count} · ${fmt(x.total)} ${tr("ms total")}</p>`).join("") || "—"}
+    <h3>${tr("Action → subsequent component updates")}</h3><p>${tr("Closest preceding action within 150 ms. Timing suggests a relationship, not causation.")}</p>${stats.edges.map((e) => `<button class="edge" data-component="${esc(e.name)}"><span>${esc(e.action)}</span>${icon("arrow", 14)}<span>${esc(e.name)}</span><b>× ${e.count}</b></button>`).join("") || "—"}`,
+      true,
+    );
   }
   const headerList = (obj) =>
     Object.entries(obj || {}).map(([name, value]) => ({
@@ -324,7 +326,7 @@ const inspector = (() => {
     if (action === "endpoints") {
       const id = sessionId;
       const endpoints = await get("/endpoints/" + id);
-      if (id === sessionId && view === "network")
+      if (id === sessionId && view === "timeline")
         dialog(
           tr("Top endpoints"),
           endpoints
@@ -360,6 +362,18 @@ const inspector = (() => {
     }
   }
   document.addEventListener("change", (e) => {
+    if (e.target.id === "allKinds" || e.target.dataset.eventKind) {
+      const kind = e.target.dataset.eventKind;
+      for (const field of document.querySelectorAll("[data-event-kind]")) {
+        const key = field.dataset.eventKind;
+        if (kind && key !== kind) continue;
+        field.checked = e.target.checked;
+        if (field.checked) hiddenKinds.delete(key);
+        else hiddenKinds.add(key);
+      }
+      $("#allKinds").checked = !hiddenKinds.size;
+      refreshLog();
+    }
     if (e.target.dataset.errorSource) {
       const key = e.target.dataset.errorSource;
       if (e.target.checked) hiddenErrors.delete(key);
@@ -405,8 +419,7 @@ const inspector = (() => {
   document.addEventListener("change", (e) => {
     if (e.target.id === "library") {
       providers.set(view, e.target.value);
-      if (view === "storage" || view === "state") load(true).catch(failure);
-      else render();
+      render();
     }
   });
   function storeTabs() {
@@ -417,24 +430,15 @@ const inspector = (() => {
       .filter(visible)
       .map(
         (k) =>
-          `<button data-nav="${k}" class="${view === k ? "active" : ""}">${k === "storage" ? tr("Operations") : titles[k]}</button>`,
+          `<button data-nav="${k}" class="${view === k ? "active" : ""}">${titles[k]}</button>`,
       )
       .join(
         "",
       )}</div>${view === "storage" ? "" : libraryFilter([...data.events.map((x) => x.source), ...data.operations.map((x) => x.name)])}</section>`;
   }
   function secure() {
-    const labels = [...new Set(data.operations.map((x) => x.name))].sort();
-    const hues = new Map(
-      labels.map((label, index) => [label, (204 + 137 * index) % 360]),
-    );
-    const provider = (name) =>
-      `<span class="provider"><i style="background:hsl(${hues.get(name)} 70% 69%)"></i>${esc(name)}</span>`;
     const snapshots = data.events.filter(
       (x) => !providers.get(view) || x.source === providers.get(view),
-    );
-    const operations = data.operations.filter(
-      (x) => !providers.get(view) || x.name === providers.get(view),
     );
     const latest = new Map();
     for (const event of snapshots)
@@ -450,38 +454,13 @@ const inspector = (() => {
       ${s.rows.length ? `<div class="overflow"><table><thead><tr><th>${tr("Label")}</th><th>${tr("Kind")}</th><th>${tr("Protection")}</th><th>${tr("Algorithm")}</th><th>${tr("Bits")}</th><th>${tr("User auth")}</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}</td><td>${esc(r.protection || "—")}</td><td>${esc(r.algorithm || "—")}</td><td>${r.bits ?? "—"}</td><td>${r.auth == null ? "—" : r.auth ? tr("Required") : tr("No")}</td></tr>`).join("")}</tbody></table></div>` : empty(s.available ? tr("No visible entries") : tr("Metadata provider unavailable or locked"))}</section>`,
         )
         .join("") +
-      `<section class="panel tableBox"><div class="panelHead"><h2>${tr("Library activity")}</h2><small>${operations.length} ${tr("operations")}</small></div>
-        ${
-          operations.length
-            ? resultTable(
-                operations,
-                (op) =>
-                  `<tr ${visible("timeline") ? `tabindex="0" data-jump="${op.at}"` : ""}><td class="mono">${timestamp(op.at)}</td><td>${provider(op.name)}</td><td>${esc(op.operation)}</td><td><span class="delta ${op.ok ? "good" : "bad"}">${op.ok ? "OK" : tr("Failed")}</span></td><td>${fmt(op.ms, 2)} ${tr("ms")}</td></tr>`,
-                `<th>${tr("Completed")}</th><th>${tr("Library")}</th><th>${tr("Operation")}</th><th>${tr("Result")}</th><th>${tr("Duration")}</th>`,
-                ["120px", "auto", "22%", "90px", "104px"],
-                tr("Library activity"),
-                (op) =>
-                  [
-                    timestamp(op.at),
-                    op.name,
-                    op.operation,
-                    op.ok ? "OK" : tr("Failed"),
-                    fmt(op.ms, 2),
-                  ].join(" "),
-              )
-            : empty(
-                tr(
-                  "Use pulse.observeStorage with this area to see library operations.",
-                ),
-              )
-        }</section>` +
       `<section class="panel prose"><h2>${tr("Read-only metadata")}</h2><p>${tr("Latest snapshot per provider, up to 100 labels. Library labels identify observed calls, not historical ownership. Names hidden by default. No passwords, tokens or private key data.")}</p>${code(view === "keychain" ? "await pulse?.keychain(Keychain, {name: 'App services'})" : "await require('pulse-rn-secure-metadata').snapshot(pulse)")}</section>`
     );
   }
   let zoom = null;
   function profile() {
-    const files = `<p>${tr("Import a Hermes or CDP CPU profile to replace this session’s graph.")}${visible("errors") ? tr(" Native crash reports appear in Errors at the specified time or at the end of the session.") : ""}</p>
-      <div class="tools"><label class="outline">${tr("Import CPU profile")}<input type="file" id="cpu" hidden></label>${visible("errors") ? `<label class="outline">${tr("Import crash report")}<input type="file" id="crash" hidden></label><label>${tr("Crash time, ms")} <input type="number" id="crashTime" min="0" placeholder="${tr("End")}"></label>` : ""}</div>`;
+    const files = `<p>${tr("Import a Hermes or CDP CPU profile to replace this session’s graph.")}${visible("timeline") ? tr(" Native crash reports appear in Timeline at the specified time or at the end of the session.") : ""}</p>
+      <div class="tools"><label class="outline">${tr("Import CPU profile")}<input type="file" id="cpu" hidden></label>${visible("timeline") ? `<label class="outline">${tr("Import crash report")}<input type="file" id="crash" hidden></label><label>${tr("Crash time, ms")} <input type="number" id="crashTime" min="0" placeholder="${tr("End")}"></label>` : ""}</div>`;
     const controls = `<section class="panel prose"><h2>${tr("Hermes & native reports")}</h2>${files}</section>`;
     if (!data.frames)
       return (
@@ -545,7 +524,7 @@ const inspector = (() => {
         },
       );
       zoom = null;
-      await navigate(kind === "cpu" ? "profile" : "errors");
+      await navigate(kind === "cpu" ? "profile" : "timeline");
     } catch (err) {
       toast(err.message);
     }
@@ -577,6 +556,8 @@ const inspector = (() => {
   });
   function renderView() {
     const fn = {
+      state: () => '<div id="livePreview"></div>',
+      storage: () => storeTabs() + '<div id="livePreview"></div>',
       profile,
       keychain: secure,
       keystore: secure,
@@ -588,22 +569,27 @@ const inspector = (() => {
   async function click(d, button) {
     if (["curl", "har", "mock", "clearMock", "endpoints"].includes(d.inspect))
       return networkAction(d.inspect);
+    if (d.inspect === "summary") return sessionSummary();
     if (d.zoom) {
       zoom = d.zoom;
       render();
       return;
     }
     if (d.jump) {
+      reset();
+      filter = exclude = "";
+      logFilters.delete("timeline");
       rangeId = sessionId;
       range = {
-        kind: "",
         from: Math.max(0, +d.jump - 1000),
         to: +d.jump + 500,
       };
       return navigate("timeline");
     }
     if (d.inspect === "reset") {
-      range = { from: 0, to: "", kind: "" };
+      reset();
+      filter = exclude = "";
+      range = { from: 0, to: "" };
       return load(true);
     }
   }
@@ -613,37 +599,35 @@ const inspector = (() => {
     const from = Number($("#from").value),
       to = $("#to").value;
     if (to !== "" && +to < from) return toast(tr("End must follow start"));
-    range = { from, to, kind: $("#kind").value };
+    range = { from, to };
     load(true).catch((e) => toast(e.message));
   });
   return {
     logFilters,
+    kindControls,
     catalog: () => data,
     filterBy: (id = sessionId) => {
       if (view === "timeline") {
         if (id !== rangeId) {
           rangeId = id;
-          range = { from: 0, to: "", kind: "" };
+          range = { from: 0, to: "" };
         }
-        if (!range.from && range.to === "" && !range.kind) return "";
-        return (
-          "from=" +
-          range.from +
-          (range.to !== "" ? "&to=" + range.to : "") +
-          "&kind=" +
-          range.kind
-        );
+        const parts = [];
+        if (range.from) parts.push("from=" + range.from);
+        if (range.to !== "") parts.push("to=" + range.to);
+        if (hiddenKinds.size)
+          parts.push(
+            "kind=" +
+              (eventTypes.filter((k) => !hiddenKinds.has(k)).join(",") ||
+                "none"),
+          );
+        if (hiddenErrors.size)
+          parts.push("hide=" + encodeURIComponent([...hiddenErrors].join(",")));
+        if (networkFilter)
+          parts.push("method=" + encodeURIComponent(networkFilter));
+        return parts.join("&");
       }
-      if (view === "errors")
-        return hiddenErrors.size
-          ? "hide=" + encodeURIComponent([...hiddenErrors].join(","))
-          : "";
-      if (view === "socket") return direction ? "direction=" + direction : "";
-      return networkFilter && view === "network"
-        ? "method=" + encodeURIComponent(networkFilter)
-        : providers.get(view) && (view === "storage" || view === "state")
-          ? "name=" + encodeURIComponent(providers.get(view))
-          : "";
+      return direction && view === "socket" ? "direction=" + direction : "";
     },
     networkTools,
     logTools,

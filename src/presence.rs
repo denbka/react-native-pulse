@@ -84,6 +84,11 @@ impl Devices {
     pub fn remove(&mut self, id: &str) {
         self.devices.retain(|_, d| d.session.id != id);
     }
+    pub fn unchanged(&self, id: &str, revision: u64) -> bool {
+        self.devices
+            .values()
+            .any(|d| d.session.id == id && d.revision == revision && d.active())
+    }
     pub fn active(&self, id: &str) -> bool {
         self.devices
             .values()
