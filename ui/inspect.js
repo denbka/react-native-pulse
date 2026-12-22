@@ -2,13 +2,11 @@
 const inspector = (() => {
   let data = {},
     range = { from: 0, to: "", kind: "" },
-    rangeId,
-    historyCursors = [];
+    rangeId;
   const views = new Set([
     "profile",
     "keychain",
     "keystore",
-    "timeline",
     "insights",
     "health",
   ]);
@@ -17,26 +15,12 @@ const inspector = (() => {
     profile: (id) => "profile/" + id,
     keychain: (id) => "vault/" + id + "/keychain",
     keystore: (id) => "vault/" + id + "/keystore",
-    timeline: () =>
-      "timeline/" +
-      rangeId +
-      "?from=" +
-      range.from +
-      (range.to !== "" ? "&to=" + range.to : "") +
-      "&kind=" +
-      range.kind,
     state: (id) => "analysis/" + id,
     storage: (id) => "analysis/" + id,
-    errors: (id) => "analysis/" + id,
     health: (id) => "analysis/" + id,
     insights: (id) => "analysis/" + id,
   };
   async function fetchView(key, id) {
-    if (key === "timeline" && id !== rangeId) {
-      rangeId = id;
-      range = { from: 0, to: "", kind: "" };
-    }
-    if (key === "timeline") historyCursors = [];
     const route = routes[key]?.(id);
     return route ? get("/" + route) : {};
   }
@@ -85,16 +69,11 @@ const inspector = (() => {
         return e.name || e.type;
     }
   }
-  function trace() {
-    const rows = data.events,
-      max = Math.max(1, ...rows.map((e) => e.ms || 0));
-    return `<section class="panel tableBox">
-      <form class="tools" id="range"><select aria-label="Event type" id="kind">${["", ...Object.keys(selected().counts)].map((kind) => `<option value="${kind}" ${range.kind === kind ? "selected" : ""}>${kind || "All events"}</option>`).join("")}</select>
-      <label>From <input id="from" type="number" min="0" max="1000000000" value="${range.from}"></label>
-      <label>To <input id="to" type="number" min="0" max="1000000000" placeholder="End" value="${range.to}"> ms</label>
-      <button class="outline">Apply</button><button type="button" class="link" data-inspect="reset">Reset</button></form>
-      ${rows.length ? `<div class="overflow"><table class="trace"><thead><tr><th>Session time</th><th>Event</th><th>Details</th><th>Duration</th></tr></thead><tbody>${rows.map((e, i) => `<tr tabindex="0" data-trace="${i}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag ${e.type}">${esc(e.type)}</span></td><td class="stretch"><strong>${esc(description(e))}</strong></td><td>${e.ms == null ? "—" : `<span class="length" style="width:${(e.ms / max) * 75}px"></span> ${fmt(e.ms, 2)} ms`}</td></tr>`).join("")}</tbody></table></div>` : empty("No events in this range.")}
-      ${historyCursors.length ? '<button class="more" data-inspect="back">Previous events</button>' : ""}${data.after ? '<button class="more" data-inspect="next">Next events</button>' : ""}</section>`;
+  function rangeControls() {
+    return `<form class="tools" id="range"><select aria-label="Event type" id="kind">${["", "startup", "sample", "render", "screen", "network", "state", "storage", "socket", "error", "keychain", "keystore", "metric", "dropped"].map((kind) => `<option value="${kind}" ${range.kind === kind ? "selected" : ""}>${kind || "All events"}</option>`).join("")}</select>
+   <label>From <input id="from" type="number" min="0" max="1000000000" value="${range.from}"></label>
+   <label>To <input id="to" type="number" min="0" max="1000000000" placeholder="End" value="${range.to}"> ms</label>
+   <button class="outline">Apply</button><button type="button" class="link" data-inspect="reset">Reset</button></form>`;
   }
   function health() {
     const mem = selected()
@@ -150,13 +129,22 @@ const inspector = (() => {
     );
   }
   let networkFilter = "",
+    direction = "",
+    hiddenErrors = new Set(),
     activeRequest;
   const reset = () => {
     networkFilter = "";
-    providerFilter = "";
+    direction = "";
+    hiddenErrors.clear();
+    providers.clear();
     zoom = null;
   };
   function eventName(e) {
+    if (view === "timeline") return description(e);
+    if (e.type === "error")
+      return e.message && e.message !== e.name
+        ? e.name + " · " + e.message
+        : e.name;
     if (e.type === "storage")
       return (
         e.name +
@@ -182,36 +170,50 @@ const inspector = (() => {
     }
     return e.url || e.message || e.name;
   }
+  function logFilters(mode) {
+    if (mode === "network")
+      return `<select id="httpFilter" aria-label="HTTP filter">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(k || "All responses")}</option>`).join("")}</select>`;
+    if (mode === "state") return libraryFilter(data.libraries);
+    if (mode === "storage")
+      return libraryFilter(data.storage.map((x) => x.store));
+    if (mode === "timeline") return rangeControls();
+    if (mode === "errors")
+      return `<div class="sources" aria-label="Visible error sources">${["Network", "Local JS", "Redux", "Console", "Promise", "Native"].map((k) => `<label><input type="checkbox" data-error-source="${k}" ${hiddenErrors.has(k) ? "" : "checked"}>${k}</label>`).join("")}</div>`;
+    if (mode === "socket")
+      return `<select id="direction" aria-label="Direction">${["", "open", "in", "out", "close"].map((k) => `<option value="${k}" ${direction === k ? "selected" : ""}>${k || "All directions"}</option>`).join("")}</select>`;
+    return "";
+  }
   function logTools(mode) {
     if (mode === "network") {
-      return `<section class="panel"><div class="tools"><select id="httpFilter" aria-label="HTTP filter">${["", "failed", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE"].map((k) => `<option value="${esc(k)}" ${k === networkFilter ? "selected" : ""}>${esc(k || "All responses")}</option>`).join("")}</select><button class="link" data-inspect="har">${icon("export", 14)}HAR · all requests</button><button class="link" data-inspect="endpoints">Top endpoints</button>
+      return `<section class="panel"><div class="tools"><button class="link" data-inspect="har">${icon("export", 14)}HAR · all requests</button><button class="link" data-inspect="endpoints">Top endpoints</button>
       ${source() === "rn" ? '<button class="link" data-inspect="clearMock">Remove mock</button>' : ""}</div>
 </section>`;
     }
     if (mode === "state")
-      return (
-        `<section class="panel tools">${libraryFilter(data.libraries)}</section>` +
-        `<section class="panel"><details class="fold" open><summary>Action → subsequent component updates</summary><p>Closest preceding action within 150 ms. Timing suggests a relationship, not causation.</p>
+      return `<section class="panel"><details class="fold" open><summary>Action → subsequent component updates</summary><p>Closest preceding action within 150 ms. Timing suggests a relationship, not causation.</p>
     ${
       data.edges
         .filter(
-          (e) => !providerFilter || e.action.startsWith(providerFilter + " / "),
+          (e) =>
+            !providers.get(view) ||
+            e.action.startsWith(providers.get(view) + " / "),
         )
         .map(
           (e) =>
             `<button class="edge" data-component="${esc(e.name)}"><span>${esc(e.action)}</span>${icon("arrow", 14)}<span>${esc(e.name)}</span><b>× ${e.count}</b></button>`,
         )
         .join("") || empty("No updates in the correlation window.")
-    }</details></section>`
-      );
+    }</details></section>`;
     if (mode === "errors")
-      return `<section class="panel"><details class="fold"><summary>${data.errors.length} distinct errors · grouped by message</summary>${data.errors.map((e) => `<button class="edge" data-jump="${e.last}">${esc(e.name)} · ${esc(e.message)} <b>× ${e.count}</b></button>`).join("")}</details></section>`;
+      return '<section class="panel"><details class="fold" id="groups"><summary></summary><div></div></details></section>';
     if (mode === "storage")
       return (
         storeTabs() +
         `<section class="panel"><details class="fold" open><summary>Operations by store</summary>${
           data.storage
-            .filter((x) => !providerFilter || x.store === providerFilter)
+            .filter(
+              (x) => !providers.get(view) || x.store === providers.get(view),
+            )
             .map(
               (x) =>
                 `<p>${esc(x.store)} · ${esc(x.operation)} × ${x.count} · ${fmt(x.total)} ms total</p>`,
@@ -353,6 +355,16 @@ const inspector = (() => {
     }
   }
   document.addEventListener("change", (e) => {
+    if (e.target.dataset.errorSource) {
+      const key = e.target.dataset.errorSource;
+      if (e.target.checked) hiddenErrors.delete(key);
+      else hiddenErrors.add(key);
+      refreshLog();
+    }
+    if (e.target.id === "direction") {
+      direction = e.target.value;
+      refreshLog();
+    }
     if (e.target.id === "httpFilter") {
       networkFilter = e.target.value;
       refreshLog();
@@ -378,14 +390,16 @@ const inspector = (() => {
   document.addEventListener("input", (e) => {
     if (e.target.id === "mockJson") e.target.setCustomValidity("");
   });
-  let providerFilter = "";
+  const providers = new Map();
   function libraryFilter(names) {
-    const labels = [...new Set(names)];
-    return `<select id="library" aria-label="Library"><option value="">All libraries</option>${labels.map((name) => `<option value="${esc(name)}" ${name === providerFilter ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
+    const labels = [
+      ...new Set([...names, providers.get(view)].filter(Boolean)),
+    ];
+    return `<select id="library" aria-label="Library"><option value="">All libraries</option>${labels.map((name) => `<option value="${esc(name)}" ${name === providers.get(view) ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
   }
   document.addEventListener("change", (e) => {
     if (e.target.id === "library") {
-      providerFilter = e.target.value;
+      providers.set(view, e.target.value);
       if (view === "storage" || view === "state") load(true).catch(failure);
       else render();
     }
@@ -402,7 +416,7 @@ const inspector = (() => {
       )
       .join(
         "",
-      )}</div>${libraryFilter(view === "storage" ? data.storage.map((x) => x.store) : [...data.events.map((x) => x.source), ...data.operations.map((x) => x.name)])}</section>`;
+      )}</div>${view === "storage" ? "" : libraryFilter([...data.events.map((x) => x.source), ...data.operations.map((x) => x.name)])}</section>`;
   }
   function secure() {
     const labels = [...new Set(data.operations.map((x) => x.name))].sort();
@@ -412,10 +426,10 @@ const inspector = (() => {
     const provider = (name) =>
       `<span class="provider"><i style="background:hsl(${hues.get(name)} 70% 69%)"></i>${esc(name)}</span>`;
     const snapshots = data.events.filter(
-      (x) => !providerFilter || x.source === providerFilter,
+      (x) => !providers.get(view) || x.source === providers.get(view),
     );
     const operations = data.operations.filter(
-      (x) => !providerFilter || x.name === providerFilter,
+      (x) => !providers.get(view) || x.name === providers.get(view),
     );
     const latest = new Map();
     for (const event of snapshots)
@@ -431,7 +445,28 @@ const inspector = (() => {
         )
         .join("") +
       `<section class="panel tableBox"><div class="panelHead"><h2>Library activity</h2><small>${operations.length} operations</small></div>
-        ${operations.length ? `<div class="overflow"><table><thead><tr><th>Completed</th><th>Library</th><th>Operation</th><th>Result</th><th>Duration</th></tr></thead><tbody>${operations.map((op) => `<tr tabindex="0" data-jump="${op.at}"><td class="mono">${timestamp(op.at)}</td><td>${provider(op.name)}</td><td>${esc(op.operation)}</td><td><span class="delta ${op.ok ? "good" : "bad"}">${op.ok ? "OK" : "Failed"}</span></td><td>${fmt(op.ms, 2)} ms</td></tr>`).join("")}</tbody></table></div>` : empty("Use pulse.observeStorage with this area to see library operations.")}</section>` +
+        ${
+          operations.length
+            ? resultTable(
+                operations,
+                (op) =>
+                  `<tr ${visible("timeline") ? `tabindex="0" data-jump="${op.at}"` : ""}><td class="mono">${timestamp(op.at)}</td><td>${provider(op.name)}</td><td>${esc(op.operation)}</td><td><span class="delta ${op.ok ? "good" : "bad"}">${op.ok ? "OK" : "Failed"}</span></td><td>${fmt(op.ms, 2)} ms</td></tr>`,
+                "<th>Completed</th><th>Library</th><th>Operation</th><th>Result</th><th>Duration</th>",
+                ["120px", "auto", "22%", "90px", "104px"],
+                "Library activity",
+                (op) =>
+                  [
+                    timestamp(op.at),
+                    op.name,
+                    op.operation,
+                    op.ok ? "OK" : "Failed",
+                    fmt(op.ms, 2),
+                  ].join(" "),
+              )
+            : empty(
+                "Use pulse.observeStorage with this area to see library operations.",
+              )
+        }</section>` +
       `<section class="panel prose"><h2>Read-only metadata</h2><p>Latest snapshot per provider, up to 100 labels. Library labels identify observed calls, not historical ownership. Names hidden by default. No passwords, tokens or private key data.</p>${code(view === "keychain" ? "await pulse?.keychain(Keychain, {name: 'App services'})" : "await require('pulse-rn-secure-metadata').snapshot(pulse)")}</section>`
     );
   }
@@ -537,7 +572,6 @@ const inspector = (() => {
       keystore: secure,
       insights,
       health,
-      timeline: trace,
     }[view];
     return pageTitle(titles[view]) + fn();
   }
@@ -558,33 +592,6 @@ const inspector = (() => {
       };
       return navigate("timeline");
     }
-    if (d.trace) {
-      const e = data.events[d.trace];
-      if (e.type === "render") return component(e.name);
-      if (e.type === "network" || e.type === "error")
-        return showEvent(await get(`/event/${sessionId}/${e.seq}`));
-      return dialog(
-        e.type + " · " + timestamp(e.at),
-        code(JSON.stringify(e, null, 2)),
-        true,
-      );
-    }
-    if (d.inspect === "next" || d.inspect === "back") {
-      const old = data;
-      const cursors =
-        d.inspect === "next"
-          ? [...historyCursors, data.after]
-          : historyCursors.slice(0, -1);
-      const cursor = cursors.at(-1);
-      const page = await get(
-        "/" + routes.timeline() + (cursor ? "&after=" + cursor : ""),
-      );
-      if (old !== data || view !== "timeline") return;
-      historyCursors = cursors;
-      data = page;
-      render();
-      window.scrollTo(0, 0);
-    }
     if (d.inspect === "reset") {
       range = { from: 0, to: "", kind: "" };
       return load(true);
@@ -600,14 +607,34 @@ const inspector = (() => {
     load(true).catch((e) => toast(e.message));
   });
   return {
-    readingTimeline: () => view === "timeline" && historyCursors.length > 0,
+    logFilters,
     catalog: () => data,
-    filterBy: () =>
-      networkFilter && view === "network"
+    filterBy: (id = sessionId) => {
+      if (view === "timeline") {
+        if (id !== rangeId) {
+          rangeId = id;
+          range = { from: 0, to: "", kind: "" };
+        }
+        if (!range.from && range.to === "" && !range.kind) return "";
+        return (
+          "from=" +
+          range.from +
+          (range.to !== "" ? "&to=" + range.to : "") +
+          "&kind=" +
+          range.kind
+        );
+      }
+      if (view === "errors")
+        return hiddenErrors.size
+          ? "hide=" + encodeURIComponent([...hiddenErrors].join(","))
+          : "";
+      if (view === "socket") return direction ? "direction=" + direction : "";
+      return networkFilter && view === "network"
         ? "method=" + encodeURIComponent(networkFilter)
-        : providerFilter && (view === "storage" || view === "state")
-          ? "name=" + encodeURIComponent(providerFilter)
-          : "",
+        : providers.get(view) && (view === "storage" || view === "state")
+          ? "name=" + encodeURIComponent(providers.get(view))
+          : "";
+    },
     networkTools,
     logTools,
     eventName,

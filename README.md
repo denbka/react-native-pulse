@@ -37,7 +37,8 @@ The inspector starts with empty views. Select a device at the top. **Connected**
 - [**Inspect re-renders**](https://denbka.github.io/react-native-pulse-site/docs/renders/) — trace component updates to changed props, state and hooks.
 - **Profile your app** — inspect startup, memory, frame rate and screen timings in Overview.
 - [**Inspect network traffic**](https://denbka.github.io/react-native-pulse-site/docs/network/) — search up to 5,000 requests per session. Rust returns short previews for the visible rows and a buffer. Select a request for headers and bodies or export all retained requests to HAR.
-- **Inspect failures** — open Errors for messages, available stacks and related HTTP responses. To record supported bodies in light mode, set `bodies: true` and repeat the request with test data.
+- **Filter the list** — scroll through retained Timeline events and render commits continuously. Use the fields below a table to include or hide matching entries. Filter by event type and time, render phase, HTTP method, library or WebSocket direction.
+- **Inspect failures** — show or hide Network, Local JS, Redux, Console, Promise and Native independently. Open Errors for messages, available stacks and related HTTP responses. To record supported bodies in light mode, set `bodies: true` and repeat the request with test data.
 - [**Track state**](https://denbka.github.io/react-native-pulse-site/docs/state/) — follow updates in Redux, Zustand, MobX, and more.
 - [**Inspect storage**](https://denbka.github.io/react-native-pulse-site/docs/storage/) — see reads and writes across multiple storage libraries in one place.
 - [**Automate checks**](https://denbka.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.

@@ -19,7 +19,28 @@ function diff(a, b) {
   return out;
 }
 
-module.exports = function stores(state, register) {
+module.exports = function stores(state, register, captureError) {
+  const reportRedux = safely((action, error) => {
+    const type = action?.type || "dispatch";
+    const detail = error?.message || (typeof error === "string" ? error : null);
+    captureError?.(
+      {
+        message: detail ? type + " · " + detail : type,
+        stack: error?.stack,
+      },
+      "Redux",
+    );
+  });
+  const recordRedux = safely((action, before, store) => {
+    if (
+      captureError &&
+      (action?.meta?.requestStatus === "rejected" ||
+        action?.error === true ||
+        action?.error instanceof Error)
+    )
+      reportRedux(action, action.error);
+    state("Redux", action?.type || "dispatch", diff(before, store.getState()));
+  });
   return {
     xstate: (actor) => {
       const sub = actor.subscribe(
@@ -60,14 +81,14 @@ module.exports = function stores(state, register) {
       ),
     redux: (store) => (next) => (action) => {
       const before = store.getState();
-      const result = next(action);
-      safely(() =>
-        state(
-          "Redux",
-          action?.type || "dispatch",
-          diff(before, store.getState()),
-        ),
-      )();
+      let result;
+      try {
+        result = next(action);
+      } catch (error) {
+        reportRedux(action, error);
+        throw error;
+      }
+      recordRedux(action, before, store);
       return result;
     },
     zustand: (store, name = "setState") =>

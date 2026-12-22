@@ -141,6 +141,7 @@ const kinds = {
   network: "network",
   state: "state",
   errors: "error",
+  timeline: "timeline",
 };
 const api = "/api/v1";
 let sessions = [],
@@ -158,10 +159,11 @@ let sessions = [],
   searchRequest,
   pendingTable,
   filter = "",
-  renderEvents = [],
+  exclude = "",
   renderName,
-  renderCursor,
-  renderHistory = [];
+  renderQuery;
+const localFilters = new Map(),
+  logFilters = new Map();
 let generation = 0,
   timer,
   tick,
@@ -486,11 +488,7 @@ function inspectTable(mode, brief = false) {
   const items = Object.entries(selected()[mode]);
   const value = (row) => (render ? row.updates : row.mean);
   items.sort((a, b) => value(b[1]) - value(a[1]));
-  const matches = brief
-    ? items.slice(0, 5)
-    : items.filter(([name]) =>
-        name.toLowerCase().includes(filter.toLowerCase()),
-      );
+  const matches = brief ? items.slice(0, 5) : items;
   const renderRow = ([
     name,
     row,
@@ -511,7 +509,7 @@ function inspectTable(mode, brief = false) {
         titles[mode],
       )
     : empty(!brief && filter ? "No matches" : waitingFor[mode]);
-  return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${titles[mode]}</h2><button class="link" data-nav="${mode}">View all ${icon("arrow", 14)}</button>` : `<label class="search">${icon("search", 16)}<input type="search" id="search" placeholder="Find a ${render ? "component" : "screen"}…" value="${esc(filter)}"></label><span class="muted">${items.length} ${render ? "components" : "screens"}</span>`}</div>
+  return `<section class="panel tableBox"><div class="panelHead">${brief ? `<h2>${titles[mode]}</h2><button class="link" data-nav="${mode}">View all ${icon("arrow", 14)}</button>` : `<h2>${titles[mode]}</h2><span class="muted">${items.length} ${render ? "components" : "screens"}</span>`}</div>
   <div class="results">${rows}</div></section>`;
 }
 
@@ -526,12 +524,23 @@ function plugins() {
     `<section class="panel tableBox"><div class="panelHead"><h2>Plugin metrics</h2></div>
     ${
       selected().metrics.length
-        ? `<div class="overflow"><table><thead><tr><th>Plugin</th><th>Metric</th><th>Samples</th><th>Mean</th><th>p95</th></tr></thead><tbody>${selected()
-            .metrics.map(
-              (m) =>
-                `<tr><td>${esc(m.plugin)}</td><td>${esc(m.name)}</td><td>${m.stats.count}</td><td>${fmt(m.stats.mean)} ${esc(m.unit)}</td><td>${fmt(m.stats.p95)} ${esc(m.unit)}</td></tr>`,
-            )
-            .join("")}</tbody></table></div>`
+        ? resultTable(
+            selected().metrics,
+            (m) =>
+              `<tr><td>${esc(m.plugin)}</td><td>${esc(m.name)}</td><td>${m.stats.count}</td><td>${fmt(m.stats.mean)} ${esc(m.unit)}</td><td>${fmt(m.stats.p95)} ${esc(m.unit)}</td></tr>`,
+            "<th>Plugin</th><th>Metric</th><th>Samples</th><th>Mean</th><th>p95</th>",
+            ["22%", "auto", "100px", "130px", "130px"],
+            "Plugin metrics",
+            (m) =>
+              [
+                m.plugin,
+                m.name,
+                m.stats.count,
+                fmt(m.stats.mean),
+                fmt(m.stats.p95),
+                m.unit,
+              ].join(" "),
+          )
         : empty("No custom metrics in this session.")
     }</section>
     <section class="panel prose"><h2>Local WebAssembly analyzer</h2><p>Runs in a temporary worker with four numeric metrics. No host imports. Select frame-ms.wasm to compute milliseconds per frame.</p><div class="chips"><label class="outline">Run .wasm<input type="file" id="wasm" accept=".wasm" hidden></label><span id="wasmResult"></span></div></section>
@@ -541,17 +550,100 @@ function plugins() {
   );
 }
 
-function resultTable(items, row, header, columns, label) {
+function resultTable(items, row, header, columns, label, searchText) {
   if (items.length <= 50)
     return `<div class="overflow"><table><thead><tr>${header}</tr></thead><tbody>${items.map(row).join("")}</tbody></table></div>`;
-  pendingTable = { items, row, columns, label, total: items.length };
+  pendingTable = { items, row, columns, label, searchText };
   return `<table class="windowHead"><colgroup>${columns.map((width) => `<col style="width:${width}">`).join("")}</colgroup><thead><tr>${header}</tr></thead></table><div id="longList"></div>`;
 }
 
+function filterBar(label, include = "", omit = "", primary = false) {
+  return `<label>${icon("search", 14)}<input type="search" ${primary ? 'id="search"' : ""} data-filter="include" aria-label="Filter ${esc(label)}" maxlength="256" placeholder="Filter ${esc(label)}…" value="${esc(include)}"></label>
+ <label>${icon("close", 14)}<input type="search" ${primary ? 'id="exclude"' : ""} data-filter="exclude" aria-label="Hide matching ${esc(label)}" maxlength="256" placeholder="Hide matching…" value="${esc(omit)}"></label>`;
+}
 function mountTable() {
   virtualTable.dispose();
-  if (pendingTable) virtualTable.mount($("#longList"), pendingTable);
+  const backing = pendingTable;
   pendingTable = null;
+  const tables = document.querySelectorAll("#main table:not(.windowRows)");
+  tables.forEach((table, i) => {
+    const long = table.classList.contains("windowHead");
+    const container = long
+      ? $("#longList")
+      : table.closest(".overflow") || table;
+    const name =
+      table
+        .closest("section")
+        ?.querySelector("h2")
+        ?.textContent?.split(" · ")[0] || titles[view];
+    const key = view + "/" + name + "/" + i;
+    const prefs = localFilters.get(key) || { include: "", exclude: "" };
+    const footer = document.createElement("div");
+    footer.className = "tableFilters";
+    footer.innerHTML =
+      filterBar(
+        name,
+        prefs.include,
+        prefs.exclude,
+        !["overview"].includes(view) && !kinds[view] && i === 0,
+      ) + "<small></small>";
+    container.after(footer);
+    const rows = long ? backing.items : [...table.tBodies[0].rows];
+    const matches = (text) =>
+      text.includes(prefs.include.toLowerCase()) &&
+      (!prefs.exclude || !text.includes(prefs.exclude.toLowerCase()));
+    function applyFilter() {
+      let count = 0;
+      if (long) {
+        const items =
+          prefs.include || prefs.exclude
+            ? rows.filter((item) =>
+                matches(
+                  (backing.searchText
+                    ? backing.searchText(item)
+                    : Array.isArray(item)
+                      ? item[0]
+                      : [
+                          item.build,
+                          item.device,
+                          item.source,
+                          date(item.created),
+                          item.active ? "live" : "",
+                        ].join(" ")
+                  ).toLowerCase(),
+                ),
+              )
+            : rows;
+        count = items.length;
+        if (count)
+          virtualTable.mount(container, { ...backing, items, total: count });
+        else {
+          virtualTable.dispose();
+          container.innerHTML = empty("No matches");
+        }
+      } else {
+        for (const row of rows) {
+          row.hidden =
+            prefs.include || prefs.exclude
+              ? !matches(
+                  [...row.cells]
+                    .map((c) => c.textContent)
+                    .join(" ")
+                    .toLowerCase(),
+                )
+              : false;
+          if (!row.hidden) count++;
+        }
+      }
+      footer.querySelector("small").textContent = `${count} / ${rows.length}`;
+    }
+    footer.oninput = (event) => {
+      prefs[event.target.dataset.filter] = event.target.value;
+      localFilters.set(key, prefs);
+      applyFilter();
+    };
+    applyFilter();
+  });
 }
 
 function sessionsPage() {
@@ -566,7 +658,7 @@ function sessionsPage() {
 }
 
 function logUrl(id) {
-  return `/rows/${id}/${kinds[view]}?q=${encodeURIComponent(filter)}&${inspector.filterBy()}`;
+  return `/rows/${id}/${kinds[view]}?q=${encodeURIComponent(filter)}&exclude=${encodeURIComponent(exclude)}&${inspector.filterBy(id)}`;
 }
 function cancelSearch() {
   clearTimeout(searchTimer);
@@ -596,13 +688,32 @@ function mountLogs() {
   const root = $("#rows"),
     page = logPage;
   if (!root || !page) return;
+  const groups = $("#groups");
+  if (groups) {
+    groups.querySelector("summary").textContent =
+      `${page.groups.length} distinct errors · grouped by message`;
+    const show = () => {
+      groups.querySelector("div").innerHTML = groups.open
+        ? page.groups
+            .map(
+              (e) =>
+                `<button class="edge" ${visible("timeline") ? `data-jump="${e.last}"` : "disabled"}>${esc(e.name)} · ${esc(e.message)} <b>× ${e.count}</b></button>`,
+            )
+            .join("")
+        : "";
+    };
+    groups.ontoggle = show;
+    show();
+  }
   $("#matches").textContent =
     `${page.total.toLocaleString()} ${page.total === 1 ? "event" : "events"}`;
   if (!page.total) {
     virtualTable.dispose();
     root.classList.remove("virtual");
     root.innerHTML = empty(
-      filter || inspector.filterBy() ? "No matches" : waitingFor[view],
+      filter || exclude || inspector.filterBy()
+        ? "No matches"
+        : waitingFor[view],
     );
     return;
   }
@@ -614,7 +725,11 @@ function mountLogs() {
       "110px",
       view === "network" ? "100px" : "145px",
       "auto",
-      ...(view === "network" ? ["86px", "95px"] : []),
+      ...(view === "network"
+        ? ["86px", "95px"]
+        : view === "timeline"
+          ? ["105px"]
+          : []),
       "50px",
     ],
     first: page.events,
@@ -622,19 +737,23 @@ function mountLogs() {
       get(`${page.url}&anchor=${page.anchor}&offset=${offset}`, { signal }),
     row(e) {
       const badge =
-        view === "socket"
-          ? e.direction
-          : view === "storage"
-            ? e.operation
-            : view === "network"
-              ? e.method
-              : view === "state"
-                ? e.plugin
-                : e.name;
+        view === "timeline"
+          ? e.type
+          : view === "errors"
+            ? e.category
+            : view === "socket"
+              ? e.direction
+              : view === "storage"
+                ? e.operation
+                : view === "network"
+                  ? e.method
+                  : view === "state"
+                    ? e.plugin
+                    : e.name;
       return `<tr tabindex="0" data-event="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td><span class="tag">${esc(badge)}</span></td>
       <td class="stretch"><strong>${esc(inspector.eventName(e))}</strong>${view === "network" ? `<div class="waterfall"><i style="left:${(100 * Math.max(e.at - e.ms, 0)) / windowSize}%;width:${(100 * e.ms) / windowSize}%"></i></div>` : ""}</td>
       ${view === "network" ? `<td><span class="delta ${e.status >= 400 || !e.status ? "bad" : "good"}">${e.status || "Failed"}</span></td><td>${fmt(e.ms)} ms</td>` : ""}
-      <td>${icon("right", 15)}</td></tr>`;
+      ${view === "timeline" ? `<td>${e.ms == null ? "—" : fmt(e.ms, 2) + " ms"}</td>` : ""}<td>${icon("right", 15)}</td></tr>`;
     },
   });
 }
@@ -643,8 +762,8 @@ function logs() {
     pageTitle(titles[view]) +
     inspector.logTools(view) +
     `<section class="panel tableBox">
-    <div class="panelHead"><label class="search">${icon("search", 16)}<input type="search" id="search" autocomplete="off" maxlength="256" placeholder="Search all retained events…" value="${esc(filter)}"></label><span class="muted" id="matches"></span></div>
-    <div id="rows"></div></section>`
+    <div id="rows"></div>
+    <div class="tableFilters">${filterBar(titles[view], filter, exclude, true)}${inspector.logFilters(view)}<small id="matches"></small></div></section>`
   );
 }
 function render() {
@@ -846,26 +965,14 @@ function showScreen(name) {
   );
 }
 
-async function component(name, direction) {
-  const cursors =
-    direction === "next"
-      ? [...renderHistory, renderCursor]
-      : direction === "back"
-        ? renderHistory.slice(0, -1)
-        : [];
-  const cursor = cursors.at(-1);
+async function component(name) {
   renderName = name;
   const id = sessionId;
-  const r = await get(
-    `/events/${id}/render?name=${encodeURIComponent(name)}${cursor ? "&before=" + cursor : ""}`,
-  );
+  const summary = selected()?.renders
+    ? selected()
+    : (await get("/summary/" + id)).summary;
   if (id !== sessionId || renderName !== name) return;
-  renderHistory = cursors;
-  renderEvents = r.events;
-  renderCursor = r.before;
-  const c = Object.hasOwn(selected().renders, name)
-    ? selected().renders[name]
-    : null;
+  const c = Object.hasOwn(summary.renders, name) ? summary.renders[name] : null;
   dialog(
     name,
     `${
@@ -877,13 +984,74 @@ async function component(name, direction) {
       .map(([k, v]) => `<span class="tag">${esc(k)} × ${v}</span>`)
       .join("")}</div>
     <p>Likely triggers from React DevTools. Select a row for preceding events. Timing alone does not establish cause.</p>
-    <div class="overflow"><table><thead><tr><th>Time</th><th>Commit</th><th>Instance</th><th>Phase</th><th>Duration</th><th>Changes</th></tr></thead><tbody>${renderEvents.map((e) => `<tr tabindex="0" data-at="${e.at}"><td class="mono">${timestamp(e.at)}</td><td>#${e.commit}</td><td>#${e.instance}</td><td>${e.phase}</td><td>${fmt(e.ms, 2)} ms</td><td class="wrap">${e.reasons.map(esc).join("<br>") || "—"}${e.detail ? `<small>${e.detail.refs.map(esc).join(" · ")}<br>Parent ${esc(e.detail.parent || "—")} · Self ≈ ${fmt(e.detail.self_ms, 2)} ms</small>` : ""}</td></tr>`).join("")}</tbody></table></div>
-    ${renderHistory.length ? '<button class="more" data-action="backRenders">Newer renders</button>' : ""}${renderCursor ? '<button class="more" data-action="moreRenders">Load older renders</button>' : ""}`
+    <div id="commits"></div>
+    <div class="tableFilters" id="commitFilters">${filterBar("commits")}<select aria-label="Render phase"><option value="">All phases</option><option>mount</option><option>update</option></select><small></small></div>
+    <div id="changes"></div>`
         : empty("Component absent from this session")
     }`,
     true,
   );
   $(".dcontent").scrollTop = 0;
+  if (!c) return;
+  const root = $("#commits"),
+    tools = $("#commitFilters");
+  let timer;
+  async function populate() {
+    renderQuery?.abort();
+    const controller = new AbortController();
+    renderQuery = controller;
+    const search = encodeURIComponent(
+      tools.querySelector("[data-filter=include]").value,
+    );
+    const omit = encodeURIComponent(
+      tools.querySelector("[data-filter=exclude]").value,
+    );
+    const phase = tools.querySelector("select").value;
+    const url = `/rows/${id}/render?name=${encodeURIComponent(name)}&phase=${phase}&q=${search}&exclude=${omit}`;
+    try {
+      const page = await get(url, { signal: controller.signal });
+      if (
+        !root.isConnected ||
+        id !== sessionId ||
+        !$("#dialog").open ||
+        controller.signal.aborted
+      )
+        return;
+      $("#changes").replaceChildren();
+      tools.querySelector("small").textContent = page.total + " renders";
+      if (!page.total) {
+        renderTable.dispose();
+        root.innerHTML = empty("No matches");
+        return;
+      }
+      renderTable.mount(root, {
+        label: "Render commits",
+        total: page.total,
+        columns: ["109px", "115px", "121px", "78px", "89px", "auto"],
+        first: page.events,
+        loadPage: (offset, signal) =>
+          get(`${url}&anchor=${page.anchor}&offset=${offset}`, { signal }),
+        row: (e) =>
+          `<tr tabindex="0" data-at="${e.at}" data-commit-id="${e.seq}"><td class="mono">${timestamp(e.at)}</td><td>Commit #${e.commit}</td><td>Instance #${e.instance}</td><td>${esc(e.phase)}</td><td>${fmt(e.ms, 2)} ms</td><td>${esc(e.reasons.join(", ") || "—")}</td></tr>`,
+      });
+    } catch (error) {
+      if (!controller.signal.aborted) toast(error.message);
+    }
+  }
+  tools.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(populate, 140);
+  };
+  $("#dialog").addEventListener(
+    "close",
+    () => {
+      clearTimeout(timer);
+      renderQuery?.abort();
+      renderTable.dispose();
+    },
+    { once: true },
+  );
+  await populate();
 }
 function help(mode = "light", install = "npm") {
   const local = install === "standalone";
@@ -899,8 +1067,8 @@ function help(mode = "light", install = "npm") {
     <h3>2 · Select a capture mode</h3>
     <div class="seg">${["light", "inspect", "profile"].map((k) => `<button data-mode="${k}" class="${mode === k ? "active" : ""}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>
     <p>${mode === "light" ? "Startup, FPS, JS heap, errors and HTTP metadata. No render inspection or request bodies by default." : mode === "inspect" ? "Adds component renders, JS delays, request bodies and state values." : "Adds reference comparisons and estimated self time. Restrict profileComponent to your target."}</p>
-    ${code(`const pulse = __DEV__\n  ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start({\n    mode: '${mode}', build: 'v1.0.0', device: 'Pixel 8'${mode === "profile" ? ",\n    profileComponent: name => name.startsWith('Product')" : ""}${location.port === "7391" ? "" : ",\n    endpoint: '" + location.origin + "'"}\n  })\n  : undefined`)}
-    <p>Reload the app. Each launch creates a new session. Change the build name for your next recording. The server stores local development data in SQLite.</p>
+    ${code(`const pulse = __DEV__\n  ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start({\n    mode: '${mode}', build: 'v1.0.0'${mode === "profile" ? ",\n    profileComponent: name => name.startsWith('Product')" : ""}${location.port === "7391" ? "" : ",\n    endpoint: '" + location.origin + "'"}\n  })\n  : undefined`)}
+    <p>Reload the app and select its device above. For devices with the same name, give each a different stable deviceId. Find previous recordings in Sessions. The server stores local development data in SQLite.</p>
     <h3>3 · Add screen timings</h3>
     <p>For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.</p>
     ${code("<Stack.Navigator screenListeners={pulse?.screenListeners}>")}
@@ -968,7 +1136,9 @@ async function load(fresh = false) {
       )
         $("#dialog").close();
       inspector.reset();
-      filter = "";
+      filter = exclude = "";
+      localFilters.clear();
+      logFilters.clear();
       polling = true;
       logPage = undefined;
       sessionId = undefined;
@@ -996,8 +1166,7 @@ async function load(fresh = false) {
         $("#dialog").open ||
         $(".virtual")?.scrollTop > 0 ||
         searchRequest ||
-        inspector.readingTimeline() ||
-        document.activeElement?.matches("input,select,textarea"));
+        document.activeElement?.matches("textarea, #crashTime"));
     if (reading()) {
       if (
         !fresh &&
@@ -1040,7 +1209,31 @@ async function load(fresh = false) {
     };
     inspector.accept(details);
     logPage = page && { ...page, url };
+    const focus = document.activeElement;
+    const controls = "#main .tableFilters :is(input, select)";
+    const index =
+      fresh || changed
+        ? -1
+        : [...document.querySelectorAll(controls)].indexOf(focus);
+    const selection =
+      index >= 0 && focus.type === "search"
+        ? [focus.selectionStart, focus.selectionEnd]
+        : null;
+    const keepGroups = !changed && $("#groups")?.open;
+    const draft = !fresh &&
+      !changed &&
+      $("#range") && [$("#kind").value, $("#from").value, $("#to").value];
     render();
+    if (keepGroups && $("#groups")) $("#groups").open = true;
+    if (draft && $("#range"))
+      [$("#kind").value, $("#from").value, $("#to").value] = draft;
+    if (index >= 0) {
+      const field = document.querySelectorAll(controls)[index];
+      if (field && field.type === focus.type) {
+        field.focus({ preventScroll: true });
+        if (selection) field.setSelectionRange(...selection);
+      }
+    }
   } finally {
     if (n === generation) busy = false;
   }
@@ -1068,10 +1261,10 @@ function navigate(key, keepSettings = false) {
   }
   cancelSearch();
   virtualTable.dispose();
+  if (kinds[view]) logFilters.set(view, [filter, exclude]);
   view = key;
   renderedView = undefined;
-  inspector.reset();
-  filter = "";
+  [filter, exclude] = logFilters.get(key) || ["", ""];
   logPage = undefined;
   if (keepSettings) {
     history.replaceState(null, "", "#" + key);
@@ -1106,8 +1299,15 @@ async function click(e) {
     const id = sessionId,
       previous = view;
     const event = await get(`/event/${id}/${d.event}`);
-    if (id === sessionId && previous === view) showEvent(event);
-    return;
+    if (id !== sessionId || previous !== view) return;
+    if (event.type === "render") return component(event.name);
+    if (["network", "error", "state", "storage", "socket"].includes(event.type))
+      return showEvent(event);
+    return dialog(
+      event.type + " · " + timestamp(event.at),
+      code(JSON.stringify(event, null, 2)),
+      true,
+    );
   }
   if (d.remove)
     return dialog(
@@ -1170,10 +1370,6 @@ async function click(e) {
       );
       toast("Copied to clipboard");
       break;
-    case "moreRenders":
-      return component(renderName, "next");
-    case "backRenders":
-      return component(renderName, "back");
     case "export": {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
@@ -1192,16 +1388,10 @@ document.addEventListener("click", (e) =>
   click(e).catch((err) => toast(err.message)),
 );
 document.addEventListener("input", (e) => {
-  if (e.target.id === "search") {
-    filter = e.target.value;
-    if (kinds[view]) refreshLog(160);
-    else {
-      const holder = document.createElement("template");
-      holder.innerHTML = inspectTable(view);
-      $(".results").replaceWith(holder.content.querySelector(".results"));
-      mountTable();
-    }
-  }
+  if (!kinds[view] || !["search", "exclude"].includes(e.target.id)) return;
+  if (e.target.id === "search") filter = e.target.value;
+  else exclude = e.target.value;
+  refreshLog(160);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches("tr[tabindex]")) e.target.click();
@@ -1239,16 +1429,14 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) load().catch(failure);
 });
 async function nearby(row) {
-  if (row.nextElementSibling?.classList.contains("activity")) {
-    row.nextElementSibling.remove();
-    row.classList.remove("expanded");
-    return;
-  }
-  const at = Number(row.dataset.at);
-  const items = await get(`/activity/${sessionId}?at=${at}`);
-  if (!row.isConnected) return;
-  $("#dialog .activity")?.remove();
-  $("#dialog .expanded")?.classList.remove("expanded");
+  const at = Number(row.dataset.at),
+    id = sessionId;
+  const [event, items] = await Promise.all([
+    get(`/event/${id}/${row.dataset.commitId}`),
+    get(`/activity/${id}?at=${at}`),
+  ]);
+  if (!row.isConnected || id !== sessionId) return;
+  $("#commits .expanded")?.classList.remove("expanded");
   row.classList.add("expanded");
   const content = items
     .map((e) => {
@@ -1263,9 +1451,10 @@ async function nearby(row) {
       return `<details><summary>${at - e.at} ms earlier · ${esc(e.type)} · ${esc(label)}</summary>${code(JSON.stringify(e.changes || e, null, 2))}</details>`;
     })
     .join("");
-  row.insertAdjacentHTML(
-    "afterend",
-    `<tr class="activity"><td colspan="6"><strong>Previous 500 ms</strong>
-    ${content || "<p>No recorded state, network, error or screen events.</p>"}</td></tr>`,
-  );
+  const target = $("#changes");
+  target.innerHTML = `<h3>Commit #${event.commit} · Instance #${event.instance}</h3>
+  ${code(event.reasons.join("\n") || event.phase)}
+  ${event.detail ? code(JSON.stringify(event.detail, null, 2)) : ""}
+  <h3>Previous 500 ms</h3>${content || "<p>No recorded state, network, error or screen events.</p>"}`;
+  target.scrollIntoView({ block: "nearest" });
 }

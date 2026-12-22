@@ -193,11 +193,13 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat > notes.md <<'EOF'
-          Local React Native debugger powered by Rust. Follow one session in Overview, then inspect Hermes, renders, requests, state, errors and storage operations. Select a different recording from Sessions or the session picker. CLI budgets now use `pulse-rn check runs.json ci/budgets.json`.
+          Local React Native debugger powered by Rust. Follow one session in Overview, then inspect Hermes, renders, requests, state, errors and storage operations. Select a different recording from Sessions. CLI budgets now use `pulse-rn check runs.json ci/budgets.json`.
 
           **Request and error details** — Open a failed request in Errors to inspect the related response. JavaScript errors keep console context and available stack traces. Set `bodies: true` in light mode to capture supported payloads in new requests. The running version appears below the Pulse RN logo.
 
-          **Virtualized lists** — Search up to 5,000 requests per session. Network loads headers and bodies when you open a request. HAR exports all retained requests. State, WebSocket, Errors and Storage use the same windowed list.
+          **Virtualized lists** — Search up to 5,000 requests per session. Network loads headers and bodies when you open a request. HAR exports all retained requests. Timeline, component commits, State, WebSocket, Errors and Storage scroll continuously. Use filters under each table to include or hide matches.
+
+          **Error sources** — Toggle Network, Local JS, Redux, Console, Promise and Native separately. The Redux middleware in agent 0.5.4 also reports exceptions and rejected actions.
 
           **Live data** — The inspector now opens with empty screens and setup hints. Your first events start a live view. Choose a device in the top bar. Connected and Disconnected reflect app traffic, including idle heartbeats. Reloading the app switches to the newest recording for that device. Open **Sessions** to review previous recordings and choose **Follow live** to resume.
 

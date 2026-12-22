@@ -258,7 +258,8 @@ impl ServerState {
             }
             (
                 Method::Get,
-                ["api", "v1", "rows", id, kind @ ("network" | "state" | "storage" | "socket" | "error")],
+                ["api", "v1", "rows", id, kind @ ("network" | "state" | "storage" | "socket" | "error" | "render"
+                | "timeline")],
             ) if valid_id(id) => {
                 let bound = |key, default| param(key).map_or(Ok(default), |v| v.parse::<i64>());
                 let (Ok(offset), Ok(anchor)) = (bound("offset", 0), bound("anchor", i64::MAX))
@@ -266,7 +267,17 @@ impl ServerState {
                     return error(400, "invalid window");
                 };
                 let query = param("q").unwrap_or_default();
-                if offset < 0 || anchor < 0 || query.len() > 1024 {
+                let exclude = param("exclude").unwrap_or_default();
+                let (Ok(from), Ok(to)) = (bound("from", 0), bound("to", 1_000_000_000)) else {
+                    return error(400, "invalid time range");
+                };
+                if from < 0
+                    || to < from
+                    || exclude.len() > 1024
+                    || offset < 0
+                    || anchor < 0
+                    || query.len() > 1024
+                {
                     return error(400, "invalid window");
                 }
                 if self.live.session(id)?.is_none() {
@@ -276,6 +287,13 @@ impl ServerState {
                     id,
                     kind,
                     store::LogWindow {
+                        from,
+                        to,
+                        exclude,
+                        event_type: param("kind").unwrap_or_default(),
+                        hidden: param("hide").unwrap_or_default(),
+                        direction: param("direction").unwrap_or_default(),
+                        phase: param("phase").unwrap_or_default(),
                         offset,
                         anchor,
                         query,

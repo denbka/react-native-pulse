@@ -584,3 +584,53 @@ test("XHR timeout preserves metadata even without an HTTP response", async (t) =
   assert.equal(events[0].request.headers["X-App"], "123");
   assert.match(events[1].message, /timeout/);
 });
+
+test("Redux preserves dispatch results and exceptions while reporting failed actions without payloads", async (t) => {
+  const { pulse, events } = capture(t, { errors: true });
+  const middleware = pulse.redux({ getState: () => ({}) });
+  const reason = new Error("bad reducer");
+  assert.throws(
+    () =>
+      middleware(() => {
+        throw reason;
+      })({ type: "cart/save" }),
+    (e) => e === reason,
+  );
+  const rejected = {
+    type: "cart/load/rejected",
+    meta: { requestStatus: "rejected" },
+    error: { message: "offline", stack: "from thunk" },
+    payload: { sensitive: "private-payload" },
+  };
+  assert.equal(middleware((a) => a)(rejected), rejected);
+  middleware((a) => a)({
+    type: "cart/failed",
+    error: true,
+    payload: "private-payload",
+  });
+  middleware((a) => a)({ type: "cart/success" });
+  await pulse.stop();
+  const failures = events.filter((e) => e.type === "error");
+  assert.deepEqual(
+    failures.map((e) => [e.name, e.message]),
+    [
+      ["Redux", "cart/save · bad reducer"],
+      ["Redux", "cart/load/rejected · offline"],
+      ["Redux", "cart/failed"],
+    ],
+  );
+  assert.match(failures[0].stack, /bad reducer/);
+  assert.equal(failures[1].stack, "from thunk");
+  assert.doesNotMatch(JSON.stringify(events), /private-payload/);
+});
+
+test("Disabling errors leaves Redux state tracking enabled", async (t) => {
+  const { pulse, events } = capture(t, { errors: false });
+  pulse.redux({ getState: () => ({}) })((a) => a)({
+    type: "load",
+    error: true,
+  });
+  await pulse.stop();
+  assert.ok(events.some((e) => e.type === "state" && e.plugin === "Redux"));
+  assert.ok(!events.some((e) => e.type === "error"));
+});

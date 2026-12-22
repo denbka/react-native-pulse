@@ -2,7 +2,7 @@
 
 // Fixed-height rows share a single scroll surface. Only the rows around the
 // viewport are mounted. A remote list keeps at most four pages of previews.
-const virtualTable = (() => {
+function createVirtualTable() {
   const pageSize = 96;
   const height = 48;
   const margin = 8;
@@ -164,4 +164,6 @@ const virtualTable = (() => {
     paint();
   }
   return { mount, dispose };
-})();
+}
+const virtualTable = createVirtualTable(),
+  renderTable = createVirtualTable();

@@ -773,3 +773,86 @@ test("Device presence survives idle intervals without fake events and follows a 
   assert.equal(recording.active, false);
   assert.equal(recording.revision, 1);
 });
+
+test("Continuous time and render windows apply exclusions and error sources before slicing", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pulse-filters-"));
+  const s = await serve(dir);
+  t.after(async () => {
+    await s.stop();
+    await rm(dir, { recursive: true });
+  });
+  const session = { id: "flow", build: "dev", source: "rn", device: "Phone" };
+  const sources = [
+    "HTTP 502",
+    "Network error",
+    "Redux",
+    "TypeError",
+    "console.error",
+    "Unhandled rejection",
+    "Native report",
+  ];
+  const failures = sources.map((name, i) => ({
+    type: "error",
+    at: i + 5,
+    name,
+    message: "failure " + i,
+    stack: "trace",
+  }));
+  const renders = Array.from({ length: 300 }, (_, i) => ({
+    type: "render",
+    name: "Product",
+    at: 300 - i,
+    commit: i,
+    instance: 1,
+    phase: i % 2 ? "update" : "mount",
+    ms: 1,
+    reasons: [i % 3 ? "props" : "hooks"],
+  }));
+  const send = async (events) =>
+    assert.equal((await s.post(session, events)).status, 200);
+  await send([...renders, ...failures]);
+  const rows = (path) => s.read("/rows/flow/" + path);
+  const errors = await rows("error");
+  assert.deepEqual(
+    errors.events.map((e) => e.category),
+    ["Native", "Promise", "Console", "Local JS", "Redux", "Network", "Network"],
+  );
+  assert.deepEqual(
+    (await rows("error?hide=Network,Redux,Local%20JS")).events.map(
+      (e) => e.category,
+    ),
+    ["Native", "Promise", "Console"],
+  );
+  const filtered = await rows("error?hide=Network,Redux,Local%20JS");
+  assert.deepEqual(
+    filtered.groups.map((e) => e.name),
+    ["Native report", "Unhandled rejection", "console.error"],
+  );
+  assert.equal((await rows("error?q=TRACE&exclude=FAILURE%203")).total, 6);
+  assert.equal(
+    (await rows("error?hide=Network,Redux,Local%20JS,Console,Promise,Native"))
+      .total,
+    0,
+  );
+  assert.equal(
+    (await rows("render?name=Product&phase=update&exclude=hooks")).total,
+    100,
+  );
+  const timeline = await rows("timeline?kind=render&from=1&to=299");
+  assert.equal(timeline.total, 299);
+  assert.equal(timeline.events.length, 96);
+  assert.equal(timeline.events[0].at, 299);
+  await send([{ ...renders[0], at: 200 }]);
+  const end = await rows(
+    "timeline?kind=render&from=1&to=299&offset=298&anchor=" + timeline.anchor,
+  );
+  assert.deepEqual(
+    end.events.map((e) => e.at),
+    [1],
+  );
+  assert.equal((await rows("timeline?kind=error&from=6&to=7")).total, 2);
+  assert.equal(
+    (await fetch(s.api + "/rows/flow/timeline?from=2&to=1")).status,
+    400,
+  );
+});

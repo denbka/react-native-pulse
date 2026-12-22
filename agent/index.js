@@ -359,6 +359,7 @@ function start(options = {}) {
         (plugin, event, data) =>
           state(label(name) + " / " + plugin, event, data),
         register,
+        options.errors !== false ? captureError : null,
       );
     },
     keychain(provider, options) {
@@ -371,7 +372,7 @@ function start(options = {}) {
         ? Promise.resolve(null)
         : storage.snapshot("keystore", provider, options, emit);
     },
-    ...stores(state, register),
+    ...stores(state, register, options.errors !== false ? captureError : null),
     async stop() {
       if (stopped) return;
       stopped = true;

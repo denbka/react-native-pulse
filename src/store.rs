@@ -374,20 +374,59 @@ impl Store {
     // Freeze the upper sequence number while scrolling so inserts cannot shift offsets.
     // Resolve offsets against the covering index before reading any potentially large bodies.
     pub fn log_window(&self, id: &str, kind: &str, window: LogWindow) -> Result<Value> {
-        let mut predicate = String::from("id=?1 AND kind=?2 AND seq<=?3");
-        let mut args: Vec<rusqlite::types::Value> = vec![
-            id.to_owned().into(),
-            kind.to_owned().into(),
-            window.anchor.into(),
-        ];
+        let mut predicate = String::from("id=? AND seq<=?");
+        let mut args: Vec<rusqlite::types::Value> =
+            vec![id.to_owned().into(), window.anchor.into()];
+        let order = if kind == "timeline" {
+            predicate.push_str(" AND json_extract(event,'$.at') BETWEEN ? AND ?");
+            args.extend([rusqlite::types::Value::from(window.from), window.to.into()]);
+            if !window.event_type.is_empty() {
+                predicate.push_str(" AND kind=?");
+                args.push(window.event_type.into());
+            }
+            "json_extract(event,'$.at') DESC,seq DESC"
+        } else {
+            predicate.push_str(" AND kind=?");
+            args.push(kind.to_owned().into());
+            "seq DESC"
+        };
+        if !window.phase.is_empty() {
+            predicate.push_str(" AND json_extract(event,'$.phase')=?");
+            args.push(window.phase.into());
+        }
+        if !window.direction.is_empty() {
+            predicate.push_str(" AND json_extract(event,'$.direction')=?");
+            args.push(window.direction.into());
+        }
+        // Keep arbitrary error names local. Only known agent sources form groups.
+        let category = if kind == "error" {
+            "CASE WHEN json_extract(event,'$.name') GLOB 'HTTP [0-9][0-9][0-9]' OR json_extract(event,'$.name')='Network error' THEN 'Network'
+             WHEN json_extract(event,'$.name')='Redux' THEN 'Redux'
+             WHEN json_extract(event,'$.name')='console.error' THEN 'Console'
+             WHEN json_extract(event,'$.name')='Unhandled rejection' THEN 'Promise'
+             WHEN json_extract(event,'$.name')='Native report' THEN 'Native'
+             ELSE 'Local JS' END"
+        } else {
+            "NULL"
+        };
+        if kind == "error" && !window.hidden.is_empty() {
+            predicate.push_str(&format!(" AND instr(?,','||({category})||',')=0"));
+            args.push(format!(",{},", window.hidden).into());
+        }
+        if !window.exclude.is_empty() {
+            predicate.push_str(" AND instr(lower(event),lower(?))=0");
+            args.push(window.exclude.into());
+        }
         if !window.query.is_empty() {
             predicate.push_str(" AND instr(lower(event),lower(?))>0");
             args.push(window.query.into());
         }
         if !window.name.is_empty() {
-            predicate.push_str(
-                " AND coalesce(json_extract(event,'$.plugin'),json_extract(event,'$.name'))=?",
-            );
+            predicate.push_str(if kind == "render" {
+                " AND name=?"
+            } else {
+                " AND coalesce(json_extract(event,'$.plugin'),json_extract(event,'$.name'))=?"
+            });
             args.push(window.name.into());
         }
         if !window.method.is_empty() {
@@ -403,11 +442,27 @@ impl Store {
             rusqlite::params_from_iter(&args),
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
+        // Group the same filtered set as the list. Keep stacks out of previews.
+        let mut groups = Vec::new();
+        if kind == "error" && window.offset == 0 {
+            let mut query = self.0.prepare_cached(&format!(
+                "SELECT json_extract(event,'$.name'),substr(json_extract(event,'$.message'),1,200),
+                count(*),max(json_extract(event,'$.at')) FROM events WHERE {predicate}
+                GROUP BY json_extract(event,'$.name'),json_extract(event,'$.message') ORDER BY 3 DESC,4 DESC"
+            ))?;
+            let mut rows = query.query(rusqlite::params_from_iter(&args))?;
+            while let Some(row) = rows.next()? {
+                groups.push(
+                    json!({"name":row.get::<_, String>(0)?,"message":row.get::<_, String>(1)?,
+                    "count":row.get::<_, i64>(2)?,"last":row.get::<_, i64>(3)?}),
+                );
+            }
+        }
         args.push(window.offset.into());
         let mut stmt = self.0.prepare_cached(&format!(
-            "SELECT seq,event FROM events WHERE seq IN (
-              SELECT seq FROM events WHERE {predicate} ORDER BY seq DESC LIMIT 96 OFFSET ?
-            ) ORDER BY seq DESC"
+            "SELECT seq,event,{category} FROM events WHERE seq IN (
+              SELECT seq FROM events WHERE {predicate} ORDER BY {order} LIMIT 96 OFFSET ?
+            ) ORDER BY {order}"
         ))?;
         let mut rows = stmt.query(rusqlite::params_from_iter(&args))?;
         let mut items = Vec::new();
@@ -436,10 +491,18 @@ impl Store {
                 .map(str::to_owned);
             let mocked = e.pointer("/response/mocked") == Some(&Value::Bool(true));
             let obj = e.as_object_mut().ok_or("invalid event")?;
-            for key in ["request", "response", "changes", "value", "stack", "body"] {
-                obj.remove(key);
+            let preserve_metric = obj["type"] == "metric";
+            for key in [
+                "request", "response", "changes", "value", "stack", "body", "rows",
+            ] {
+                if key != "value" || !preserve_metric {
+                    obj.remove(key);
+                }
             }
-            if kind == "network" {
+            if kind == "error" {
+                e["category"] = json!(row.get::<_, String>(2)?);
+            }
+            if e["type"] == "network" {
                 e["operationName"] = json!(operation);
                 e["mocked"] = json!(mocked);
             }
@@ -453,6 +516,9 @@ impl Store {
         }
         let mut page = json!({"total":total,"anchor":anchor,"events":items});
         if window.offset == 0 {
+            if kind == "error" {
+                page["groups"] = Value::Array(groups);
+            }
             let errors: i64 = self.0.query_row(
                 "SELECT count(*) FROM events WHERE id=? AND kind='error'",
                 [id],
@@ -484,6 +550,13 @@ impl Store {
 }
 
 pub struct LogWindow {
+    pub from: i64,
+    pub to: i64,
+    pub event_type: String,
+    pub exclude: String,
+    pub hidden: String,
+    pub phase: String,
+    pub direction: String,
     pub anchor: i64,
     pub offset: i64,
     pub query: String,
