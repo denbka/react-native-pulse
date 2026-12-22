@@ -2,6 +2,45 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Still waiting?": ["Приложение не появилось?", "Die App fehlt noch?"],
+  "Check that Metro loads the selected entry file and __DEV__ is true.": [
+    "Проверьте, что Metro загружает выбранную точку входа, а __DEV__ имеет значение true.",
+    "Prüfe, ob Metro die gewählte Einstiegsdatei lädt und __DEV__ den Wert true hat.",
+  ],
+  "The agent must reach 127.0.0.1:{0}. If the port changed, update the agent or the manual endpoint.":
+    [
+      "Агенту нужен доступ к 127.0.0.1:{0}. Если порт изменился, обновите агент или укажите новый адрес при ручной настройке.",
+      "Der Agent muss 127.0.0.1:{0} erreichen. Hat sich der Port geändert, aktualisiere den Agenten oder passe die Adresse im Code an.",
+    ],
+  "Check the Android port with ADB. A physical iPhone needs a tunnel to this computer.":
+    [
+      "Для Android проверьте порт через ADB. Для физического iPhone нужен туннель к компьютеру.",
+      "Prüfe den Android-Port mit ADB. Ein echtes iPhone braucht einen Tunnel zu diesem Computer.",
+    ],
+  "Events received": ["События получены", "Ereignisse empfangen"],
+  "Waiting for the first event": [
+    "Ожидание первого события",
+    "Warten auf das erste Ereignis",
+  ],
+  "Recording controls need a compatible local development agent.": [
+    "Для управления записью нужен совместимый агент отладочной сборки с локальным подключением.",
+    "Zur Steuerung der Aufnahme ist ein kompatibler Entwicklungsagent mit lokaler Verbindung erforderlich.",
+  ],
+  "Try an action in the app or choose a source in Recording.": [
+    "Выполните действие в приложении или выберите источник в настройках записи.",
+    "Führe eine Aktion in der App aus oder wähle unter „Aufnahme“ eine Quelle.",
+  ],
+  "Open session": ["Открыть сессию", "Sitzung öffnen"],
+  "Connected apps": ["Подключённые приложения", "Verbundene Apps"],
+  "Reopen the development app to resume the live connection. Saved sessions are still available.":
+    [
+      "Снова запустите отладочную сборку, чтобы восстановить связь. Сохранённые сессии по-прежнему доступны.",
+      "Öffne den Entwicklungsbuild erneut, um die Verbindung wiederherzustellen. Gespeicherte Sitzungen bleiben verfügbar.",
+    ],
+  "The live session changed. Select the app again.": [
+    "Текущая сессия изменилась. Выберите приложение ещё раз.",
+    "Die laufende Sitzung hat sich geändert. Wähle die App erneut aus.",
+  ],
   "Check Android devices": ["Проверить Android", "Android-Geräte prüfen"],
   "Manual ADB command": ["Команда ADB для терминала", "Manueller ADB-Befehl"],
   "Port {0} is free.": ["Порт {0} свободен.", "Port {0} ist frei."],

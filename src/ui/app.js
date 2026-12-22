@@ -894,7 +894,7 @@ function showDevices() {
     `<div id="devices">${deviceOptions()}</div>${visible("sessions") ? `<button class="link" data-nav="sessions">${tr("Open saved sessions")}</button>` : ""}`,
   );
 }
-function chooseDevice(key) {
+function chooseDevice(key, destination) {
   cpuPanel.reset();
   deviceKey = key;
   explicitDevice = true;
@@ -907,7 +907,7 @@ function chooseDevice(key) {
   report = undefined;
   sessionId = undefined;
   $("#main").innerHTML = empty(tr("Connecting…"));
-  return navigate(view === "sessions" ? homeScreen() : view);
+  return navigate(destination ?? (view === "sessions" ? homeScreen() : view));
 }
 
 function networkPart(e, key) {
@@ -1131,7 +1131,7 @@ function help(install = nativeDebugger ? "project" : "npm") {
     <h3>${tr("2 · Start once in the entry file")}</h3>
     ${code(`const pulse = __DEV__ ? require('${local ? "./pulse-rn" : "@madreir/react-native-pulse"}').start(${location.port === "7391" ? "" : "{ endpoint: '" + location.origin + "' }"}) : undefined`)}
     <p>${tr("Reload once and select your device. Open Recording to switch from Light to Inspect or Profile without a reload.")}</p>
-    ${capturePanel.button(true)}
+    ${connectionPanel.panel()}
     <h3>${tr("Optional · Screen timings")}</h3>
     <p>${tr("For React Navigation stacks, pass the returned agent's screenListeners to the navigator. Use startScreen(name) for custom timings.")}</p>
     ${code("<Stack.Navigator screenListeners={pulse?.screenListeners}>")}
@@ -1139,6 +1139,7 @@ function help(install = nativeDebugger ? "project" : "npm") {
     ${visible("plugins") ? `<button class="outline" data-nav="plugins">${icon("plugins", 16)}${tr("Browse integrations")}</button>` : ""}`,
     true,
   );
+  projectSetup.sync();
 }
 
 async function load(fresh = false) {
@@ -1177,11 +1178,11 @@ async function load(fresh = false) {
     const statusChanged =
       !online || last !== signature(devices) || deviceKey !== previousKey;
     online = true;
+    if ($("#dialog").open) projectSetup.sync();
     cpuPanel.checkSession(currentDevice());
     if (statusChanged) {
       shell();
       capturePanel.sync();
-      projectSetup.sync();
       const capture = currentDevice()?.capture;
       if (capture?.pending) schedulePoll();
       if (
@@ -1415,6 +1416,7 @@ async function click(e) {
   if (d.screenToggle) return changeScreens(d.screenToggle);
   if (d.inspect || d.jump || d.trace || d.zoom)
     return inspector.click(d, button);
+  if (d.connection) return connectionPanel.follow(d);
   if (d.android) return androidPort.click(d);
   if (d.install) {
     help(d.install);

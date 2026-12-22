@@ -603,6 +603,8 @@ impl ServerState {
                         "\n",
                         include_str!("ui/android.js"),
                         "\n",
+                        include_str!("ui/connection.js"),
+                        "\n",
                         include_str!("ui/setup.js"),
                         "\n",
                         include_str!("ui/app.js")

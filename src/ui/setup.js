@@ -53,7 +53,7 @@ const projectSetup = (() => {
       ${reason ? `<p class="projectIssue" role="alert">${problem(reason)}</p>` : ""}
       ${button("pick", tr("Choose entry file…"), "primary")}
       <p class="note">${tr("Use the same file to update or remove the agent. Package files and lockfiles stay unchanged.")}</p></div>
-    </div>`;
+    </div>${connectionPanel.panel()}`;
   }
   function details(p) {
     return `<div class="projectIdentity">${icon("plug", 18)}<strong>${esc(p.build)}</strong>
@@ -89,28 +89,20 @@ const projectSetup = (() => {
       ${!remove && p.installed ? next() : ""}`;
   }
   function next() {
-    return `<div id="projectStatus" role="status" aria-live="polite"></div>
+    return `${connectionPanel.panel()}
       <details class="projectTips"><summary>${tr("Use the agent in your code")}</summary>
       <p>${tr("Import the existing instance next to your entry file. Adjust the relative path in other files.")}</p>
       ${code("import { pulse } from './pulse-rn/index'")}</details>`;
   }
   function sync() {
-    const status = active?.root.querySelector("#projectStatus");
-    if (!status || !active.plan) return;
-    const rows = online
-      ? devices.filter((d) => d.active && d.capture?.app === active.plan.app)
-      : [];
-    const text = rows.length
-      ? rows
-          .map(
-            (d) => `<button class="option" data-device="${esc(d.key)}">
-      <b>${esc(d.device)}</b><span class="deviceState connected"><i></i>${tr("Connected")} · ${esc(d.capture.mode)}</span>${icon("right", 16)}</button>`,
-          )
-          .join("")
-      : `<span class="deviceState"><i></i>${tr("Waiting for the app")}</span><p>${tr("Reload your development build once. Pulse will show the device here when it connects.")}</p>`;
-    if (active.last !== text) {
-      active.last = text;
-      status.innerHTML = text;
+    if (active) {
+      connectionPanel.sync(
+        active.root.querySelector("#projectStatus"),
+        active.plan,
+        !active.plan,
+      );
+    } else {
+      connectionPanel.sync($("#dialog[open] #projectStatus"));
     }
   }
   function dispose() {
@@ -134,7 +126,6 @@ const projectSetup = (() => {
     active = session;
     dialog.addEventListener("close", session.close);
     function show(html) {
-      session.last = null;
       root.innerHTML = html;
       $(".dcontent").scrollTop = 0;
       sync();

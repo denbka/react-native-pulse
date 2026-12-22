@@ -290,6 +290,62 @@
       !help.textContent.includes("import { pulse }")
     )
       throw Error("Project matched the wrong device");
+    stage("distinguishing a heartbeat from the first recorded events");
+    const example = await window.__TAURI_INTERNALS__.invoke("setup_project", {
+      request: { op: "pick" },
+    });
+    await window.__TAURI_INTERNALS__.invoke("setup_project", {
+      request: { op: "cancel", revision: example.revision },
+    });
+    const demoSession = {
+      id: "setup-smoke",
+      build: example.build,
+      device: "Demo phone",
+      source: "rn",
+    };
+    async function demoContact(events) {
+      const result = await fetch(
+        "/api/v1/" + (events ? "events" : "presence"),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Pulse-Presence": "1",
+            "X-Pulse-Capture": JSON.stringify({
+              v: 1,
+              app: example.app,
+              enabled: ["samples"],
+              mode: "light",
+              locked: [],
+              missing: [],
+              mocks: false,
+              applied: 0,
+            }),
+          },
+          body: JSON.stringify(
+            events ? { session: demoSession, events } : demoSession,
+          ),
+        },
+      );
+      if (!result.ok) throw Error("Sample app unavailable");
+    }
+    await demoContact();
+    await ready(
+      '#projectStatus [data-progress="connected"] [data-connection="record"]',
+    );
+    if (find('#projectStatus [data-connection="open"]'))
+      throw Error("No events yet");
+    await demoContact([
+      { type: "sample", at: 1, fps: 60 },
+      { type: "sample", at: 2, fps: 59 },
+    ]);
+    await ready(
+      '#projectStatus [data-progress="recorded"] [data-connection="open"]',
+    );
+    await fetch("/api/v1/presence/" + demoSession.id, { method: "DELETE" });
+    await ready('#projectStatus [data-progress="disconnected"]');
+    if (find("#projectStatus [data-device]"))
+      throw Error("Showing an offline app");
     find("#dialog [data-install=project]").click();
     (await project("pick")).click();
     await project("confirm");
@@ -520,6 +576,24 @@
     if (location.hash !== "#overview" || !find("#dialog[open]"))
       throw Error("Unexpected inspector state");
     find("[data-action=show-all]").click();
+    find("#dialog [data-action=close]").click();
+    stage("opening history before selecting another live app");
+    find("#rail [data-nav=sessions]").click();
+    (await ready('#main [data-select="smoke"]')).click();
+    await Promise.resolve();
+    if (location.hash === "#sessions")
+      throw Error("Session did not open: " + find("#toast").textContent);
+    await ready('#top [data-action="follow"]');
+    stage("opening the chosen live recording after a manual connection");
+    await demoContact();
+    find("#top [data-action=help]").click();
+    find("#dialog [data-install=standalone]").click();
+    (
+      await ready(
+        '#projectStatus [data-connection=record][data-session="setup-smoke"]',
+      )
+    ).click();
+    await ready('#captureForm[data-session="setup-smoke"]');
     find("#dialog [data-action=close]").click();
     find("#rail [data-nav=debugger]").click();
     stage("checking debugger");

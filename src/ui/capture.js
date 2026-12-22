@@ -372,8 +372,16 @@ const capturePanel = (() => {
       );
       return;
     }
+    const modal = $("#dialog");
+    const previous = modal.firstElementChild;
+    const wasOpen = modal.open;
     const info = await get("/capture/" + d.id);
-    if (device()?.id === d.id) render(d, info, enable);
+    if (
+      device()?.id === d.id &&
+      modal.firstElementChild === previous &&
+      modal.open === wasOpen
+    )
+      render(d, info, enable);
   }
 
   function summary(item) {

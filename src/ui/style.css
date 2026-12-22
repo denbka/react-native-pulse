@@ -878,8 +878,72 @@ dialog.wide:has(#projectSetup) {
 #projectSetup .projectIssue {
   color: var(--red);
 }
-#projectStatus {
-  margin: 16px 0;
+#projectStatus:not(:empty) {
+  margin: 18px 0 10px;
+}
+.connectionHelp,
+.connectionRow {
+  border: 1px solid var(--border);
+  background: var(--rail);
+  border-radius: 10px;
+  padding: 14px;
+}
+.connectionHelp[data-progress="waiting"] .deviceState {
+  color: var(--soft);
+}
+.connectionHelp ol {
+  margin: 4px 0;
+  padding-left: 22px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.connectionHelp li + li {
+  margin-top: 6px;
+}
+#projectStatus p {
+  margin: 5px 0;
+  font-size: 13px;
+}
+.connectionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 5px 12px;
+  margin-top: 8px;
+}
+.connectionRow .connectionName,
+.connectionState,
+.connectionActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.connectionName strong {
+  color: var(--fg);
+  font-size: 14px;
+}
+.connectionRow .connectionActions {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  gap: 8px;
+}
+.connectionActions:empty {
+  display: none;
+}
+.connectionRow p {
+  grid-column: 1 / -1;
+}
+@media (max-width: 860px) {
+  .connectionRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .connectionRow .connectionActions {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 4px;
+  }
 }
 #androidPort {
   margin: 12px 0;

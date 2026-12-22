@@ -27,6 +27,8 @@ function mount(language, answer) {
     window: {},
     devices: [],
     online: true,
+    location: { port: "4890" },
+    deviceName: (d) => d.device,
     code: (s) => s,
     icon: () => "",
     esc: (s) => String(s).replaceAll("<", "&lt;").replaceAll('"', "&quot;"),
@@ -37,7 +39,7 @@ function mount(language, answer) {
     },
   };
   const panel = vm.runInNewContext(
-    ["i18n", "setup"]
+    ["i18n", "connection", "setup"]
       .map((name) => fs.readFileSync("src/ui/" + name + ".js", "utf8"))
       .join("\n") + "\nprojectSetup",
     context,
@@ -91,6 +93,8 @@ test("preview requires an explicit action, passes only a revision and follows th
     const d = {
       active: true,
       key: "other",
+      id: "session-a",
+      source: "rn",
       device: "Phone",
       capture: { mode: "light", app: "different" },
     };

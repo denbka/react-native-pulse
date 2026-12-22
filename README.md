@@ -18,7 +18,7 @@ Step through JavaScript in Hermes, find out why a component re-rendered and insp
 
 1. Open **Connect app → Project → Choose entry file** and pick the JS or TS file Metro loads, usually `index.js`.
 2. Check the preview and click **Install agent**. Pulse appends one development-only line and adds four local JS and type files under `pulse-rn/` next to the entry file. There is no npm install. The project gets its own ID for saved recording profiles.
-3. [Connect the device](#connect-the-device) and reload once. Click the device that appears in the project panel.
+3. [Connect the device](#connect-the-device) and reload once. Wait for **Events received** on your device, then select **Open session** or **Recording**.
 
 Select the same entry again to update the agent or port, or to **Remove agent**. Check any imports you added first. Pulse stops if generated files have changed. It leaves package manifests, lockfiles and saved sessions alone. Import the running instance with `import { pulse } from './pulse-rn/index'` next to your entry file.
 
@@ -46,7 +46,9 @@ In a desktop build from source, choose **Connect app → Check Android devices**
 
 For manual setup on one device, check `adb reverse --list` and, if the default port is free, run `adb reverse --no-rebind tcp:7391 tcp:7391`. Substitute your port if needed. With several devices, use `adb devices -l` and put `-t 3` after `adb` in both commands, replacing `3` with the target transport number. You can use the Hermes debugger without installing the agent.
 
-Select the live device and click **Light** at the top. In **Recording**, choose **Inspect** for request bodies and re-renders or **Profile** for component timing and references. Click **Apply**, wait for the agent to confirm, then repeat the action. The same session keeps recording. When a panel shows an inactive source, **Set up recording** opens the editor with that source selected for review. You can also change individual switches, [narrow the recording](agent/README.md#choose-a-recording-mode) or restore the app defaults.
+In **Connect app**, **Connected** confirms the agent can reach Pulse. **Events received** confirms that Pulse has stored data in that session. While waiting for the first event, perform an action in the app or choose a source in **Recording**. If the device is missing, expand **Still waiting?** to check the entry file, development build and port.
+
+For a project with an existing agent, skip installation. Choose **Recording** next to its device and build, or select the live device and click **Light** at the top. In **Recording**, choose **Inspect** for request bodies and re-renders or **Profile** for component timing and references. Click **Apply**, wait for the agent to confirm, then repeat the action. The same session keeps recording. When a panel shows an inactive source, **Set up recording** opens the editor with that source selected for review. You can also change individual switches, [narrow the recording](agent/README.md#choose-a-recording-mode) or restore the app defaults.
 
 Open **Integrations** before connecting to find an example for navigation, a store, storage or UI frames. Use the existing `pulse` instance. When the app connects, select a device at the top. **Connected** means the app agent is reachable. Each reload replaces the device’s live recording. The agent sends a heartbeat when idle. After seven seconds without contact, the inspector shows **Disconnected** and clears the live data. Older agents have a 15-second timeout. Saved recordings stay in **Sessions**. Select a recording to review it, then choose **Follow live** to resume automatic selection.
 
