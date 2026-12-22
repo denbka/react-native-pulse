@@ -193,13 +193,15 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat > notes.md <<'EOF'
-          **Update the desktop app and React Native agent together.** Live trees use a new protocol. Run `npm install -D @madreir/react-native-pulse@0.6.1` or replace your standalone agent from **Connect app**. Reload your development app.
+          **Find slow JavaScript functions.** In **Memory & FPS → JS event loop delays**, turn on **Auto CPU profiling**, select your Hermes app in Metro and reproduce the delay. Click the CPU percentage for the top functions and call stacks. Click a linked function to open its line in **Debugger**. Pulse uses Metro source maps when available.
 
-          **State** opens the full tree in every recording mode, including Light. Remove the old live state switch and path filter from your agent configuration. The `stateValues` option controls Timeline history.
+          **To enable profiling**, update the desktop app and run `npm install -D @madreir/react-native-pulse@0.6.2` or replace the standalone agent from **Connect app**. Use `thread: true` or the default settings of Inspect or Profile mode, then reload your development app. Profiling adds overhead and is off by default. Sample shares help identify likely causes. Captures stay in memory.
 
-          **Storage** expands JSON objects and arrays. Click the stars to reveal one value and click again to hide it. Values hide when they change or the window loses focus. Searches skip hidden values.
+          **JS delay details and Timeline fixes**
 
-          **Keychain and Keystore** show keys your app reads or writes through the Pulse wrapper during the session. Remove the old secure access switch and per-library preview callbacks. System metadata snapshots remain available separately.
+          - Delay rows show nearby renders, state changes, network activity and other events, with hints on what to check next.
+          - Clicking a delay now opens the matching Timeline interval without a filter error. Timeline remembers event type and error source checkboxes across reloads and sessions.
+          - **State** and **Storage** work again with the 0.5.5 agent. Expand a branch to load its children. Keychain and Keystore values require agent 0.6.0 or later.
 
           **Use test data only.** Live trees send unredacted values to the local desktop app in development builds. Stars only mask values on screen. Live snapshots stay out of SQLite and exports.
 
