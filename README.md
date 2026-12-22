@@ -1,10 +1,8 @@
 # Pulse RN
 
-**A local React Native debugger powered by Rust.**
+**Pulse RN is a local React Native debugger and performance profiler for macOS, Windows and Linux.**
 
-Step through Hermes, trace slow renders and inspect network traffic, state and storage in one session. Pulse RN uses Rust and SQLite to process events on your computer.
-
-Pulse RN runs locally on macOS, Windows, and Linux. No account required.
+Step through JavaScript in Hermes, find out why a component re-rendered and inspect HTTP requests alongside Redux and Zustand actions. Track startup time, memory and FPS in the same session. Pulse RN processes events locally with Rust and SQLite. No account required.
 
 [**Download Pulse RN**](https://github.com/madreir/react-native-pulse/releases/latest) · [Documentation](https://madreir.github.io/react-native-pulse-site/docs/) · [Website](https://madreir.github.io/react-native-pulse-site/)
 
@@ -50,3 +48,6 @@ Open **Inspector → Settings → Language** to follow the system or choose Engl
 - [**Track state**](https://madreir.github.io/react-native-pulse-site/docs/state/) — inspect the current Redux, Zustand and other store trees in any recording mode. See actions in Timeline.
 - [**Inspect storage**](https://madreir.github.io/react-native-pulse-site/docs/storage/) — browse nested JSON and click the stars to reveal individual values. [Configure live trees](docs/storage.md).
 - [**Automate checks**](https://madreir.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.
+- [**Connect an MCP client**](https://madreir.github.io/react-native-pulse-site/docs/mcp/) — query local recordings from your editor with the Pulse RN MCP server.
+
+The documentation is also available as a [Markdown index for AI assistants](https://madreir.github.io/react-native-pulse-site/llms.txt) and [all guides in one file](https://madreir.github.io/react-native-pulse-site/llms-full.txt).

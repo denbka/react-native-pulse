@@ -1,6 +1,13 @@
 # @madreir/react-native-pulse
 
-The development agent for [Pulse RN](https://madreir.github.io/react-native-pulse-site/). Measure startup, JS heap usage and frame rate in a development session. Inspect renders, requests, errors, state changes and storage operations. Includes TypeScript declarations and has no runtime dependencies.
+Connect a React Native development build to [Pulse RN](https://madreir.github.io/react-native-pulse-site/), a local debugger and performance profiler for macOS, Windows and Linux. This JavaScript agent includes TypeScript declarations and has no runtime dependencies.
+
+- [Trace component re-renders](https://madreir.github.io/react-native-pulse-site/docs/renders/) to changes in props, state and hooks.
+- [Inspect network requests](https://madreir.github.io/react-native-pulse-site/docs/network/) from fetch and XMLHttpRequest, WebSocket messages and errors.
+- [Track startup time](https://madreir.github.io/react-native-pulse-site/docs/overview/), [JS heap usage and FPS](https://madreir.github.io/react-native-pulse-site/docs/memory/).
+- Inspect [Redux and Zustand stores](https://madreir.github.io/react-native-pulse-site/docs/state/) alongside [AsyncStorage and MMKV operations](https://madreir.github.io/react-native-pulse-site/docs/storage/).
+
+For breakpoints and stepping through JavaScript, the [Hermes debugger](https://madreir.github.io/react-native-pulse-site/docs/debugger/) connects directly to Metro without this package.
 
 ## Connect your app
 
@@ -27,7 +34,7 @@ export const pulse: Agent | undefined = __DEV__
 
 4. Put `import './inspector'` first in your entry file. Use your own device name and build label. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Reload your app and choose the device at the top of Pulse RN.
 
-Start the agent once. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**. The Hermes debugger works independently of the agent.
+Start the agent once. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**.
 
 ## Choose a recording mode
 
