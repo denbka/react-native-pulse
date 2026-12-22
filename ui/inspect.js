@@ -507,9 +507,7 @@ const inspector = (() => {
   }
   let zoom = null;
   function profile() {
-    const files = demo(side)
-      ? "<p>Example profile. Choose a recorded session to import your own files.</p>"
-      : `<p>Import a Hermes or CDP CPU profile to replace this session’s graph.${visible("errors") ? " Native crash reports appear in Errors at the specified time or at the end of the session." : ""}</p>
+    const files = `<p>Import a Hermes or CDP CPU profile to replace this session’s graph.${visible("errors") ? " Native crash reports appear in Errors at the specified time or at the end of the session." : ""}</p>
       <div class="tools"><label class="outline">Import CPU profile<input type="file" id="cpu" hidden></label>${visible("errors") ? '<label class="outline">Import crash report<input type="file" id="crash" hidden></label><label>Crash time, ms <input type="number" id="crashTime" min="0" placeholder="End"></label>' : ""}</div>`;
     const controls = `<section class="panel prose"><h2>Hermes & native reports</h2>${files}</section>`;
     if (!data.frames)

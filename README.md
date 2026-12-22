@@ -28,6 +28,8 @@ if (__DEV__) {
 
 Open Pulse RN. For Android with ADB, run `adb reverse tcp:7391 tcp:7391`. Use **Connect app** for the standalone setup. You can use the Hermes debugger without installing the agent.
 
+The inspector starts with empty views. The first accepted batch opens a live recording. After 15 seconds without events, the live view returns to **No app connected**. Saved recordings stay in **Sessions**. Select A or B to review one, then choose **Follow live** to resume automatic selection.
+
 ## Key features
 
 - **Choose visible screens** in **Inspector → Settings** or use the sliders next to the Pulse RN logo. Hide entire views or individual Keychain and Keystore tabs. Settings are saved on this device. Hiding a screen leaves recording unchanged. Use **Show all** to restore the default layout.

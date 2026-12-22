@@ -54,6 +54,8 @@ test("Two sessions survive restart. Batches are atomic and event pages have no g
     await rm(dir, { recursive: true });
   });
   const session = { id: "a", source: "custom", device: "test", build: "v1" };
+  assert.deepEqual(await s.read("/sessions"), []);
+  assert.equal((await fetch(s.api + "/summary/demo-a")).status, 404);
   const network = {
     type: "network",
     method: "POST",
@@ -93,6 +95,8 @@ test("Two sessions survive restart. Batches are atomic and event pages have no g
     network,
   ];
   assert.equal((await s.post(session, events)).status, 200);
+  const [recording] = await s.read("/sessions");
+  assert.equal(recording.active, true);
   assert.equal(
     (
       await s.post({ ...session, id: "b", build: "v2" }, [
@@ -128,6 +132,9 @@ test("Two sessions survive restart. Batches are atomic and event pages have no g
   );
   await s.stop();
   s = await serve(dir);
+  const archive = await s.read("/sessions");
+  assert.equal(archive.length, 2);
+  assert(archive.every((s) => s.active === false));
   const a = (await s.read("/summary/a")).summary,
     b = (await s.read("/summary/b")).summary;
   assert.equal(a.memory, 35);

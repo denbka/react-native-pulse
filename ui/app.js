@@ -166,7 +166,6 @@ const meta = (i) => sessions.find((s) => s.id === ids[i]);
 const summary = (i) => reports[i]?.summary;
 const selected = () => summary(side);
 const source = (i) => meta(i)?.source;
-const demo = (i) => source(i) === "demo";
 const compatible = () => source(0) === source(1);
 const same = () => ids[0] === ids[1];
 const uri = (path) => api + path;
@@ -255,7 +254,7 @@ function changeScreens(key) {
     $(".settingsFooter small").textContent = "Changes will last until reload.";
   }
   if (!visible(view)) return navigate(homeScreen(), true);
-  if (view !== renderedView || !reports.length) shell();
+  if (view !== renderedView) shell();
   else render();
 }
 
@@ -272,12 +271,56 @@ function shell() {
       .join("")}
     <div class="below"><button class="nav" data-action="help">${icon("help")}Quick start</button>
     <button class="server" data-action="copyhost"><i class="light ${online ? "" : "off"}"></i><span>${online ? "Server online" : "Disconnected"}<small>${esc(location.host)}</small></span>${icon("copy", 14)}</button></div>`;
-  const demoMode = ids.some((_, i) => demo(i));
   $("#top").innerHTML =
     `<button class="icon" data-action="menu" aria-label="Toggle sidebar">${icon("panel")}</button>
     <span class="divider"></span><span class="crumb">Workspace ${icon("right", 13)}</span><strong>${titles[view]}</strong><span class="space"></span>
-    ${view === "debugger" ? '<span class="muted">Hermes · Metro</span>' : demoMode ? (visible("sessions") ? `<button class="demo" data-nav="sessions">${icon("state", 14)}Demo data</button>` : '<span class="muted">Demo data</span>') : `<button class="demo" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`}
-    <button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>`;
+    ${connectionStatus()}
+    ${reports.length || view === "debugger" || (view === "sessions" && sessions.length) ? `<button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>` : ""}`;
+}
+
+function connectionStatus() {
+  if (view === "debugger") return '<span class="muted">Hermes · Metro</span>';
+  if (!reports.length) return '<span class="muted">Waiting for app</span>';
+  if (!autoSelect)
+    return `<button class="connection" data-action="follow" title="Return to automatic session selection">${icon("live", 16)}Follow live</button>`;
+  return `<button class="connection" data-action="pause">${icon("live", 16)}${polling ? "Live" : "Paused"}</button>`;
+}
+
+const waitingFor = {
+  compare:
+    "Record a run to see performance metrics. Connect a second build to compare them.",
+  sessions: "Your recordings will appear here when the first event arrives.",
+  insights: "Pulse RN will look for performance issues in recorded events.",
+  timeline: "See requests, renders and state changes in the order they happen.",
+  health:
+    "Keep the app in the foreground to collect frame rate and available memory samples.",
+  screens:
+    "Add the agent’s screenListeners to your navigator and open a screen.",
+  renders:
+    "Use Inspect or Profile mode and interact with a component to see its updates.",
+  network: "Make an HTTP request in the app to see its timing and status.",
+  socket: "Enable sockets in the agent and open a WebSocket connection.",
+  state: "Connect a state manager to the agent and trigger a state change.",
+  storage:
+    "Connect a storage library to the agent and perform a read or write.",
+  keychain: "Observe Keychain operations or request a metadata snapshot.",
+  keystore: "Observe Keystore operations or request a metadata snapshot.",
+  errors: "Errors captured by the agent will appear here.",
+  profile: "Select a recording to import a CPU profile.",
+  plugins: "Connect the agent to start collecting plugin metrics.",
+};
+
+function waitingPage() {
+  return (
+    pageTitle(titles[view]) +
+    `<section class="waiting">
+    <div class="connectionArt" aria-hidden="true">${icon("screens", 30)}${icon("health", 38)}${icon("panel", 32)}</div>
+    <h2>No app connected</h2>
+    <p>Start the Pulse RN agent in your development build. ${waitingFor[view]}</p>
+    <button class="primary" data-action="help">${icon("plug", 16)}Connect app</button>
+    ${sessions.length && visible("sessions") ? `<button class="link" data-nav="sessions">Open saved sessions ${icon("arrow", 14)}</button>` : ""}
+  </section>`
+  );
 }
 
 function picker(i) {
@@ -510,15 +553,17 @@ function sessionsPage() {
   return (
     pageTitle(
       "Sessions",
-      `<button class="outline" data-inspect="series">${icon("compare", 16)}Compare all runs</button>`,
+      ids.length
+        ? `<button class="outline" data-inspect="series">${icon("compare", 16)}Compare all runs</button>`
+        : "",
     ) +
     `<section class="panel tableBox"><div class="overflow"><table class="sessiontable"><thead><tr><th>Build</th><th>Device</th><th>Source</th><th>Recorded</th><th>Set as</th><th></th></tr></thead><tbody>${sessions
       .map(
         (
           s,
-        ) => `<tr><td><strong>${esc(s.build)}</strong></td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${s.source === "demo" ? "Example" : date(s.created)}</td><td>
+        ) => `<tr><td><strong>${esc(s.build)}</strong>${s.active ? " · Live" : ""}</td><td>${esc(s.device)}</td><td>${s.source === "rn" ? "React Native" : s.source}</td><td>${date(s.created)}</td><td>
     ${[0, 1].map((i) => `<button class="assign ${ids[i] === s.id ? (i ? "selected b" : "selected a") : ""}" data-assign="${i}" data-id="${s.id}">${i ? "B" : "A"}</button>`).join("")}</td>
-    <td>${s.source !== "demo" ? `<button class="icon" aria-label="Delete session" data-remove="${s.id}">${icon("trash", 15)}</button>` : ""}</td></tr>`,
+    <td><button class="icon" aria-label="Delete session" data-remove="${s.id}">${icon("trash", 15)}</button></td></tr>`,
       )
       .join("")}</tbody></table></div></section>
     <p class="note">Select a baseline (A) and a candidate (B). Choose the same recording twice to inspect a single session.</p>`
@@ -560,11 +605,7 @@ function eventRows() {
   return (
     (content
       ? `<div class="overflow"><table class="logs"><tbody>${content}</tbody></table></div>`
-      : empty(
-          filter
-            ? "No matches in loaded events"
-            : "No events recorded in this session",
-        )) +
+      : empty(filter ? "No matches in loaded events" : waitingFor[view])) +
     (cursor
       ? '<button class="more" data-action="more">Load older events</button>'
       : "")
@@ -582,6 +623,11 @@ function logs() {
 function render() {
   renderedView = view;
   shell();
+  if (!reports.length) {
+    $("#main").innerHTML =
+      view === "sessions" && sessions.length ? sessionsPage() : waitingPage();
+    return;
+  }
   const dropped = reports.some((r) => r.summary.dropped);
   const notices = [
     !compatible()
@@ -659,7 +705,7 @@ function showSessionList(i) {
         (
           s,
         ) => `<button class="option ${ids[i] === s.id ? "chosen" : ""}" data-id="${s.id}" data-assign="${i}">
-    <div><b>${esc(s.build)}</b><small>${esc(s.device)} · ${s.source}</small></div>${s.source === "demo" ? "Demo" : date(s.created)}</button>`,
+    <div><b>${esc(s.build)}</b><small>${esc(s.device)} · ${s.source}</small></div>${date(s.created)}</button>`,
       )
       .join(""),
   );
@@ -762,17 +808,28 @@ async function load(fresh = false) {
   }
   const list = await get("/sessions");
   if (n !== generation) return;
-  const live = list.filter((s) => s.source !== "demo");
-  const defaults = live.length
-    ? [live[1] || live[0], live[0]]
-    : [list.at(-1), list.at(-2)];
-  const next = [0, 1].map(
-    (i) => list.find((s) => s.id === ids[i]) || defaults[i],
-  );
   if (!fresh && online && JSON.stringify(sessions) === JSON.stringify(list))
     return;
-  if (autoSelect && live.length && live[0].id !== sessions[0]?.id)
-    next.splice(0, 2, ...defaults);
+  if (!fresh && $("#dialog").open) return;
+  const live = list.filter((s) => s.active);
+  const pinned = ids.map((id) => list.find((s) => s.id === id)).filter(Boolean);
+  if (!pinned.length) autoSelect = true;
+  if (autoSelect && !live.length) {
+    sessions = list;
+    ids = [];
+    reports = [];
+    events = [];
+    filter = "";
+    inspector.reset();
+    inspector.accept({});
+    online = true;
+    polling = true;
+    render();
+    return;
+  }
+  const next = autoSelect
+    ? [live[1] || live[0], live[0]]
+    : [pinned[0], pinned[1] || pinned[0]];
   const target = next[side].id;
   const changed = next.some(
     (s, i) => s.id !== ids[i] || s.revision !== meta(i)?.revision,
@@ -874,6 +931,7 @@ async function click(e) {
   }
   if (d.assign) {
     autoSelect = false;
+    if (!ids.length) ids = [d.id, d.id];
     ids[+d.assign] = d.id;
     $("#dialog").close();
     return load(true);
@@ -893,6 +951,10 @@ async function click(e) {
     return;
   }
   switch (d.action) {
+    case "follow":
+      autoSelect = true;
+      polling = true;
+      return load(true);
     case "settings":
       document.body.classList.remove("open");
       settings();

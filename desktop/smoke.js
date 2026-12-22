@@ -1,9 +1,46 @@
 // Run in the real system webview against a temporary in-memory inspector.
 window.addEventListener("DOMContentLoaded", () => {
-  const wait = setInterval(() => {
+  const stage = (message) => {
+    document.title = "Smoke: " + message;
+  };
+  stage("waiting for empty state");
+  let sent = false;
+  const wait = setInterval(async () => {
     const find = (selector) => document.querySelector(selector);
+    if (!sent && find("#main .waiting [data-action=help]")) {
+      sent = true;
+      stage("posting first batch");
+      if (find("#plot") || find("#main [data-action=export]")) return;
+      const response = await fetch("/api/v1/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session: { id: "smoke", build: "Test", device: "Test", source: "rn" },
+          events: [
+            { type: "sample", at: 1, memory: 12, fps: 60 },
+            { type: "sample", at: 1001, memory: 13, fps: 58 },
+            {
+              type: "network",
+              at: 12,
+              method: "GET",
+              url: "https://example.test/",
+              status: 200,
+              ms: 10,
+              request: {},
+              response: {},
+            },
+          ],
+        }),
+      });
+      stage("first batch HTTP " + response.status);
+      if (!response.ok) return;
+      // Background webviews can suspend the live polling timer on CI.
+      find("#rail [data-nav=compare]").click();
+    }
+    if (!sent) return;
     if (!find("#main [data-action=export]") || !find("#plot svg")) return;
     clearInterval(wait);
+    stage("checking settings");
     find("#rail [data-action=settings]").click();
     const toggle = (key) => find(`[data-screen-toggle="${key}"]`);
     toggle("network").click();
@@ -24,6 +61,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!find("#rail [data-nav=network]") || toggle("keystore").disabled)
       return;
     find("#dialog [data-action=close]").click();
+    stage("checking connection help");
     find("#top [data-action=help]").click();
     const help = find("#dialog[open]");
     if (
@@ -45,15 +83,18 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     find("#dialog [data-action=close]").click();
     find("#rail [data-nav=network]").click();
+    stage("waiting for network events");
     const network = setInterval(() => {
       if (!find("[data-inspect=har]") || !find("#rows tr")) return;
       clearInterval(network);
+      stage("hiding the current screen");
       find("#rail [data-action=settings]").click();
       toggle("network").click();
       if (location.hash !== "#compare" || !find("#dialog[open]")) return;
       find("[data-action=show-all]").click();
       find("#dialog [data-action=close]").click();
       find("#rail [data-nav=debugger]").click();
+      stage("checking debugger");
       const debug = setInterval(async () => {
         if (!find("#dbg-connect")) return;
         clearInterval(debug);

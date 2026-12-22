@@ -2,7 +2,6 @@ mod analysis;
 mod android;
 mod automation;
 mod budget;
-mod demo;
 mod model;
 mod profile;
 mod series;
@@ -11,6 +10,7 @@ mod store;
 use model::*;
 use serde_json::{json, Value};
 use std::io::Read;
+use std::time::{Duration, Instant};
 use store::{Result, Store};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -52,7 +52,7 @@ fn standalone_agent() -> Vec<u8> {
 struct ServerState {
     mocks: std::collections::BTreeMap<String, Value>,
     live: Store,
-    demo: Store,
+    recent: std::collections::HashMap<String, Instant>,
 }
 
 fn respond(req: Request, status: u16, mime: &str, data: Vec<u8>) {
@@ -99,13 +99,6 @@ fn decode(s: &str) -> Option<String> {
 }
 
 impl ServerState {
-    fn store(&self, id: &str) -> &Store {
-        if id.starts_with("demo-") {
-            &self.demo
-        } else {
-            &self.live
-        }
-    }
     fn api(&mut self, req: &mut Request) -> Result<(u16, Value)> {
         let error = |code, msg: &str| Ok((code, json!({"error":msg})));
         let url = req.url().to_owned();
@@ -122,11 +115,9 @@ impl ServerState {
             (Method::Get, ["api", "v1", "vault", id, kind @ ("keychain" | "keystore")])
                 if valid_id(id) =>
             {
-                self.store(id).vault(id, kind)?
+                self.live.vault(id, kind)?
             }
-            (Method::Get, ["api", "v1", "profile", id]) if valid_id(id) => {
-                self.store(id).profile(id)?
-            }
+            (Method::Get, ["api", "v1", "profile", id]) if valid_id(id) => self.live.profile(id)?,
             (Method::Post, ["api", "v1", "import", id, kind])
                 if valid_id(id) && !id.starts_with("demo-") =>
             {
@@ -154,7 +145,7 @@ impl ServerState {
             }
             (Method::Get, ["api", "v1", "runs"]) => {
                 let ids = param("ids").unwrap_or_default();
-                match series::runs(self.store(&ids), &ids) {
+                match series::runs(&self.live, &ids) {
                     Ok(v) => serde_json::to_value(v)?,
                     Err(e) => return error(400, &e.to_string()),
                 }
@@ -162,28 +153,32 @@ impl ServerState {
             (Method::Get, ["api", "v1", "series"]) => {
                 let a = param("a").unwrap_or_default();
                 let b = param("b").unwrap_or_default();
-                match series::report(self.store(&a), &a, &b) {
+                match series::report(&self.live, &a, &b) {
                     Ok(v) => v,
                     Err(e) => return error(400, &e.to_string()),
                 }
             }
             (Method::Get, ["api", "v1", "sessions"]) => {
                 let mut sessions = self.live.list()?;
-                sessions
-                    .as_array_mut()
-                    .unwrap()
-                    .extend(self.demo.list()?.as_array().unwrap().iter().cloned());
+                // Only traffic received by this process can make a recording live.
+                self.recent
+                    .retain(|_, seen| seen.elapsed() < Duration::from_secs(15));
+                for session in sessions.as_array_mut().unwrap() {
+                    session["active"] = json!(session["id"]
+                        .as_str()
+                        .is_some_and(|id| self.recent.contains_key(id)));
+                }
                 sessions
             }
             (Method::Get, ["api", "v1", "summary", id]) if valid_id(id) => {
-                let db = self.store(id);
+                let db = &self.live;
                 let Some(session) = db.session(id)? else {
                     return error(404, "unknown session");
                 };
                 json!({"session":session,"summary":db.summary(id)?})
             }
             (Method::Get, ["api", "v1", route @ ("analysis" | "timeline"), id]) if valid_id(id) => {
-                let db = self.store(id);
+                let db = &self.live;
                 if db.session(id)?.is_none() {
                     return error(404, "unknown session");
                 }
@@ -211,7 +206,7 @@ impl ServerState {
                 }
             }
             (Method::Get, ["api", "v1", "activity", id]) if valid_id(id) => {
-                let db = self.store(id);
+                let db = &self.live;
                 if db.session(id)?.is_none() {
                     return error(404, "unknown session");
                 }
@@ -221,7 +216,7 @@ impl ServerState {
                 db.activity(id, at)?
             }
             (Method::Get, ["api", "v1", "events", id, kind]) if valid_id(id) => {
-                let db = self.store(id);
+                let db = &self.live;
                 if db.session(id)?.is_none() {
                     return error(404, "unknown session");
                 }
@@ -294,6 +289,7 @@ impl ServerState {
                 if let Err(e) = self.live.insert(&batch) {
                     return error(400, &e.to_string());
                 }
+                self.recent.insert(batch.session.id.clone(), Instant::now());
                 let mut reply = json!({"accepted":batch.events.len()});
                 if let Some(rule) = self.mocks.get(&batch.session.id) {
                     reply["mock"] = rule.clone();
@@ -307,6 +303,7 @@ impl ServerState {
                     return error(404, "unknown session");
                 }
                 self.mocks.remove(*id);
+                self.recent.remove(*id);
                 json!({"deleted":true})
             }
             _ => return error(404, "unknown endpoint"),
@@ -437,7 +434,7 @@ impl Inspector {
         let state = ServerState {
             mocks: Default::default(),
             live: Store::open(path)?,
-            demo: demo::build()?,
+            recent: Default::default(),
         };
         Ok(Self { server, state })
     }

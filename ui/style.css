@@ -262,7 +262,7 @@ small {
 .space {
   flex: 1;
 }
-.demo {
+.connection {
   gap: 7px;
   color: var(--soft);
   font-size: 12px;
@@ -661,6 +661,48 @@ tr[tabindex]:hover {
   text-align: center;
   color: var(--muted);
 }
+.waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: max(340px, calc(100vh - 200px));
+  padding: 36px 22px;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse 290px 215px at 50% 40%, #63e9b70b, transparent),
+    var(--rail);
+  text-align: center;
+}
+.connectionArt {
+  display: flex;
+  align-items: center;
+  color: var(--mint);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.connectionArt svg:not(:nth-child(2)) {
+  padding: 11px;
+  height: 54px;
+  width: 54px;
+  border-radius: 15px;
+  background: var(--panel);
+  color: var(--soft);
+  border: 1px solid var(--line);
+}
+.waiting h2 {
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+.waiting p {
+  margin: 9px 0 22px;
+  max-width: 410px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.waiting .link {
+  margin-top: 16px;
+}
 .notice {
   background: #fac46d12;
   color: #ebc690;
@@ -759,6 +801,10 @@ dialog.wide:has(.screenSettings) {
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
+}
+.settingsGroups section {
+  border: 0;
+  padding: 0;
 }
 .settingsGroups section + section {
   margin-top: 20px;

@@ -85,7 +85,7 @@ fn menu(app: &App, db: &Path, smoke: bool) -> tauri::Result<()> {
         };
         match event.id().as_ref() {
             "connect" => {
-                let _ = window.eval("document.querySelector('#top [data-action=help]')?.click()");
+                let _ = window.eval("document.querySelector('#rail [data-action=help]')?.click()");
             }
             "settings" => {
                 let _ =
@@ -193,6 +193,9 @@ fn start(app: &App, smoke: bool) -> Result<(), Error> {
         window = window
             .initialization_script(include_str!("../smoke.js"))
             .on_document_title_changed(|window, title| {
+                if title.starts_with("Smoke: ") {
+                    println!("{title}");
+                }
                 if title == "Pulse RN smoke passed" {
                     println!("{title}");
                     window.app_handle().exit(0);
