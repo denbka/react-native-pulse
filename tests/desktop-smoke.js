@@ -323,7 +323,7 @@
     });
     find('[data-live="refresh"]').click();
     await liveTree("state", largeState);
-    let big = find(".liveTree");
+    const big = find(".liveTree");
     const firstLine = big.querySelector(".branch");
     if (
       !firstLine ||
@@ -334,32 +334,74 @@
     find('[data-live="refresh"]').click();
     await liveTree("state", largeState);
     if (!firstLine.isConnected) throw Error("Identical data rebuilt the tree");
-    for (let i = 0; i < 20; i++) {
-      big.scrollTop += 430;
+    function moveTo(y, extent) {
+      big.scrollTop = y;
+      const requested = big.scrollTop;
       big.dispatchEvent(new Event("scroll"));
+      if (
+        Math.abs(big.scrollTop - requested) > 1 ||
+        big.scrollHeight !== extent
+      )
+        throw Error(
+          "Scrolling changed the requested position or scrollbar range",
+        );
     }
-    const position = () => {
-      const top = big.getBoundingClientRect().top;
-      const row = Array.from(big.querySelectorAll(".branch")).find(
+    const extent = big.scrollHeight;
+    for (let i = 0; i < 20; i++) moveTo(big.scrollTop + 430, extent);
+    const position = (surface = big) => {
+      const top = surface.getBoundingClientRect().top;
+      const row = Array.from(surface.querySelectorAll(".branch")).find(
         (r) => r.getBoundingClientRect().bottom > top,
       );
-      if (!row) throw Error("Blank viewport after scrolling");
+      if (!row || row.getBoundingClientRect().top - top > 80)
+        throw Error("Blank viewport after scrolling");
       return [
         row.querySelector("code").textContent,
         Math.round(row.getBoundingClientRect().top - top),
       ];
     };
+    function samePosition(surface, before, action) {
+      const after = position(surface);
+      if (
+        surface !== find(".liveTree") ||
+        after[0] !== before[0] ||
+        Math.abs(after[1] - before[1]) > 1
+      )
+        throw Error(action + " moved the visible field");
+    }
     const before = position();
     updated = true;
     find('[data-live="refresh"]').click();
     await liveTree("state", largeState);
-    big = find(".liveTree");
-    const after = position();
-    if (after[0] !== before[0] || Math.abs(after[1] - before[1]) > 1)
-      throw Error("Updating a value above the viewport moved the visible row");
+    samePosition(big, before, "Updating a value above the viewport");
+    // A connection or status change also rebuilds the surrounding view.
+    window.render();
+    samePosition(big, before, "Reconnecting the panel");
+    const prepend = () => {
+      const next = largeState();
+      next.stores[0].root.children.unshift([
+        "inserted",
+        {
+          kind: "Object",
+          children: Array.from({ length: 37 }, (_, i) => [
+            "new" + i,
+            { value: i },
+          ]),
+        },
+      ]);
+      return next;
+    };
+    for (const snapshot of [prepend, largeState]) {
+      find('[data-live="refresh"]').click();
+      await liveTree("state", snapshot);
+      samePosition(big, before, "Inserting or removing fields");
+    }
     updated = false;
-    big.scrollTop = big.scrollHeight;
-    big.dispatchEvent(new Event("scroll"));
+    const updatedExtent = big.scrollHeight;
+    for (const fraction of [0.8, 0.1, 0.63, 0.42, 0.01, 0.94, 0.02, 0, 1]) {
+      moveTo(fraction * updatedExtent, updatedExtent);
+      position();
+    }
     if (
       !big.textContent.includes("cell-32-199") ||
       big.querySelectorAll(".branch").length > 192
@@ -496,6 +538,38 @@
           find(".liveTree test")
         )
           throw Error("Storage changed the original text");
+        stage("checking position on a full page of storage keys");
+        const values = Array.from({ length: 128 }, (_, i) => [
+          "id" + i,
+          { value: "row" + i },
+        ]);
+        const refreshStore = async () => {
+          find('[data-live="refresh"]').click();
+          await liveTree(area, () => ({
+            stores: [
+              {
+                name: "MMKV",
+                persist: true,
+                formats: ["string", "json"],
+                root: { kind: "Object", children: values },
+              },
+            ],
+          }));
+        };
+        await refreshStore();
+        const shortList = find(".liveTree");
+        shortList.scrollTop = 2137;
+        shortList.dispatchEvent(new Event("scroll"));
+        const pinned = position(shortList);
+        values[0][1].value = "multiple lines\n".repeat(12);
+        await refreshStore();
+        samePosition(shortList, pinned, "Wrapping text");
+        values.unshift(["id-new", { value: "top" }]);
+        await refreshStore();
+        samePosition(shortList, pinned, "Switching to a virtual list");
+        values.shift();
+        await refreshStore();
+        samePosition(shortList, pinned, "Returning to a short list");
         stage("checking existing values, key filters and multiple stores");
         const storageData = ({ target }) => {
           const store = (name, key, value) => ({

@@ -70,7 +70,7 @@ const previewPanel = (() => {
         a.stack.push({
           target: a.target,
           query: a.query,
-          scroll: livePosition(a.node.querySelector(".liveTree")),
+          scroll: a.viewport?.position(),
         });
       a.target = target;
       a.query = "";
@@ -157,8 +157,9 @@ const previewPanel = (() => {
     a.dispose = undefined;
     const viewport = createLiveWindow(
       node,
-      a.restore ?? livePosition(node.querySelector(".liveTree")),
+      a.restore ?? a.viewport?.position(),
     );
+    a.viewport = viewport;
     const storage = a.view !== "state";
     const stores = a.data?.stores || [];
     a.entries = [];
@@ -245,7 +246,7 @@ const previewPanel = (() => {
       // Reserve the parent's position before walking its children. Search
       // examines collapsed branches too, without building any offscreen HTML.
       const start = rows.length;
-      rows.push(render);
+      rows.push({ path, render, layout });
       if (!leaf && (open || searching))
         for (const [k, v] of entry.children || [])
           tree(rows, v, [...path, k], depth + 1, matches);
@@ -264,6 +265,20 @@ const previewPanel = (() => {
         !restricted && (open || entry.deferred) ? page(entry, path, depth) : "";
       const index = masked ? leaves.push({ id, value: entry.value }) - 1 : null;
       return true;
+
+      function layout(width) {
+        if (
+          more ||
+          sample ||
+          restricted ||
+          entry.unavailable ||
+          entry.ambiguous ||
+          store?.persist ||
+          masked
+        )
+          return;
+        return viewport.line(width, key, depth, leaf, entry.value, original);
+      }
 
       function render() {
         const selector = store && persistView.select(a, store, key);
@@ -307,7 +322,7 @@ const previewPanel = (() => {
             if (browse) {
               const html = entries.row(a, s, k);
               if (html) {
-                fields.push(() => html);
+                fields.push({ path: [...path, k], render: () => html });
                 matched++;
               }
             } else if (
@@ -365,10 +380,21 @@ const previewPanel = (() => {
     a.revealed = revealed;
     a.leaves = leaves;
     a.sliceGroups = sliceGroups;
-    node.innerHTML = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
+    const header = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
      ${a.id ? `<button class="link" data-live="refresh" ${a.busy || a.selected?.pending ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
-    </div>${storage ? libraryTools(a) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
-    ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
+    </div>${storage ? libraryTools(a) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}`;
+    const filters = rows
+      ? `<label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small>`
+      : "";
+    const surface = node.querySelector(".liveTree");
+    if (rows && surface?.isConnected) {
+      // Detaching the native scroll surface cancels trackpad momentum.
+      surface.previousElementSibling.innerHTML = header;
+      surface.innerHTML = rows;
+      surface.nextElementSibling.innerHTML = filters;
+    } else {
+      node.innerHTML = `<div class="liveHeading">${header}</div>${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters">${filters}</div>` : ""}`;
+    }
     if (rows) {
       a.dispose = viewport.mount(node.querySelector(".liveTree"));
       a.restore = undefined;
@@ -486,6 +512,13 @@ const previewPanel = (() => {
         revealed: new Map(),
         query: "",
       };
+      node.addEventListener?.(
+        "scroll",
+        () => {
+          if (active?.node === node) active.lastMove = Date.now();
+        },
+        { capture: true, passive: true },
+      );
       node.oninput = (e) => {
         if (e.target.type === "search") {
           entries.hide(active);
@@ -583,7 +616,10 @@ const previewPanel = (() => {
         paint();
       };
     }
-    if (active.node.parentElement !== slot) slot.replaceChildren(active.node);
+    if (active.node.parentElement !== slot) {
+      slot.replaceChildren(active.node);
+      active.viewport?.reconnect();
+    }
     if (first || active.locale !== locale || !id) {
       active.locale = locale;
       paint();
@@ -604,6 +640,7 @@ const previewPanel = (() => {
       !a.data?.off &&
       polling &&
       Date.now() - a.updated > 1500 &&
+      Date.now() - (a.lastMove || 0) > 180 &&
       !$("#dialog").open
     )
       refresh();

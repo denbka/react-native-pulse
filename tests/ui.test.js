@@ -1,6 +1,7 @@
 "use strict";
 
 const test = require("node:test");
+const { Script } = require("node:vm");
 const assert = require("node:assert/strict");
 const { mkdtemp, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
@@ -16,7 +17,10 @@ test("the embedded inspector script resolves names across all UI modules", async
   try {
     const response = await fetch(server.address + "/app.js");
     assert.equal(response.status, 200);
-    await writeFile(file, await response.text());
+    const source = await response.text();
+    // TypeScript can miss duplicate bindings in a concatenated JS script.
+    new Script(source, { filename: "app.js" });
+    await writeFile(file, source);
   } finally {
     await server.stop();
   }

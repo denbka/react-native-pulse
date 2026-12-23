@@ -601,7 +601,7 @@ tr[tabindex]:hover {
   justify-content: center;
 }
 .panel > .captureOffer,
-.liveValues > .link {
+.liveHeading > .link {
   margin: 12px 21px 18px;
 }
 .adapterPicker {
@@ -1988,7 +1988,8 @@ pre {
   overscroll-behavior: contain;
   overflow-anchor: none;
 }
-.liveTree [data-live-block] {
+.liveTree [data-live-block],
+.liveTree [data-live-row] {
   display: flow-root;
 }
 .liveTree section {
