@@ -482,43 +482,36 @@
       const hidden = () => {
         if (
           find(".liveTree").innerHTML.includes("cerulean") ||
-          firstLeaf().querySelector("code").textContent !== "********"
+          firstLeaf()?.getAttribute("aria-pressed") !== "false" ||
+          find(".liveTree").textContent.includes("********")
         )
-          throw Error("Storage value exposed");
+          throw Error("Expected an explicit protected action");
       };
+      if (
+        find('[data-live="mask"]') ||
+        find(".liveTree").textContent.includes("********")
+      )
+        throw Error("Unexpected value mask");
       if (area === "storage") {
         if (!find(".liveTree").textContent.includes("cerulean") || firstLeaf())
           throw Error("Ordinary values must open immediately");
-        find('[data-live="mask"]').click();
-      }
-      hidden();
-      firstLeaf().click();
-      if (
-        !firstLeaf().textContent.includes("cerulean") ||
-        find('.liveTree [data-leaf="1"]').textContent.includes("42")
-      )
-        throw Error("Expected one revealed value");
-      firstLeaf().click();
-      hidden();
-      firstLeaf().click();
-      window.dispatchEvent(new Event("blur"));
-      hidden();
-      if (area === "storage") {
         const filter = (value) => {
           const field = find('.liveValues input[type="search"]');
           field.value = value;
           field.dispatchEvent(new Event("input", { bubbles: true }));
         };
         filter("cerulean");
-        if (firstLeaf()) throw Error("Filter matched a masked value");
+        if (
+          !find(".liveTree").textContent.includes("cerulean") ||
+          find(".liveTree").textContent.includes("size")
+        )
+          throw Error("Filter did not use the original value");
         filter("");
-        firstLeaf().click();
         find('[data-live="refresh"]').click();
         await liveTree(area, "sienna");
-        hidden();
-        if (find(".liveTree").innerHTML.includes("sienna"))
-          throw Error("Replacement value exposed");
-        find('[data-live="mask"]').click();
+        window.dispatchEvent(new Event("blur"));
+        if (!find(".liveTree").textContent.includes("sienna") || firstLeaf())
+          throw Error("Ordinary values hidden after refresh or blur");
         stage("checking original storage including line breaks and markup");
         const raw =
           '  {"message":"<test> & \\"data\\""}\r\n' +
@@ -624,10 +617,7 @@
           !find(".liveTree").textContent.includes("second-demo")
         )
           throw Error("Persisted values missing");
-        find('[data-live="mask"]').click();
-        if (find(".liveTree").innerHTML.includes("-demo"))
-          throw Error("Storage mask failed");
-        find('[data-live="mask"]').click();
+        if (find('[data-live="mask"]')) throw Error("Unexpected mask control");
         const keys = find(".liveTree .liveKeys");
         keys.querySelector("input").value = "test.250";
         keys.querySelector("button").click();
@@ -687,10 +677,23 @@
         if (find(".liveTree").querySelectorAll("section").length !== 2)
           throw Error("Could not clear storage filter");
       } else {
+        hidden();
+        firstLeaf().click();
+        if (
+          firstLeaf().querySelector("code").textContent !== "cerulean" ||
+          find('.liveTree [data-leaf="1"]').textContent.includes("42")
+        )
+          throw Error("Expected one original protected value");
+        firstLeaf().click();
+        hidden();
+        firstLeaf().click();
+        window.dispatchEvent(new Event("blur"));
+        hidden();
         stage("checking manual " + area + " entry reads");
         if (find(".liveTree [data-read-as]"))
           throw Error("Unexpected protected group control");
         let listing;
+        const chosenText = '  <chosen-demo>\r\n{"flag": 0}\0  ';
         const secureData = ({ target, ticket }) => {
           const store = { name: "App", browse: true };
           if (!target) {
@@ -721,7 +724,7 @@
             throw Error("Wrong protected selection");
           return {
             targeted: true,
-            stores: [{ ...store, root: { value: "<chosen-demo>" } }],
+            stores: [{ ...store, root: { value: chosenText } }],
           };
         };
         find('[data-live="refresh"]').click();
@@ -736,7 +739,8 @@
         manual().click();
         await liveTree(area, secureData);
         if (
-          !manual().parentElement.textContent.includes("<chosen-demo>") ||
+          manual().parentElement.querySelector("code").textContent !==
+            chosenText ||
           find(".liveTree chosen-demo")
         )
           throw Error("Chosen protected value not rendered safely");

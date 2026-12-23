@@ -34,9 +34,12 @@ test("ordinary storage opens with the original text, without quotes, parsing or 
   );
   assert.match(ui.html(), />verbatim<\/code>/);
   assert.match(ui.html(), /value="json"/);
-  ui.click({ live: "mask" });
-  assert.doesNotMatch(ui.html(), /verbatim|&amp; original/);
-  ui.click({ live: "mask" });
+  assert.doesNotMatch(ui.html(), /data-live="mask"|data-leaf/);
+  assert.match(ui.html(), />empty<\/span><code><\/code>/);
+  ui.blur();
+  ui.click({ live: "refresh" });
+  await turn();
+  assert.match(ui.html(), />verbatim<\/code>/);
   ui.change({ format: "0" }, "json");
   await turn();
   assert.match(ui.html(), />message<\/span>/);
@@ -94,12 +97,9 @@ test("the installed inspector reads ordinary values and filters across a complet
     assert.match(panel.html(), /snapshot-value/);
     assert.doesNotMatch(panel.html(), /value-152|<v2>|\*{8}/);
     assert.match(panel.html(), /data-live-store/);
-    panel.click({ live: "mask" });
-    assert.doesNotMatch(
-      panel.html(),
-      /sample-theme|second-library|snapshot-value/,
-    );
-    panel.click({ live: "mask" });
+    assert.doesNotMatch(panel.html(), /data-live="mask"|data-leaf/);
+    panel.blur();
+    assert.match(panel.html(), /second-library/);
     panel.search("sample-theme");
     assert.match(panel.html(), /persist:settings/);
     assert.doesNotMatch(panel.html(), /second-library/);
@@ -123,6 +123,42 @@ test("the installed inspector reads ordinary values and filters across a complet
     assert.match(panel.html(), /snapshot-value/);
   }
 });
+
+for (const area of ["keychain", "keystore"])
+  test(
+    area + " keeps observed strings verbatim behind an explicit action",
+    async (t) => {
+      const { agent, read } = await standalone(t, {}, area);
+      const value = '  {"demo":true,"text":"<sample>"}  ';
+      const lib = agent.observeStorage(
+        { getItem: () => value, setItem() {} },
+        { area, name: "Demo" },
+      );
+      lib.getItem("test");
+      const initial = await read();
+      assert.equal(initial.stores[0].root.children[0][1].value, value);
+      lib.setItem("test", "replacement");
+      const updated = await read();
+      for (const lang of ["en", "ru", "de"]) {
+        let data = initial;
+        const ui = await mount(lang, () => data, area);
+        assert.doesNotMatch(ui.html(), /\*{8}|data-live="mask"|&lt;sample/);
+        assert.match(ui.html(), /data-leaf="0" aria-pressed="false"/);
+        ui.click({ leaf: "0" });
+        assert.match(
+          ui.html(),
+          /<code>  \{&quot;demo&quot;:true,&quot;text&quot;:&quot;&lt;sample>&quot;\}  <\/code>/,
+        );
+        ui.blur();
+        assert.doesNotMatch(ui.html(), /\*{8}|&lt;sample/);
+        ui.click({ leaf: "0" });
+        data = updated;
+        ui.click({ live: "refresh" });
+        await turn();
+        assert.doesNotMatch(ui.html(), /replacement|&lt;sample|\*{8}/);
+      }
+    },
+  );
 
 for (const area of ["keychain", "keystore"])
   test(
@@ -244,9 +280,7 @@ test("MMKV read formats apply to one key, preserve paging and restore the filter
     assert.match(ui.html(), /data-format="0"/);
     assert.match(ui.html(), /&quot;&quot; .*false/);
     assert.doesNotMatch(ui.html(), /<"1">|<demo>/);
-    ui.click({ live: "mask" });
-    assert.doesNotMatch(ui.html(), /&quot;&quot; .*false/);
-    ui.click({ live: "mask" });
+    assert.doesNotMatch(ui.html(), /data-live="mask"|data-leaf/);
     ui.search("flag");
     ui.change({ format: "0" }, "number");
     await turn();

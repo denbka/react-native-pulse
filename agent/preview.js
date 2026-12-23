@@ -159,10 +159,9 @@ module.exports = function previews(
         item.root = share(budget, readers.length - index - 1, () =>
           snapshot(value, {
             name: source.name,
-            decode:
-              area === "storage"
-                ? target?.format === "json"
-                : area !== "state" && !browse,
+            // Observed writes and selected entries preserve the stored text.
+            // JSON decoding is an explicit choice on an ordinary adapter.
+            decode: area === "storage" && target?.format === "json",
             original: area === "storage" && target?.format !== "json",
             budget,
             target: listing ? null : target,

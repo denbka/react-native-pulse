@@ -97,18 +97,8 @@ const previewPanel = (() => {
     return `<div class="liveLocation"><button type="button" class="link" data-live="back">${tr("Back")}</button>${a.stack.length > 1 ? `<button type="button" class="link" data-live="root">${tr("All entries")}</button>` : ""}<code>${[source, ...path].map(esc).join(" › ")}${offset ? " · " + tr("Starting at") + " " + (offset + 1) : ""}</code></div>`;
   }
   function libraryTools(a) {
-    if (!a.data?.stores.length) return "";
-    const select =
-      a.sources?.length > 1
-        ? `<select data-live-store aria-label="${tr("Current library entries")}"><option value="">${tr("All stores")}</option>${a.sources.map((name, i) => `<option value="${i}" ${a.target?.source === name ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`
-        : "";
-    const mask =
-      a.view === "storage"
-        ? `<button type="button" class="link" data-live="mask" aria-pressed="${!!a.hideValues}">${a.hideValues ? tr("Show values") : tr("Hide values")}</button>`
-        : "";
-    return select || mask
-      ? `<div class="liveLibraries">${select}${mask}</div>`
-      : "";
+    if (!a.data?.stores.length || !a.sources || a.sources.length < 2) return "";
+    return `<div class="liveLibraries"><select data-live-store aria-label="${tr("Current library entries")}"><option value="">${tr("All stores")}</option>${a.sources.map((name, i) => `<option value="${i}" ${a.target?.source === name ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></div>`;
   }
   // Build a bounded hint from the received tree. Never ask the app for extra
   // fields just to illustrate a collapsed Redux slice.
@@ -202,7 +192,8 @@ const previewPanel = (() => {
     }
     const leaves = [],
       sliceGroups = [];
-    const original = a.view === "storage" && a.target?.format !== "json";
+    const protectedStore = a.view === "keychain" || a.view === "keystore";
+    const original = storage && a.target?.format !== "json";
     function tree(
       rows,
       entry,
@@ -215,15 +206,13 @@ const previewPanel = (() => {
       const key = path.at(-1);
       const restricted = entry.restricted === true;
       const leaf = restricted || Object.hasOwn(entry, "value");
-      const masked =
-        storage &&
-        leaf &&
-        !entry.unavailable &&
-        !restricted &&
-        (a.view !== "storage" || !!a.hideValues);
-      const id = !leaf || masked ? JSON.stringify(path) : null;
+      const protectedValue =
+        protectedStore && leaf && !entry.unavailable && !restricted;
+      const id = !leaf || protectedValue ? JSON.stringify(path) : null;
       const shown =
-        masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
+        protectedValue &&
+        a.revealed.has(id) &&
+        a.revealed.get(id) === entry.value;
       const open = a.data.legacy ? a.expanded.has(id) : !collapsed.has(id);
       if (entry.limited) limited = true;
       const sample =
@@ -237,8 +226,8 @@ const previewPanel = (() => {
             sample ||
             entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
           );
-        return masked && !shown
-          ? "********"
+        return protectedValue && !shown
+          ? tr("Show value")
           : persistView.value(entry, original);
       }
       const matches =
@@ -263,7 +252,9 @@ const previewPanel = (() => {
       if (shown) revealed.set(id, entry.value);
       const more =
         !restricted && (open || entry.deferred) ? page(entry, path, depth) : "";
-      const index = masked ? leaves.push({ id, value: entry.value }) - 1 : null;
+      const index = protectedValue
+        ? leaves.push({ id, value: entry.value }) - 1
+        : null;
       return true;
 
       function layout(width) {
@@ -274,7 +265,7 @@ const previewPanel = (() => {
           entry.unavailable ||
           entry.ambiguous ||
           store?.persist ||
-          masked
+          protectedValue
         )
           return;
         return viewport.line(width, key, depth, leaf, entry.value, original);
@@ -285,17 +276,18 @@ const previewPanel = (() => {
         const line = (row) =>
           selector ? `<div class="entryLine">${row}${selector}</div>` : row;
         if (entry.deferred && !restricted) return line(more);
-        const tag = leaf && !masked ? "div" : "button";
+        const tag = leaf && !protectedValue ? "div" : "button";
         let attrs = restricted ? "data-restricted" : "";
-        if (entry.ambiguous && !masked)
+        if (entry.ambiguous && !protectedValue)
           attrs = `title="${tr("MMKV returns the same data for false and empty text. Choose a type to read this key.")}"`;
-        if (masked) {
+        if (protectedValue) {
           attrs = `data-leaf="${index}" aria-pressed="${shown}" title="${tr(shown ? "Hide value" : "Show value")}"`;
         } else if (!leaf) {
           attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
           if (sample) attrs += " data-sample";
         }
-        if (original && leaf && (!masked || shown)) attrs += " data-original";
+        if (original && leaf && (!protectedValue || shown))
+          attrs += " data-original";
         const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span>${viewport.code(value())}</${tag}>`;
         return line(row) + more;
       }
@@ -305,8 +297,7 @@ const previewPanel = (() => {
         const root = s.root;
         const path = [s.name, ...(a.target?.path || [])];
         if (root?.limited) limited = true;
-        const browse =
-          !!s.browse && (a.view === "keychain" || a.view === "keystore");
+        const browse = !!s.browse && protectedStore;
         const persistent =
           (browse || plain.has(s.name)) && !a.target?.path.length;
         const slices = ((!storage && s.redux) || persistent) && root?.children;
@@ -320,7 +311,7 @@ const previewPanel = (() => {
         if (root?.children) {
           for (const [k, v] of root.children) {
             if (browse) {
-              const html = entries.row(a, s, k);
+              const html = entries.row(a, s, k, viewport.code);
               if (html) {
                 fields.push({ path: [...path, k], render: () => html });
                 matched++;
@@ -573,11 +564,6 @@ const previewPanel = (() => {
         if (b.dataset.live === "refresh") return refresh();
         if (b.dataset.entry != null)
           return entries.select(a, b.dataset.entry, b.dataset.continue != null);
-        if (b.dataset.live === "mask") {
-          a.hideValues = !a.hideValues;
-          a.revealed.clear();
-          return paint();
-        }
         if (b.dataset.live === "back" || b.dataset.live === "root")
           return navigate(a, null, b.dataset.live === "root");
         if (b.dataset.page != null) {

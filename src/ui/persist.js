@@ -70,8 +70,7 @@ const persistView = (() => {
   function value(entry, original) {
     if (entry.unavailable) return tr("Unavailable");
     if (entry.ambiguous) return '"" / false';
-    if (original && typeof entry.value === "string" && entry.value.length)
-      return entry.value;
+    if (original && typeof entry.value === "string") return entry.value;
     return JSON.stringify(entry.value);
   }
   return { search, select, filter, change, value };

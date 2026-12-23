@@ -12,8 +12,7 @@ function createEntryView(call, paint, current) {
 
   function display(root, nested = false) {
     if (Object.hasOwn(root, "value")) {
-      if (!nested && typeof root.value === "string" && root.value.length)
-        return root.value;
+      if (!nested && typeof root.value === "string") return root.value;
       return JSON.stringify(root.value);
     }
     const array = root.kind === "Array";
@@ -23,7 +22,7 @@ function createEntryView(call, paint, current) {
     return (array ? "[" : "{") + pairs.join(", ") + (array ? "]" : "}");
   }
 
-  function row(a, store, key) {
+  function row(a, store, key, code) {
     if (a.query && !key.toLowerCase().includes(a.query.toLowerCase()))
       return "";
     const source = store.name;
@@ -38,7 +37,7 @@ function createEntryView(call, paint, current) {
         : root
           ? display(root)
           : tr("Unavailable");
-      value = `<code>${esc(text)}</code>`;
+      value = code(text);
       if (root?.next)
         value += `<button type="button" class="link" data-entry="${index}" data-continue>${tr("Next page")} · ${root.next + 1}</button>`;
     }

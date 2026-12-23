@@ -22,8 +22,6 @@ const translations = {
     "Выберите ключ, чтобы увидеть значение. Кнопка «Обновить» заново загрузит список ключей.",
     "Wähle einen Schlüssel, um seinen Wert zu lesen. „Aktualisieren“ lädt die Schlüsselliste neu.",
   ],
-  "Show values": ["Показать значения", "Werte anzeigen"],
-  "Hide values": ["Скрыть значения", "Werte ausblenden"],
   "All stores": ["Все хранилища", "Alle Speicher"],
   "Search all keys": ["Искать по всем ключам", "Alle Schlüssel durchsuchen"],
   Keys: ["Ключи", "Schlüssel"],

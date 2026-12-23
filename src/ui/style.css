@@ -1942,7 +1942,6 @@ pre {
 .liveLibraries select {
   max-width: min(100%, 360px);
 }
-.liveLibraries button,
 .sliceHeader .liveKeys {
   margin-left: auto;
 }
@@ -2079,7 +2078,8 @@ pre {
   -webkit-user-select: text;
 }
 .liveTree [data-leaf][aria-pressed="false"] code {
-  letter-spacing: 0.12em;
+  font-family: inherit;
+  color: var(--mint);
   width: fit-content;
 }
 .liveTree [data-leaf]:hover code {

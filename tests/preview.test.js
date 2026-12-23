@@ -123,18 +123,12 @@ test("secure stores follow successful app calls, never enumerate or record live 
   );
   assert.equal(ios[0].root.children.length, 1);
   assert.equal(
-    field(ios[0], "secret", "settings", "token").value,
-    "demo-token",
+    field(ios[0], "secret").value,
+    '  {"settings":{"colors":["ruby",false,null],"token":"demo-token"}}',
   );
-  assert.equal(
-    field(ios[0], "secret", "settings", "colors", "0").value,
-    "ruby",
-  );
-  assert.equal(field(ios[0], "secret", "settings", "colors", "1").value, false);
-  assert.equal(field(ios[0], "secret", "settings", "colors", "2").value, null);
   const [androidTree] = (await read("keystore")).stores;
   assert.equal(field(androidTree, "session").value, "{invalid");
-  assert.equal(field(androidTree, "key", "0", "pin").value, "test-pin-0012");
+  assert.equal(field(androidTree, "key").value, '[{"pin":"test-pin-0012"}]');
   android.deleteItemSync("key");
   await store.deleteItemAsync("secret");
   assert.equal((await read("keystore")).stores[0].root.children.length, 1);
@@ -191,7 +185,7 @@ test("Keychain service entries stay separate and follow resets", async (t) => {
   await library.hasGenericPassword();
   await library.setInternetCredentials("site", "test-user", "other-value");
   const [tree] = (await read("keychain")).stores;
-  assert.equal(field(tree, "prefs", "password", "color").value, "green");
+  assert.equal(field(tree, "prefs", "password").value, '{"color":"green"}');
   assert.equal(field(tree, "app", "password").value, "test-value");
   assert.equal(field(tree, "site", "password").value, "other-value");
   await library.resetGenericPassword({ service: "prefs" });
