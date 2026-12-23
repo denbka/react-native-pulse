@@ -29,8 +29,9 @@ function createVirtualTable() {
     if (first) cache.set(0, first);
     let active = true,
       frame,
-      start = -1,
-      end = -1,
+      start = 0,
+      end = 0,
+      dirty = true,
       focusIndex;
 
     function schedule() {
@@ -62,7 +63,9 @@ function createVirtualTable() {
             )[0];
             cache.delete(farthest);
           }
-          start = -1;
+          // A second page can finish before the scheduled paint. Keep the
+          // visible range intact so eviction never discards that response.
+          dirty = true;
           // Background WebKit can pause animation frames during keyboard navigation.
           if (focusIndex != null) paint();
           else schedule();
@@ -84,11 +87,12 @@ function createVirtualTable() {
         Math.ceil((root.scrollTop + root.clientHeight) / height),
       );
       if (
-        start >= 0 &&
+        !dirty &&
         top >= start + (start ? 3 : 0) &&
         bottom <= end - (end === total ? 0 : 3)
       )
         return;
+      dirty = false;
       start = Math.max(0, top - margin);
       end = Math.min(total, bottom + margin);
       for (const [offset, request] of pending) {
@@ -146,7 +150,7 @@ function createVirtualTable() {
       if (y < root.scrollTop) root.scrollTop = y;
       else if (y + height > root.scrollTop + root.clientHeight)
         root.scrollTop = y + height - root.clientHeight;
-      start = -1;
+      dirty = true;
       paint();
     }
     const resize = new ResizeObserver(schedule);
