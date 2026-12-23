@@ -126,7 +126,8 @@ test("the installed inspector reads ordinary values and filters across a complet
 
 for (const area of ["keychain", "keystore"])
   test(
-    area + " keeps observed strings verbatim behind an explicit action",
+    area +
+      " shows observed strings immediately and keeps replacements verbatim",
     async (t) => {
       const { agent, read } = await standalone(t, {}, area);
       const value = '  {"demo":true,"text":"<sample>"}  ';
@@ -141,29 +142,48 @@ for (const area of ["keychain", "keystore"])
       const updated = await read();
       for (const lang of ["en", "ru", "de"]) {
         let data = initial;
-        const ui = await mount(lang, () => data, area);
-        assert.doesNotMatch(ui.html(), /\*{8}|data-live="mask"|&lt;sample/);
-        assert.match(ui.html(), /data-leaf="0" aria-pressed="false"/);
-        ui.click({ leaf: "0" });
-        assert.match(
-          ui.html(),
-          /<code>  \{&quot;demo&quot;:true,&quot;text&quot;:&quot;&lt;sample>&quot;\}  <\/code>/,
+        let calls = 0;
+        const ui = await mount(
+          lang,
+          ({ target }) => {
+            assert.equal(target, undefined);
+            calls++;
+            return data;
+          },
+          area,
         );
+        const original =
+          /<code>  \{&quot;demo&quot;:true,&quot;text&quot;:&quot;&lt;sample>&quot;\}  <\/code>/;
+        assert.match(ui.html(), original);
+        assert.doesNotMatch(
+          ui.html(),
+          /\*{8}|data-live="mask"|data-leaf|data-entry|<sample>/,
+        );
+        const paints = ui.paints();
+        ui.click({ live: "refresh" });
+        await turn();
+        assert.equal(ui.paints(), paints);
+        ui.search("sample");
+        assert.match(ui.html(), original);
+        ui.search("");
         ui.blur();
         assert.doesNotMatch(ui.html(), /\*{8}|&lt;sample/);
-        ui.click({ leaf: "0" });
+        ui.focus();
+        assert.match(ui.html(), original);
+        assert.equal(calls, 2);
         data = updated;
         ui.click({ live: "refresh" });
         await turn();
-        assert.doesNotMatch(ui.html(), /replacement|&lt;sample|\*{8}/);
+        assert.match(ui.html(), /<code>replacement<\/code>/);
+        assert.doesNotMatch(ui.html(), /&lt;sample|\*{8}|data-leaf/);
+        assert.equal(calls, 3);
       }
     },
   );
 
 for (const area of ["keychain", "keystore"])
   test(
-    area +
-      " live view reveals only the selected entry and drops replies after blur or a refresh",
+    area + " reads only the chosen key and drops replies after blur or refresh",
     async (t) => {
       const { agent, read } = await standalone(t, {}, area);
       const keys = ["app.key-α", "item2"];
@@ -203,7 +223,8 @@ for (const area of ["keychain", "keystore"])
           area,
         );
         assert.match(ui.html(), /app.key-α/);
-        assert.match(ui.html(), /data-entry="1"/);
+        assert.match(ui.html(), /data-entry="1"[^>]*>item2<\/button>/);
+        assert.equal(requested.length, 0);
         assert.doesNotMatch(
           ui.html(),
           /first-demo|second-demo|data-leaf|data-live="mask"|data-read-as|data-format/,
@@ -212,6 +233,7 @@ for (const area of ["keychain", "keystore"])
         assert.equal(requested[0].listing, listing);
         assert.equal(requested[0].path[0], keys[0]);
         ui.blur();
+        ui.focus();
         late(firstValue);
         await turn();
         assert.doesNotMatch(ui.html(), /first-demo/);
@@ -224,6 +246,7 @@ for (const area of ["keychain", "keystore"])
         assert.match(ui.html(), /second-demo/);
         assert.doesNotMatch(ui.html(), /first-demo/);
         ui.blur();
+        ui.focus();
         assert.doesNotMatch(ui.html(), /first-demo|second-demo/);
         ui.click({ entry: "1" });
         await turn();
@@ -239,6 +262,77 @@ for (const area of ["keychain", "keystore"])
       }
     },
   );
+
+test("mixed providers show received values but never request listed keys on their own", async () => {
+  const calls = [];
+  let listing = 10;
+  const ui = await mount(
+    "ru",
+    ({ target }) => {
+      const observed = {
+        name: "Observed",
+        root: {
+          kind: "Object",
+          children: [
+            ["text", { value: "seen" }],
+            ["flag", { value: false }],
+            ["zero", { value: 0 }],
+            ["blank", { value: "" }],
+            ["blocked", { restricted: true, value: "blocked-demo" }],
+          ],
+        },
+      };
+      const list = { name: "Listed", browse: true, listing };
+      if (!target)
+        return {
+          stores: [
+            observed,
+            {
+              ...list,
+              root: {
+                kind: "Object",
+                children: [
+                  ["<item>", { value: null }],
+                  ["", { value: null }],
+                ],
+              },
+            },
+          ],
+        };
+      calls.push(target);
+      return {
+        targeted: true,
+        stores: [{ ...list, root: { value: "chosen-demo" } }],
+      };
+    },
+    "keychain",
+  );
+  for (const value of ["seen", "false", "0", ""])
+    assert.ok(ui.html().includes("<code>" + value + "</code>"));
+  assert.match(ui.html(), /data-entry="0"[^>]*>&lt;item><\/button>/);
+  assert.match(ui.html(), /data-entry="1"[^>]*>&quot;&quot;<\/button>/);
+  assert.doesNotMatch(ui.html(), /blocked-demo|chosen-demo|<item>|<code>null/);
+  listing++;
+  ui.click({ live: "refresh" });
+  await turn();
+  ui.blur();
+  ui.click({ entry: "0" });
+  ui.focus();
+  assert.equal(calls.length, 0);
+  ui.click({ entry: "0" });
+  await turn();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].listing, listing);
+  assert.equal(calls[0].path[0], "<item>");
+  assert.match(ui.html(), /<code>seen<\/code>/);
+  assert.match(ui.html(), /<code>chosen-demo<\/code>/);
+  ui.blur();
+  assert.doesNotMatch(ui.html(), /seen|chosen-demo/);
+  ui.focus();
+  assert.match(ui.html(), /<code>seen<\/code>/);
+  assert.doesNotMatch(ui.html(), /chosen-demo|blocked-demo/);
+  assert.equal(calls.length, 1);
+});
 
 test("MMKV read formats apply to one key, preserve paging and restore the filtered list", async (t) => {
   const { agent, read } = await standalone(t, {}, "storage");

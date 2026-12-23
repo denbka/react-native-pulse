@@ -121,6 +121,7 @@ async function mount(language, data, view = "state") {
     html: () => node.innerHTML,
     paints: () => paints,
     blur: () => events.blur(),
+    focus: () => events.focus(),
     change: (dataset, value) => node.onchange({ target: { dataset, value } }),
     submit: (dataset, value, format = "") =>
       node.onsubmit({

@@ -41,7 +41,7 @@ function createEntryView(call, paint, current) {
       if (root?.next)
         value += `<button type="button" class="link" data-entry="${index}" data-continue>${tr("Next page")} · ${root.next + 1}</button>`;
     }
-    return `<div class="branch" style="--level:0"><span>${esc(key)}</span><div class="protectedValue"><button type="button" class="link" data-entry="${index}" aria-pressed="${open}" ${a.busy ? "disabled" : ""}>${open ? tr("Hide value") : tr("Show value")}</button>${value}</div></div>`;
+    return `<div class="branch" style="--level:0" data-original><button type="button" class="link" data-entry="${index}" aria-expanded="${open}" ${a.busy ? "disabled" : ""}>${esc(key.trim() ? key : JSON.stringify(key))}</button><div class="protectedValue">${value}</div></div>`;
   }
 
   async function select(a, index, more) {

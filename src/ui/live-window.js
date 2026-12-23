@@ -41,7 +41,7 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
     );
   }
   function rememberText(code) {
-    if (!code.matches("[data-original]:not([data-leaf]) code")) return;
+    if (!code.matches("[data-original] code")) return;
     const id = code.closest("[data-live-row]").dataset.liveRow;
     const { scrollLeft: left, scrollTop: top } = code;
     if (left || top) readings.set(id, { path: records[id].path, left, top });
@@ -49,9 +49,7 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
   }
   function restoreText(container) {
     if (!readings.size) return;
-    for (const code of container.querySelectorAll(
-      "[data-original]:not([data-leaf]) code",
-    )) {
+    for (const code of container.querySelectorAll("[data-original] code")) {
       const saved = readings.get(
         code.closest("[data-live-row]").dataset.liveRow,
       );

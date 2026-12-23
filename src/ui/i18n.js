@@ -404,10 +404,10 @@ const translations = {
       "Передайте экземпляр формы. Измените поле, чтобы проверить состояние и ошибки валидации.",
       "Übergib das Formular. Ändere ein Feld, um Zustand und Validierungsfehler zu prüfen.",
     ],
-  "Pass an app adapter with getAllKeys and getItem. Select a key in Keychain on iOS or Keystore on Android to see its test value.":
+  "Observed values appear immediately. To inspect older test entries, enable browse on an app adapter with getAllKeys and getItem, then select a key.":
     [
-      "Передайте адаптер приложения с getAllKeys и getItem. Выберите ключ в Keychain на iOS или Keystore на Android, чтобы увидеть тестовое значение.",
-      "Übergib einen App-Adapter mit getAllKeys und getItem. Wähle in Keychain unter iOS oder Keystore unter Android einen Schlüssel, um den Testwert zu sehen.",
+      "Значения, которые передало приложение, видны сразу. Для старых тестовых записей включите browse у адаптера с getAllKeys и getItem и выберите ключ.",
+      "Beobachtete Werte erscheinen sofort. Aktiviere für ältere Testeinträge browse bei einem App-Adapter mit getAllKeys und getItem und wähle einen Schlüssel.",
     ],
   "Install the optional pulse-rn-secure-metadata module and rebuild the native app. Call from an async function.":
     [
@@ -632,8 +632,6 @@ const translations = {
     "Aktuelle Einträge der Bibliotheken",
   ],
   Refresh: ["Обновить", "Aktualisieren"],
-  "Hide value": ["Скрыть значение", "Wert ausblenden"],
-  "Show value": ["Показать значение", "Wert anzeigen"],
   "Filter keys and values": [
     "Поиск по ключам и значениям",
     "Schlüssel und Werte filtern",
@@ -1119,10 +1117,10 @@ const translations = {
     "Nutze pulse.observeStorage für diesen Bereich, um Aufrufe zu sehen.",
   ],
   "Read-only metadata": ["Метаданные · только чтение", "Metadaten · nur lesen"],
-  "The separate system snapshot shows up to 100 labels per provider. Open an app entry above to inspect its value.":
+  "The system snapshot contains up to 100 labels per provider. The live view above shows values supplied by the app.":
     [
-      "В отдельном системном снимке до 100 меток на источник. Чтобы увидеть значение, откройте запись приложения выше.",
-      "Die separate Systemansicht zeigt bis zu 100 Bezeichnungen pro Anbieter. Öffne oben einen App-Eintrag, um seinen Wert zu sehen.",
+      "В системном снимке до 100 меток на источник. Значения из приложения видны выше при активном подключении.",
+      "Die Systemansicht enthält bis zu 100 Bezeichnungen pro Anbieter. Die Live-Ansicht oben zeigt die von der App übermittelten Werte.",
     ],
   "Import a Hermes or CDP CPU profile to replace this session’s graph.": [
     "Импорт профиля CPU Hermes или CDP заменит график сессии.",

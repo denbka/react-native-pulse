@@ -131,7 +131,7 @@ A Redux Persist config uses `storage`, `key` and `keyPrefix` (default `persist:`
 
 Ordinary `storage` and `observeStorage` instances with `getAllKeys` and a supported reader use the same paged view as `persist`. Register an instance only once. `inspectStorage` shows the values returned by your callback. Strings stay as supplied and actual objects open as trees. Use test data.
 
-For observed entries in **Keychain** or **Keystore**, select **Show value** for a test entry. The current development SDK preserves the exact stored string, including whitespace and JSON. Click again to hide it. The value also hides when it changes or the window loses focus.
+Open **Storage → Keychain** on iOS or **Storage → Keystore** on Android. Every value observed through `storage` or `observeStorage` in this session appears beside its key as soon as the app reads or writes it. Pulse displays strings literally, including whitespace and JSON. When the window loses focus, Pulse hides the values until you return. Use test data and check your screen before sharing it.
 
 ```ts
 const settings = pulse?.observeStorage(SecureStore, {
@@ -155,7 +155,7 @@ pulse?.storage(appStore, {
 })
 ```
 
-Open **Storage → Keychain** on iOS or **Storage → Keystore** on Android. The key list includes entries saved before connection. **Show value** reads one current entry through the app adapter. **Refresh** updates the key list. Changing the selection, refreshing or leaving the window hides the value. Inspector reads and values stay out of Timeline. A separate system metadata snapshot does not contain encryption key material.
+With `browse: true` the adapter lists keys, including entries saved before connection. Select a key to read just that entry through the app. Select it again to close it. **Refresh** updates the list. Changing the selection, refreshing or leaving the window discards the selected value. Inspector reads and values stay out of Timeline. The separate system snapshot contains metadata only.
 
 ## Find slow JavaScript functions
 

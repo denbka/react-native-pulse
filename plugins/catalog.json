@@ -93,7 +93,7 @@
   {
     "id": "keychain",
     "name": "Keychain & Keystore",
-    "description": "Pass an app adapter with getAllKeys and getItem. Select a key in Keychain on iOS or Keystore on Android to see its test value.",
+    "description": "Observed values appear immediately. To inspect older test entries, enable browse on an app adapter with getAllKeys and getItem, then select a key.",
     "example": "pulse?.storage(appStore, {\n  area: 'secure', name: 'Test preferences', browse: true,\n})",
     "target": "keychain"
   },

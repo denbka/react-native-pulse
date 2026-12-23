@@ -477,16 +477,9 @@
     find("#rail [data-nav=storage]").click();
     for (const area of ["storage", "keychain", "keystore"]) {
       if (area !== "storage") find(`#main [data-nav="${area}"]`).click();
+      window.dispatchEvent(new Event("focus"));
       await liveTree(area, "cerulean");
       const firstLeaf = () => find('.liveTree [data-leaf="0"]');
-      const hidden = () => {
-        if (
-          find(".liveTree").innerHTML.includes("cerulean") ||
-          firstLeaf()?.getAttribute("aria-pressed") !== "false" ||
-          find(".liveTree").textContent.includes("********")
-        )
-          throw Error("Expected an explicit protected action");
-      };
       if (
         find('[data-live="mask"]') ||
         find(".liveTree").textContent.includes("********")
@@ -512,6 +505,7 @@
         window.dispatchEvent(new Event("blur"));
         if (!find(".liveTree").textContent.includes("sienna") || firstLeaf())
           throw Error("Ordinary values hidden after refresh or blur");
+        window.dispatchEvent(new Event("focus"));
         stage("checking original storage including line breaks and markup");
         const raw =
           '  {"message":"<test> & \\"data\\""}\r\n' +
@@ -701,18 +695,23 @@
         if (find(".liveTree").querySelectorAll("section").length !== 2)
           throw Error("Could not clear storage filter");
       } else {
-        hidden();
-        firstLeaf().click();
-        if (
-          firstLeaf().querySelector("code").textContent !== "cerulean" ||
-          find('.liveTree [data-leaf="1"]').textContent.includes("42")
-        )
-          throw Error("Expected one original protected value");
-        firstLeaf().click();
-        hidden();
-        firstLeaf().click();
+        const checkOriginals = () => {
+          const values = [...document.querySelectorAll(".liveTree code")].map(
+            (element) => element.textContent,
+          );
+          if (
+            firstLeaf() ||
+            !values.includes("cerulean") ||
+            !values.includes("42")
+          )
+            throw Error("Missing original library values in " + area);
+        };
+        checkOriginals();
         window.dispatchEvent(new Event("blur"));
-        hidden();
+        if (find(".liveTree")?.textContent.includes("cerulean"))
+          throw Error("Library values remained on blur");
+        window.dispatchEvent(new Event("focus"));
+        checkOriginals();
         stage("checking manual " + area + " entry reads");
         if (find(".liveTree [data-read-as]"))
           throw Error("Unexpected protected group control");
@@ -756,7 +755,7 @@
         const manual = () => find('.liveTree [data-entry="1"]');
         if (
           !manual() ||
-          !find(".liveTree").textContent.includes("demo.b") ||
+          manual().textContent !== "demo.b" ||
           find(".liveTree").textContent.includes("chosen-demo")
         )
           throw Error("Missing protected key");
@@ -771,6 +770,7 @@
         window.dispatchEvent(new Event("blur"));
         if (find(".liveTree").innerHTML.includes("chosen-demo"))
           throw Error("Value retained on blur");
+        window.dispatchEvent(new Event("focus"));
         if (area === "keystore") {
           manual().click();
           await liveTree(area, secureData);
@@ -1299,16 +1299,21 @@
     for (const area of ["storage", "keychain", "keystore"]) {
       const root = area === "storage" ? "#rail" : "#main";
       find(root + " [data-nav=" + area + "]").click();
-      await liveTree(area, "masked-test", "2", demoAgent, demoSession);
-      const protectedArea = area !== "storage";
+      // Native dialogs may have left this background CI window unfocused.
+      window.dispatchEvent(new Event("focus"));
+      const sample = '  {"id":"<live-only>"}\r\n\0  ';
+      await liveTree(area, sample, "2", demoAgent, demoSession);
+      if (find("#main .waiting"))
+        throw Error("Live-only navigation lost in " + area);
+      if (find("#livePreview [data-leaf]"))
+        throw Error("Unexpected reveal control in " + area);
       if (
-        find("#main .waiting") ||
-        !!find("#livePreview [data-leaf]") !== protectedArea ||
-        find("#livePreview").innerHTML.includes("masked-test") === protectedArea
+        find("#livePreview live-only") ||
+        ![...document.querySelectorAll("#livePreview code")].some(
+          (element) => element.textContent === sample,
+        )
       )
-        throw Error(
-          "Live-only storage must respect the source and keep navigation",
-        );
+        throw Error("Missing exact live-only value in " + area);
     }
     find("#rail [data-nav=debugger]").click();
     stage("checking debugger");

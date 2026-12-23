@@ -2071,18 +2071,20 @@ pre {
   white-space: pre;
   max-height: min(22vh, 12em);
   overflow: auto;
-}
-.liveTree [data-original] code,
-.liveTree [data-leaf] code {
   user-select: text;
   -webkit-user-select: text;
 }
-.liveTree [data-leaf][aria-pressed="false"] code {
-  font-family: inherit;
+.liveTree .branch > [data-entry] {
+  margin-left: 17px;
+  min-width: 0;
+  justify-content: start;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
   color: var(--mint);
-  width: fit-content;
 }
-.liveTree [data-leaf]:hover code {
+.liveTree .branch > [data-entry]:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -2104,8 +2106,6 @@ pre {
 }
 .protectedValue code {
   max-width: 100%;
-  user-select: text;
-  -webkit-user-select: text;
 }
 .liveTree .empty {
   padding: 8px;

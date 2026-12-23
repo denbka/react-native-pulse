@@ -1,8 +1,10 @@
 "use strict";
 
-// Keep live snapshots and reveal choices out of session history and preferences.
+// Keep live snapshots and selections out of session history and preferences.
 const previewPanel = (() => {
   let active;
+  let blurred = false;
+  const secure = (a) => a?.view === "keychain" || a?.view === "keystore";
   const allowed = () =>
     nativeDebugger &&
     autoSelect &&
@@ -85,7 +87,6 @@ const previewPanel = (() => {
     entries.hide(a, false);
     a.data = null;
     a.error = false;
-    a.revealed.clear();
     a.searchCollapsed.clear();
     if (a.busy) a.pending = true;
     else refresh();
@@ -166,7 +167,6 @@ const previewPanel = (() => {
     const query = a.query.toLowerCase();
     const searching = query && !a.data?.legacy;
     const collapsed = searching ? a.searchCollapsed : a.collapsed;
-    const revealed = new Map();
     const pages = [];
     function page(entry, path, depth = 0) {
       if (a.data?.legacy || !(entry?.deferred || entry?.next)) return "";
@@ -190,9 +190,8 @@ const previewPanel = (() => {
           : "";
       return `<div class="liveMore" style="--level:${depth}"><button type="button" class="link" data-page="${index}">${tr("Next page")} · ${entry.next + 1}${entry.size != null ? " / " + esc(entry.size) : ""}</button>${jump}</div>`;
     }
-    const leaves = [],
-      sliceGroups = [];
-    const protectedStore = a.view === "keychain" || a.view === "keystore";
+    const sliceGroups = [];
+    const protectedStore = secure(a);
     const original = storage && a.target?.format !== "json";
     function tree(
       rows,
@@ -206,13 +205,7 @@ const previewPanel = (() => {
       const key = path.at(-1);
       const restricted = entry.restricted === true;
       const leaf = restricted || Object.hasOwn(entry, "value");
-      const protectedValue =
-        protectedStore && leaf && !entry.unavailable && !restricted;
-      const id = !leaf || protectedValue ? JSON.stringify(path) : null;
-      const shown =
-        protectedValue &&
-        a.revealed.has(id) &&
-        a.revealed.get(id) === entry.value;
+      const id = leaf ? null : JSON.stringify(path);
       const open = a.data.legacy ? a.expanded.has(id) : !collapsed.has(id);
       if (entry.limited) limited = true;
       const sample =
@@ -226,9 +219,8 @@ const previewPanel = (() => {
             sample ||
             entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
           );
-        return protectedValue && !shown
-          ? tr("Show value")
-          : persistView.value(entry, original);
+        if (protectedStore && blurred) return "";
+        return persistView.value(entry, original);
       }
       const matches =
         searching && (parentMatch || String(key).toLowerCase().includes(query));
@@ -249,12 +241,8 @@ const previewPanel = (() => {
         return false;
       }
       if (!open) rows.length = start + 1;
-      if (shown) revealed.set(id, entry.value);
       const more =
         !restricted && (open || entry.deferred) ? page(entry, path, depth) : "";
-      const index = protectedValue
-        ? leaves.push({ id, value: entry.value }) - 1
-        : null;
       return true;
 
       function layout(width) {
@@ -264,8 +252,7 @@ const previewPanel = (() => {
           restricted ||
           entry.unavailable ||
           entry.ambiguous ||
-          store?.persist ||
-          protectedValue
+          store?.persist
         )
           return;
         return viewport.line(width, key, depth, leaf, entry.value, original);
@@ -276,18 +263,15 @@ const previewPanel = (() => {
         const line = (row) =>
           selector ? `<div class="entryLine">${row}${selector}</div>` : row;
         if (entry.deferred && !restricted) return line(more);
-        const tag = leaf && !protectedValue ? "div" : "button";
+        const tag = leaf ? "div" : "button";
         let attrs = restricted ? "data-restricted" : "";
-        if (entry.ambiguous && !protectedValue)
+        if (entry.ambiguous)
           attrs = `title="${tr("MMKV returns the same data for false and empty text. Choose a type to read this key.")}"`;
-        if (protectedValue) {
-          attrs = `data-leaf="${index}" aria-pressed="${shown}" title="${tr(shown ? "Hide value" : "Show value")}"`;
-        } else if (!leaf) {
+        if (!leaf) {
           attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
           if (sample) attrs += " data-sample";
         }
-        if (original && leaf && (!protectedValue || shown))
-          attrs += " data-original";
+        if (original && leaf) attrs += " data-original";
         const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span>${viewport.code(value())}</${tag}>`;
         return line(row) + more;
       }
@@ -367,9 +351,6 @@ const previewPanel = (() => {
         : !rows && !a.target && a.data && !a.error
           ? guidance(a.view)
           : "";
-    // Retain a reveal only while the same value at the same path stays visible.
-    a.revealed = revealed;
-    a.leaves = leaves;
     a.sliceGroups = sliceGroups;
     const header = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
      ${a.id ? `<button class="link" data-live="refresh" ${a.busy || a.selected?.pending ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
@@ -400,10 +381,6 @@ const previewPanel = (() => {
       } else if (prior?.dataset.slices != null) {
         node
           .querySelector(`[data-slices="${prior.dataset.slices}"]`)
-          ?.focus({ preventScroll: true });
-      } else if (prior?.dataset.leaf != null) {
-        node
-          .querySelector(`[data-leaf="${prior.dataset.leaf}"]`)
           ?.focus({ preventScroll: true });
       } else if (prior?.dataset.branch) {
         node
@@ -453,7 +430,7 @@ const previewPanel = (() => {
       unchanged =
         !data.legacy &&
         !data.off &&
-        (a.view === "state" || a.view === "storage") &&
+        !data.stores.some((s) => s.browse) &&
         sameLiveSnapshot(a.data, data);
       if (!unchanged) a.data = data;
     } catch {
@@ -500,7 +477,6 @@ const previewPanel = (() => {
         searchCollapsed: new Set(),
         stack: [],
         expanded: new Set(),
-        revealed: new Map(),
         query: "",
       };
       node.addEventListener?.(
@@ -557,7 +533,8 @@ const previewPanel = (() => {
           b.getAttribute?.("type") === "submit" ||
           b.dataset.action ||
           !active ||
-          !allowed()
+          !allowed() ||
+          (blurred && secure(active))
         )
           return;
         const a = active;
@@ -578,9 +555,6 @@ const previewPanel = (() => {
             if (group.expand) a.collapsed.delete(id);
             else a.collapsed.add(id);
           }
-        } else if (b.dataset.leaf != null) {
-          const { id, value } = a.leaves[b.dataset.leaf];
-          if (!a.revealed.delete(id)) a.revealed.set(id, value);
         } else if (b.dataset.branch && a.data.legacy) {
           // v1 sends only the top level and explicitly requested branches.
           const key = b.dataset.branch;
@@ -618,6 +592,7 @@ const previewPanel = (() => {
     if (!allowed() || a.id !== currentDevice().id) return mount();
     if (
       !a.busy &&
+      !(blurred && secure(a)) &&
       !a.selected &&
       !a.data?.stores.some((s) => s.browse) &&
       !a.node.querySelector(
@@ -633,10 +608,20 @@ const previewPanel = (() => {
   }
   window.addEventListener("pagehide", clear);
   window.addEventListener("blur", () => {
-    if (active && (entries.hide(active) || active.revealed.size)) {
-      active.revealed.clear();
-      paint();
-    }
+    if (blurred) return;
+    blurred = true;
+    if (!secure(active)) return;
+    entries.hide(active);
+    active.resume = active.viewport?.position();
+    paint();
+  });
+  window.addEventListener("focus", () => {
+    if (!blurred) return;
+    blurred = false;
+    if (!secure(active)) return;
+    active.restore = active.resume ?? active.restore;
+    active.resume = undefined;
+    paint();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clear();

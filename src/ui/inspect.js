@@ -599,7 +599,7 @@ const inspector = (() => {
       ${s.rows.length ? `<div class="overflow"><table><thead><tr><th>${tr("Label")}</th><th>${tr("Kind")}</th><th>${tr("Protection")}</th><th>${tr("Algorithm")}</th><th>${tr("Bits")}</th><th>${tr("User auth")}</th></tr></thead><tbody>${s.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}</td><td>${esc(r.protection || "—")}</td><td>${esc(r.algorithm || "—")}</td><td>${r.bits ?? "—"}</td><td>${r.auth == null ? "—" : r.auth ? tr("Required") : tr("No")}</td></tr>`).join("")}</tbody></table></div>` : empty(s.available ? tr("No visible entries") : tr("Metadata provider unavailable or locked"))}</section>`,
         )
         .join("") +
-      `<section class="panel prose"><h2>${tr("Read-only metadata")}</h2><p>${tr("The separate system snapshot shows up to 100 labels per provider. Open an app entry above to inspect its value.")}</p>${code(view === "keychain" ? "await pulse?.keychain(Keychain, {name: 'App services'})" : "await require('pulse-rn-secure-metadata').snapshot(pulse)")}</section>`
+      `<section class="panel prose"><h2>${tr("Read-only metadata")}</h2><p>${tr("The system snapshot contains up to 100 labels per provider. The live view above shows values supplied by the app.")}</p>${code(view === "keychain" ? "await pulse?.keychain(Keychain, {name: 'App services'})" : "await require('pulse-rn-secure-metadata').snapshot(pulse)")}</section>`
     );
   }
   let zoom = null;
