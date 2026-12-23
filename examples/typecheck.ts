@@ -27,6 +27,13 @@ export function checkAdapters(pulse = start()) {
     reducer: (state = 0) => state,
     middleware: (def) => def().concat(pulse.redux),
   });
+  // Redux 4 (RTK 1.x) passes a dispatch function that requires an action.
+  type LegacyAction = { type: string };
+  const dispatch = pulse.redux({ getState: () => 0 })(
+    (action: LegacyAction) => action.type,
+  );
+  const type: string = dispatch({ type: "refresh" });
+  void type;
   pulse.zustand(createStore(() => ({ count: 0 })));
   pulse.mobx(spy);
   pulse.query(new QueryClient());

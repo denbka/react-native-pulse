@@ -5,6 +5,16 @@ const test = require("node:test");
 const { configureStore } = require("@reduxjs/toolkit");
 const { mount, standalone, turn } = require("./live-fixture");
 
+test("an empty live State names the adapter needed after project installation", async () => {
+  for (const language of ["en", "ru", "de"]) {
+    const panel = await mount(language, { stores: [] });
+    assert.match(panel.html(), /pulse\.redux/);
+    const filtered = await mount(language, { stores: [], filtered: true });
+    assert.doesNotMatch(filtered.html(), /pulse\.redux/);
+    assert.match(filtered.html(), /data-enable="statePaths"/);
+  }
+});
+
 test("standalone Redux and State agree on available names, search and recording filters in all locales", async (t) => {
   const { agent, read } = await standalone(t, {
     statePaths: ["Redux.cart.count"],

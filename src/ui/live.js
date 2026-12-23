@@ -57,7 +57,9 @@ const previewPanel = (() => {
       );
     if (stores.length || (a.view === "state" && a.data.filtered)) return "";
     return a.view === "state"
-      ? tr("Waiting for a connected store.")
+      ? tr(
+          "No store connected. Add pulse.redux to your middleware or register a state adapter, then reload the app.",
+        )
       : tr("Connect MMKV or a persistence adapter to browse saved entries.");
   }
   function navigate(a, target, root = false, replace = false) {

@@ -624,10 +624,11 @@ const translations = {
     "Прочитайте или запишите значение через эту библиотеку.",
     "Warte auf einen Lese- oder Schreibvorgang über diese Bibliothek.",
   ],
-  "Waiting for a connected store.": [
-    "Подключите стор для просмотра данных.",
-    "Warte auf einen verbundenen Store.",
-  ],
+  "No store connected. Add pulse.redux to your middleware or register a state adapter, then reload the app.":
+    [
+      "Стор не подключён. Добавьте pulse.redux в middleware или подключите адаптер состояния и перезагрузите приложение.",
+      "Kein Store verbunden. Ergänze pulse.redux in der Middleware oder verbinde einen Zustandsadapter und lade die App neu.",
+    ],
   "Current library entries": [
     "Текущие записи библиотек",
     "Aktuelle Einträge der Bibliotheken",
@@ -763,10 +764,6 @@ const translations = {
   "Add the agent’s screenListeners to your navigator and open a screen.": [
     "Добавьте screenListeners агента в навигатор и откройте экран.",
     "Ergänze die screenListeners des Agenten im Navigator und öffne eine Ansicht.",
-  ],
-  "Connect a state manager to the agent and trigger a state change.": [
-    "Подключите менеджер состояния к агенту и измените данные.",
-    "Verbinde die Zustandsverwaltung mit dem Agenten und ändere den Zustand.",
   ],
   "Connect MMKV or a persistence adapter to browse saved entries.": [
     "Подключите MMKV или адаптер персиста для просмотра сохранённых записей.",

@@ -84,6 +84,17 @@ For multiple allowed fields under the same prefix you can use `statePaths: { 'Re
 
 ### Find a Redux slice
 
+The project installer starts the agent. Connect your store once where you call `configureStore`. For a project installed from Pulse, import `{ pulse }` from the generated `pulse-rn/index` using the path relative to the store. Keep your existing middleware and append the adapter.
+
+```ts
+middleware: (getDefault) => {
+  const defaults = getDefault()
+  return pulse ? defaults.concat(pulse.redux) : defaults
+}
+```
+
+Reload the development build. State can now read the store before you dispatch an action. For TanStack Query, call `pulse?.query(queryClient)` once next to the client’s creation.
+
 With `pulse.redux`, **State** lists the slices in the current root reducer. Search by slice name or by a shared field, even when a branch is collapsed. Large stores open as compact lists. **Expand slices** opens their branches. If Pulse filters are active, click **Edit paths**, clear the paths and apply to see everything the app shares.
 
 If you just need the current tree, open **Recording → State**, turn off **Actions in Timeline**, keep **Live state tree** on and apply. The Redux middleware stops reading the store on every action. Redux and Zustand skip comparisons until you enable history again. Automatic errors have a separate switch.

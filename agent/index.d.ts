@@ -159,7 +159,9 @@ export type Agent = {
   captureError(error: unknown, source?: string): void;
   redux(store: {
     getState(): unknown;
-  }): (next: (action: unknown) => unknown) => (action: unknown) => unknown;
+  }): <Action, Result>(
+    next: (action: Action) => Result,
+  ) => (action: Action) => Result;
   zustand<T>(
     store: { subscribe(listener: (state: T, previous: T) => void): Cleanup },
     name?: string,

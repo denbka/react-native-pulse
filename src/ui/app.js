@@ -353,7 +353,9 @@ const translatedHints = () => ({
     "Interact with a component to see updates. Check the component filter in Recording.",
   ),
   socket: tr("Open a new WebSocket connection after enabling recording."),
-  state: tr("Connect a state manager to the agent and trigger a state change."),
+  state: tr(
+    "No store connected. Add pulse.redux to your middleware or register a state adapter, then reload the app.",
+  ),
   storage: tr("Connect MMKV or a persistence adapter to browse saved entries."),
   keychain: tr("Connect an app adapter to inspect Keychain entries."),
   keystore: tr("Connect an app adapter to inspect Keystore entries."),
