@@ -16,7 +16,15 @@ import { join, dirname, resolve } from "node:path";
 import { strict as assert } from "node:assert";
 import { extract, tar } from "./package-archive.mjs";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
-const { platform, arch } = process;
+const { platform } = process;
+const macTarget = platform === "darwin" && process.env.CARGO_BUILD_TARGET;
+const macArch = {
+  "aarch64-apple-darwin": "arm64",
+  "x86_64-apple-darwin": "x64",
+};
+if (macTarget)
+  assert.ok(Object.hasOwn(macArch, macTarget), "Invalid macOS target");
+const arch = macTarget ? macArch[macTarget] : process.arch;
 const os = { darwin: "macOS", linux: "Linux", win32: "Windows" }[platform];
 assert.ok(
   os && (arch === "x64" || (platform === "darwin" && arch === "arm64")),
@@ -27,11 +35,13 @@ const version = JSON.parse(readFileSync("agent/package.json")).version;
 const run = (bin, args, cwd = process.cwd()) =>
   execFileSync(bin, args, { cwd, stdio: "inherit" });
 const out = resolve("dist");
-const target = resolve(process.env.CARGO_TARGET_DIR || "target");
+const buildDir = (fallback) =>
+  resolve(process.env.CARGO_TARGET_DIR || fallback, macTarget || "");
+const target = buildDir("target");
 mkdirSync(out, { recursive: true });
 const binary = platform === "win32" ? "pulse-rn.exe" : "pulse-rn";
 const compiled = join(target, "release", binary);
-const desktopTarget = resolve(process.env.CARGO_TARGET_DIR || "desktop/target");
+const desktopTarget = buildDir("desktop/target");
 const desktopName = platform === "win32" ? "Pulse RN.exe" : "pulse-rn-desktop";
 const desktop = join(
   desktopTarget,
@@ -147,7 +157,7 @@ try {
     }
   }
   assert.ok(statSync(join(unpacked, "agent", "index.js")).size);
-  run(join(unpacked, binary), ["--help"], unpacked);
+  if (arch === process.arch) run(join(unpacked, binary), ["--help"], unpacked);
   renameSync(join(stage, name), join(out, name));
   console.log(join(out, name));
 } finally {
