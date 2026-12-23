@@ -87,7 +87,15 @@ function adapter(input, options) {
   const name = options.name || sourceName(store, config);
 
   const formats = methods.size ? [...methods.keys()] : ["raw"];
-  async function readKey(key, ambiguous) {
+  async function readKey(key, { format, ambiguous, missing }) {
+    if (format) {
+      try {
+        const value = await methods.get(format)(key);
+        return value === undefined ? missing(key) : value;
+      } catch {
+        return missing(key);
+      }
+    }
     // Native MMKV can return "" for stored doubles and for false. Prefer a
     // valid number in that case, and let the user resolve false vs empty text.
     let empty = false;
@@ -105,42 +113,43 @@ function adapter(input, options) {
         }
         if (value !== undefined) return value;
       } catch {
-        if (methods.size === 1) return "[unavailable]";
+        if (methods.size === 1) return missing(key);
       }
     }
-    return empty ? "" : config ? undefined : "[unavailable]";
+    return empty ? "" : config ? undefined : missing(key);
   }
 
-  async function values(keys, format, ambiguous) {
-    if (format && methods.has(format)) {
-      const value = await methods.get(format)(keys[0]);
-      if (value === undefined) throw Error("Unavailable");
-      return [value];
-    }
-    if (getMany) {
+  async function values(keys, page) {
+    if (getMany && (!page.format || page.format === "raw")) {
       try {
         const result = new Map(await getMany(keys));
         return keys.map((k) =>
-          result.has(k) ? result.get(k) : "[unavailable]",
+          result.has(k) ? result.get(k) : page.missing(k),
         );
       } catch {
         if (!methods.size) throw Error("Storage unavailable");
       }
     }
-    return Promise.all(keys.map((k) => readKey(k, ambiguous)));
+    return Promise.all(keys.map((k) => readKey(k, page)));
   }
 
   async function read(target, active) {
     const format = target?.format;
-    if (format && (!formats.includes(format) || target.path.length !== 1))
-      return;
+    if (format && (!formats.includes(format) || target.path.length > 1)) return;
     if (!list || (!methods.size && !getMany))
       throw Error("Storage adapter needs keys and a reader");
     const result = await list();
     if (!active()) return;
     const { page, start, total } = keyPage(result, target);
     const ambiguous = new Set();
-    const entries = page.length ? await values(page, format, ambiguous) : [];
+    const unavailable = new Set();
+    function missing(key) {
+      unavailable.add(key);
+      return "[unavailable]";
+    }
+    const entries = page.length
+      ? await values(page, { format, ambiguous, missing })
+      : [];
     if (!active()) return;
     const value = Object.create(null);
     for (const [i, key] of page.entries()) {
@@ -153,6 +162,7 @@ function adapter(input, options) {
     return {
       value,
       ambiguous,
+      unavailable,
       start,
       total: config ? Object.keys(value).length : total,
     };

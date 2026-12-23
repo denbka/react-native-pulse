@@ -62,7 +62,7 @@ async function standalone(t, options = {}, area = "state") {
 
 async function mount(language, data, view = "state") {
   const script = await Promise.all(
-    ["i18n", "entries", "live"].map((file) =>
+    ["i18n", "entries", "persist", "live"].map((file) =>
       readFile("src/ui/" + file + ".js", "utf8"),
     ),
   );
@@ -112,16 +112,19 @@ async function mount(language, data, view = "state") {
     html: () => node.innerHTML,
     blur: () => events.blur(),
     change: (dataset, value) => node.onchange({ target: { dataset, value } }),
-    submit: (dataset, value) =>
+    submit: (dataset, value, format = "") =>
       node.onsubmit({
         preventDefault() {},
         target: {
           dataset,
-          querySelector: () => ({
-            value,
-            checkValidity: () => true,
-            valueAsNumber: Number(value),
-          }),
+          querySelector: (selector) =>
+            selector === "[data-read-as]"
+              ? { value: format }
+              : {
+                  value,
+                  checkValidity: () => true,
+                  valueAsNumber: Number(value),
+                },
         },
       }),
     search: (value) => node.oninput({ target: { type: "search", value } }),

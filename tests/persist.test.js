@@ -427,3 +427,96 @@ test("mixed adapters keep their generic getter when typed methods have no value"
   assert.equal(field(store, "object", "count").value, 7);
   assert.deepEqual(store.formats, ["string", "raw"]);
 });
+
+test("typed searches read one page with one method, preserve neighbors and never probe excluded keys", async (t) => {
+  const { agent, read, history } = preview(t);
+  const keys = Array.from({ length: 3072 }, (_, i) => "price." + i);
+  const calls = [];
+  let probes = 0;
+  agent.persist({
+    getAllKeys: () => ["comment", ...keys, "unit"],
+    getString: () => {
+      probes++;
+      return "#";
+    },
+    getBoolean: () => {
+      probes++;
+      return true;
+    },
+    getNumber: (key) => {
+      calls.push(key);
+      const n = Number(key.slice("price.".length));
+      return -n * Math.PI;
+    },
+  });
+  const result = [];
+  let offset = 0,
+    pages = 0;
+  do {
+    const before = calls.length;
+    const {
+      stores: [s],
+    } = await read("storage", {
+      source: "MMKV",
+      path: [],
+      offset,
+      keyFilter: "Price.",
+      format: "number",
+    });
+    assert.equal(s?.root.size, keys.length);
+    assert.equal(calls.length - before, 128);
+    ++pages;
+    result.push(...s.root.children.map(([k, v]) => [k, v.value]));
+    offset = s.root.next;
+  } while (offset);
+  assert.equal(pages, 24);
+  assert.equal(probes, 0);
+  assert.deepEqual(calls, keys);
+  assert.deepEqual(
+    result,
+    keys.map((key, i) => [key, i ? -i * Math.PI : 0]),
+  );
+  assert.doesNotMatch(history.join(""), /price\.|error-specific/);
+});
+
+test("original value for a filtered group skips JSON decoding and isolates unreadable keys", async (t) => {
+  const { agent, read } = preview(t);
+  const raw = '{"data":"{\\"name\\":\\"sample\\"}"}';
+  const all = [
+    "persist:cart",
+    "persist:unreadable",
+    "persist:missing",
+    "persist:other",
+    "persist:empty",
+  ];
+  agent.persist(
+    {
+      getAllKeys: () => all,
+      getItem: async (k) => {
+        if (k === all[1]) throw Error("do not transmit this");
+        if (k === all[2]) return undefined;
+        if (k === all[3]) return false;
+        if (k === all[4]) return "";
+        return raw;
+      },
+    },
+    { name: "Prefs" },
+  );
+  const [s] = (
+    await read("storage", {
+      source: "Prefs",
+      path: [],
+      format: "raw",
+      offset: 0,
+    })
+  ).stores;
+  assert.equal(s?.root.size, 5);
+  assert.equal(field(s, all[0]).value, raw);
+  for (const name of all.slice(1, 3))
+    assert.equal(field(s, name).unavailable, true);
+  assert.equal(field(s, all[3]).value, false);
+  assert.equal(field(s, all[4]).value, "");
+  assert.doesNotMatch(JSON.stringify(s), /do not transmit/);
+  const [auto] = (await read("storage")).stores;
+  assert.equal(field(auto, all[0], "data", "name").value, "sample");
+});

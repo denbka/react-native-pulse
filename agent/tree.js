@@ -39,7 +39,7 @@ function validTarget(target) {
       (["raw", "string", "number", "boolean", "bytes"].includes(
         target.format,
       ) &&
-        target.path?.length === 1 &&
+        target.path?.length <= 1 &&
         target.listing == null)) &&
     (target.listing == null ||
       (Number.isSafeInteger(target.listing) &&

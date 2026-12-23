@@ -31,8 +31,22 @@
       });
       check();
     });
+  // Drive the visibility lifecycle of this in-memory fixture explicitly.
+  // A background CI window can start out hidden. Production visibility is
+  // handled by the real document and this script is only injected for smoke.
+  function visible(value) {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: !value,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
   async function run() {
-    stage("waiting for empty state");
+    const background = document.hidden;
+    stage(
+      "waiting for empty state · " + (background ? "background" : "foreground"),
+    );
+    if (background) visible(true);
     await ready("#main .waiting [data-action=help]");
     stage("checking integration examples before connecting");
     find("#main .waiting [data-action=help]").click();
@@ -224,6 +238,43 @@
     queryState("");
     if (slices().querySelectorAll(".branch").length !== 33)
       throw Error("Search lost collapsed branches");
+    stage("checking nested values after removing state filters");
+    find('[data-live="refresh"]').click();
+    await liveTree("state", () => ({
+      stores: [
+        {
+          name: "Redux",
+          redux: true,
+          root: {
+            kind: "Object",
+            children: Array.from({ length: 33 }, (_, i) => [
+              "slice" + i,
+              {
+                kind: "Object",
+                children: [
+                  [
+                    "nested",
+                    {
+                      kind: "Object",
+                      children: [["text", { value: "branch-value-" + i }]],
+                    },
+                  ],
+                ],
+              },
+            ]),
+          },
+        },
+      ],
+    }));
+    queryState("branch-value-");
+    const available = Array.from(
+      slices().querySelectorAll(".branch code"),
+      (c) => c.textContent,
+    );
+    for (let i = 0; i < 33; i++)
+      if (!available.includes('"branch-value-' + i + '"'))
+        throw Error("Missing value of slice " + i);
+    queryState("");
     stage("checking pages, direct array access and return to the full tree");
     const pageData = ({ target }) => {
       const list = {
@@ -325,6 +376,23 @@
           const b = store("MMKV · More", "tag.example", "second-demo");
           if (!target) return { stores: [a, b] };
           if (target.source === b.name) return { targeted: true, stores: [b] };
+          if (target.format && !target.path?.length) {
+            if (
+              target.source !== a.name ||
+              target.keyFilter !== "test." ||
+              target.format !== "number"
+            )
+              throw Error("Wrong group read");
+            a.root = {
+              kind: "Object",
+              size: 2,
+              children: [
+                ["test.250", { value: 250 }],
+                ["test.251", { value: 251 }],
+              ],
+            };
+            return { targeted: true, stores: [a] };
+          }
           if (target.format) {
             if (
               target.source !== a.name ||
@@ -382,6 +450,20 @@
         await liveTree(area, storageData);
         if (find(".liveKeys input").value !== "test.250")
           throw Error("Typed read lost the key filter");
+        stage("checking type selection for all matching keys");
+        const form = find(".liveTree .liveKeys");
+        form.querySelector("input").value = "test.";
+        form.querySelector("[data-read-as]").value = "number";
+        form.querySelector("button").click();
+        await liveTree(area, storageData);
+        if (
+          Array.from(
+            document.querySelectorAll(".liveTree .branch code"),
+            (code) => code.textContent,
+          ).join(",") !== "250,251" ||
+          find(".liveKeys [data-read-as]").value !== "number"
+        )
+          throw Error("Missing typed key group");
         const choose = (value) => {
           const field = find("[data-live-store]");
           field.value = value;
@@ -400,6 +482,8 @@
           throw Error("Could not clear storage filter");
       } else {
         stage("checking manual " + area + " entry reads");
+        if (find(".liveTree [data-read-as]"))
+          throw Error("Unexpected protected group control");
         let listing;
         const secureData = ({ target, ticket }) => {
           const store = { name: "App", browse: true };
@@ -453,6 +537,23 @@
         window.dispatchEvent(new Event("blur"));
         if (find(".liveTree").innerHTML.includes("chosen-demo"))
           throw Error("Value retained on blur");
+        if (area === "keystore") {
+          manual().click();
+          await liveTree(area, secureData);
+          if (!find(".liveTree").textContent.includes("chosen-demo"))
+            throw Error("Missing test selection before hiding");
+          visible(false);
+          if (find("#livePreview").textContent.trim())
+            throw Error("Background view retained live values");
+          visible(true);
+          await liveTree(area, secureData);
+          if (
+            !manual() ||
+            find(".liveTree").innerHTML.includes("chosen-demo") ||
+            find("[data-read-as]")
+          )
+            throw Error("Foreground view restored a protected value");
+        }
       }
     }
     for (const area of ["state", "storage"]) {

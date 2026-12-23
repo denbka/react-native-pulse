@@ -2,6 +2,10 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Read matching keys as": [
+    "Прочитать найденные ключи как",
+    "Gefundene Schlüssel lesen als",
+  ],
   "Original value": ["Исходное значение", "Originalwert"],
   "Stored text": ["Исходный текст", "Gespeicherter Text"],
   Number: ["Число", "Zahl"],

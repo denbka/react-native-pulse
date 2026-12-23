@@ -164,15 +164,16 @@ module.exports = function previews(
           }),
         );
         if (!item.root) continue;
-        if (page?.ambiguous?.size) {
-          if (listing) {
-            for (const [key, node] of item.root.children || [])
-              if (page.ambiguous.has(key)) node.ambiguous = true;
-          } else if (
-            target.path.length === 1 &&
-            page.ambiguous.has(target.path[0])
-          )
-            item.root.ambiguous = true;
+        if (persist) {
+          for (const flag of ["ambiguous", "unavailable"]) {
+            const names = page[flag];
+            if (!names.size) continue;
+            if (listing) {
+              for (const [key, node] of item.root.children || [])
+                if (names.has(key)) node[flag] = true;
+            } else if (target.path.length === 1 && names.has(target.path[0]))
+              item.root[flag] = true;
+          }
         }
         if (listing) {
           item.root.size = page.total;

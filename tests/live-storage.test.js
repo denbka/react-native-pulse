@@ -121,7 +121,7 @@ for (const area of ["keychain", "keystore"])
         assert.match(ui.html(), /data-entry="1"/);
         assert.doesNotMatch(
           ui.html(),
-          /first-demo|second-demo|data-leaf|data-live="mask"/,
+          /first-demo|second-demo|data-leaf|data-live="mask"|data-read-as|data-format/,
         );
         ui.click({ entry: "0" });
         assert.equal(requested[0].listing, listing);
@@ -229,5 +229,71 @@ test("MMKV read formats apply to one key, preserve paging and restore the filter
       offset: 65536,
     });
     assert.doesNotMatch(ui.html(), /demo/);
+  }
+});
+
+test("choose one method for all matching keys, change one row and go back to that group", async (t) => {
+  const { agent, read } = await standalone(t, {}, "storage");
+  const keys = Array.from({ length: 132 }, (_, i) => "price." + i);
+  agent.persist({
+    getAllKeys: () => ["comment", ...keys],
+    getString: (key) => (key === "comment" ? "no match" : "#"),
+    getNumber: (key) =>
+      key === "price.130" ? undefined : 1000 + Number(key.slice(6)),
+  });
+  const first = await read();
+  const base = {
+    source: "MMKV",
+    path: [],
+    offset: 0,
+    format: "number",
+    keyFilter: "PRICE.",
+  };
+  const page = await read([], base);
+  const next = await read([], { ...base, offset: 128 });
+  const change = {
+    source: "MMKV",
+    path: ["price.128"],
+    offset: 0,
+    format: "string",
+  };
+  const item = await read([], change);
+  for (const locale of ["en", "ru", "de"]) {
+    const requests = [];
+    const ui = await mount(
+      locale,
+      ({ target }) => {
+        if (!target) return first;
+        requests.push(JSON.parse(JSON.stringify(target)));
+        if (target.path.length) return item;
+        return target.offset ? next : page;
+      },
+      "storage",
+    );
+    assert.match(ui.html(), /data-read-as/);
+    ui.submit({ find: "0" }, "PRICE.", "number");
+    await turn();
+    assert.deepEqual(requests.at(-1), base);
+    assert.match(ui.html(), /<code>1127<\/code>/);
+    assert.doesNotMatch(ui.html(), /no match/);
+    ui.click({ page: "0" });
+    await turn();
+    assert.deepEqual(requests.at(-1), { ...base, offset: 128 });
+    assert.match(ui.html(), /<code>1128<\/code>/);
+    assert.match(ui.html(), /<code>1131<\/code>/);
+    assert.doesNotMatch(ui.html(), /\[unavailable\]/);
+    assert.match(ui.html(), /value="number" selected/);
+    ui.change({ format: "0" }, "string");
+    await turn();
+    assert.deepEqual(requests.at(-1), change);
+    assert.match(ui.html(), /<code>#<\/code>/);
+    ui.click({ live: "back" });
+    await turn();
+    assert.deepEqual(requests.at(-1), { ...base, offset: 128 });
+    assert.match(ui.html(), /value="PRICE\."/);
+    ui.click({ live: "root" });
+    await turn();
+    assert.match(ui.html(), /no match/);
+    assert.doesNotMatch(ui.html(), /value="number" selected/);
   }
 });

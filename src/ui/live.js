@@ -106,34 +106,6 @@ const previewPanel = (() => {
       ? `<div class="liveLibraries">${select}${mask}</div>`
       : "";
   }
-  function keySearch(a, name) {
-    const index = a.sources.indexOf(name);
-    if (index < 0) return "";
-    return `<form class="liveKeys" data-find="${index}"><input type="text" maxlength="256" placeholder="${tr("Search all keys")}" aria-label="${tr("Search all keys")} · ${esc(name)}" value="${esc(a.target?.keyFilter || "")}"><button type="submit" class="link">${tr("Filter")}</button></form>`;
-  }
-  function readAs(a, store, key, focused = false) {
-    if (
-      a.view !== "storage" ||
-      !store?.persist ||
-      !Array.isArray(store.formats)
-    )
-      return "";
-    const labels = {
-      raw: tr("Original value"),
-      string: tr("Stored text"),
-      number: tr("Number"),
-      boolean: tr("Boolean"),
-      bytes: tr("Bytes"),
-    };
-    const types = Object.keys(labels).filter((type) =>
-      store.formats.includes(type),
-    );
-    if (!types.length) return "";
-    const index =
-      a.formats.push({ source: store.name, key, types, focused }) - 1;
-    const label = tr("Read as") + " · " + esc(key);
-    return `<select data-format="${index}" title="${label}" aria-label="${label}"><option value="">${tr("Auto")}</option>${types.map((type) => `<option value="${type}" ${focused && a.target.format === type ? "selected" : ""}>${labels[type]}</option>`).join("")}</select>`;
-  }
   function paint() {
     const a = active;
     if (!a) return;
@@ -165,7 +137,7 @@ const previewPanel = (() => {
           source,
           path: keys,
           offset: entry.next || 0,
-          ...(keys.length === 1 && a.target?.format
+          ...(keys.length <= 1 && a.target?.format
             ? { format: a.target.format }
             : {}),
           ...(a.target?.keyFilter ? { keyFilter: a.target.keyFilter } : {}),
@@ -186,7 +158,11 @@ const previewPanel = (() => {
         id = JSON.stringify(path);
       const restricted = !storage && entry.restricted === true;
       const leaf = restricted || Object.hasOwn(entry, "value");
-      const masked = storage && leaf && (!plain.has(path[0]) || a.hideValues);
+      const masked =
+        storage &&
+        leaf &&
+        !entry.unavailable &&
+        (!plain.has(path[0]) || a.hideValues);
       const shown =
         masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
       const open = a.data.legacy ? a.expanded.has(id) : !collapsed.has(id);
@@ -197,14 +173,7 @@ const previewPanel = (() => {
           ? entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
           : masked && !shown
             ? "********"
-            : entry.ambiguous
-              ? '"" / false'
-              : a.target?.format &&
-                  path.length === 2 &&
-                  typeof entry.value === "string" &&
-                  entry.value.length
-                ? entry.value
-                : JSON.stringify(entry.value);
+            : persistView.value(entry, a.target?.format && path.length === 2);
       const matches =
         searching && (parentMatch || String(key).toLowerCase().includes(query));
       const children =
@@ -220,7 +189,7 @@ const previewPanel = (() => {
         !(key + " " + value).toLowerCase().includes(query)
       )
         return "";
-      const selector = readAs(a, store, key);
+      const selector = store && persistView.select(a, store, key);
       const line = (row) =>
         selector ? `<div class="entryLine">${row}${selector}</div>` : row;
       if (entry.deferred && !restricted) return line(page(entry, path, depth));
@@ -269,7 +238,7 @@ const previewPanel = (() => {
           .filter(Boolean);
         let heading = `<h3>${esc(s.name)}</h3>`;
         if (path.length === 2 && plain.has(s.name))
-          heading = `<div class="sliceHeader">${heading}${readAs(a, s, path[1], true)}</div>`;
+          heading = `<div class="sliceHeader">${heading}${persistView.select(a, s, path[1], true)}</div>`;
         if (slices) {
           const count = query
             ? fields.length + " / " + slices.length
@@ -287,7 +256,7 @@ const previewPanel = (() => {
                 : tr("Collapse slices");
             toggle = `<button type="button" class="link" data-slices="${index}">${action}</button>`;
           }
-          heading = `<div class="sliceHeader">${heading}<small>${persistent ? tr("Keys") : tr("Slices")} · ${persistent && !query ? (root.size ?? count) : count}</small>${toggle}${persistent ? keySearch(a, s.name) : ""}</div>`;
+          heading = `<div class="sliceHeader">${heading}<small>${persistent ? tr("Keys") : tr("Slices")} · ${persistent && !query ? (root.size ?? count) : count}</small>${toggle}${persistent ? persistView.search(a, s) : ""}</div>`;
         }
         const missing =
           a.query || a.target?.keyFilter
@@ -435,16 +404,10 @@ const previewPanel = (() => {
       node.onchange = (e) => {
         if (!active || active.node !== node || !allowed()) return;
         if (e.target.dataset.format != null) {
-          const choice = active.formats[e.target.dataset.format];
-          const format = e.target.value;
-          if (!choice || (format && !choice.types.includes(format))) return;
-          const target = {
-            source: choice.source,
-            path: [choice.key],
-            offset: 0,
-          };
-          if (format) target.format = format;
-          return navigate(active, target, false, choice.focused);
+          const selection = persistView.change(active, e.target);
+          if (selection)
+            navigate(active, selection.target, false, selection.replace);
+          return;
         }
         if (e.target.dataset.liveStore == null) return;
         if (!e.target.value) return navigate(active, null, true);
@@ -454,18 +417,12 @@ const previewPanel = (() => {
       node.onsubmit = (e) => {
         e.preventDefault();
         if (!active || active.node !== node || !allowed()) return;
-        const field = e.target.querySelector("input");
         if (e.target.dataset.find != null) {
-          const source = active.sources[e.target.dataset.find];
-          if (source)
-            navigate(active, {
-              source,
-              path: [],
-              offset: 0,
-              keyFilter: field.value,
-            });
+          const filtered = persistView.filter(active, e.target);
+          if (filtered) navigate(active, filtered);
           return;
         }
+        const field = e.target.querySelector("input");
         const target = active.pages[e.target.dataset.index];
         if (!target || !field?.checkValidity()) return;
         navigate(active, {
@@ -544,7 +501,7 @@ const previewPanel = (() => {
       !a.selected &&
       !a.data?.stores.some((s) => s.browse) &&
       !a.node.querySelector(
-        ".liveMore input:focus, .liveKeys input:focus, [data-live-store]:focus, [data-format]:focus",
+        ".liveMore input:focus, .liveKeys:focus-within, [data-live-store]:focus, [data-format]:focus",
       ) &&
       !a.data?.off &&
       polling &&

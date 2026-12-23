@@ -2017,6 +2017,7 @@ pre {
   align-items: start;
   gap: 6px;
 }
+.liveTree [data-read-as],
 .liveTree [data-format] {
   margin: 3px 0;
   max-width: min(32vw, 155px);

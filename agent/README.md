@@ -112,6 +112,8 @@ Open **Storage**. Choose an instance and use **Search all keys** to filter befor
 
 **Auto** expands JSON and Redux Persist fields. To compare the stored text with the tree, choose **Stored text** for MMKV or **Original value** for a generic adapter. For MMKV you can also request **Number**, **Boolean** or **Bytes** for one key. Only the methods offered by the instance appear. MMKV may return identical data for empty text and `false`. Pulse shows both possibilities. Choose the type used by your app to write the value. **Back** restores your key filter.
 
+To read a group, type part of a key such as `price.` into **Search all keys**, choose **Number** beside the field and press **Filter**. This reads matching keys with the chosen method on each page. An empty field applies the choice to the whole instance. **Auto** is a best effort. MMKV can return a short string for a number or a number for text. Select the type you wrote when comparing values.
+
 A Redux Persist config uses `storage`, `key` and `keyPrefix` (default `persist:`). A Zustand persist config uses `storage` and `name`. Adapters may return promises. If the store cannot list its keys, pass a config or `keys`. For a custom encoding, supply `read`. Use a secure adapter for protected storage.
 
 ### Inspect storage values

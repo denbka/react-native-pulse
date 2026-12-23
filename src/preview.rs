@@ -59,7 +59,7 @@ impl PreviewTarget {
         };
         let formatted = self.format.is_empty()
             || (area == "storage"
-                && self.path.len() == 1
+                && self.path.len() <= 1
                 && matches!(
                     self.format.as_str(),
                     "raw" | "string" | "number" | "boolean" | "bytes"
@@ -349,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn read_formats_are_scoped_to_one_persisted_value() {
+    fn read_formats_are_scoped_to_persisted_keys_and_their_list() {
         for format in ["raw", "string", "number", "boolean", "bytes"] {
             let target: PreviewTarget = serde_json::from_value(
                 json!({"source":"Preferences","path":["entry.1"],"format":format}),
@@ -359,8 +359,17 @@ mod tests {
             assert!(!target.valid("keychain"));
             assert!(!target.valid("keystore"));
             assert!(!target.valid("state"));
-            assert!(!PreviewTarget {
+            let group = PreviewTarget {
                 path: vec![],
+                key_filter: "price.".into(),
+                ..target.clone()
+            };
+            assert!(group.valid("storage"));
+            assert!(!group.valid("keychain"));
+            assert!(!group.valid("keystore"));
+            assert!(!group.valid("state"));
+            assert!(!PreviewTarget {
+                path: vec!["entry".into(), "nested".into()],
                 ..target.clone()
             }
             .valid("storage"));
