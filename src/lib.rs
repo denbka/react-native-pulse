@@ -601,6 +601,8 @@ impl ServerState {
                         "\n",
                         include_str!("ui/persist.js"),
                         "\n",
+                        include_str!("ui/live-window.js"),
+                        "\n",
                         include_str!("ui/live.js"),
                         "\nconst captureSchema = (() => { const module = {};\n",
                         include_str!("../agent/capture.js"),

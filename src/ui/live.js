@@ -26,6 +26,7 @@ const previewPanel = (() => {
     const last = active;
     if (!last) return;
     active = null;
+    last.dispose?.();
     entries.hide(last);
     if (last.busy) call("cancel", last.id).catch(() => {});
     last.node.replaceChildren();
@@ -152,6 +153,9 @@ const previewPanel = (() => {
     const a = active;
     if (!a) return;
     const node = a.node;
+    a.dispose?.();
+    a.dispose = undefined;
+    const viewport = createLiveWindow(node);
     const storage = a.view !== "state";
     const stores = a.data?.stores || [];
     a.entries = [];
@@ -195,10 +199,17 @@ const previewPanel = (() => {
     }
     const leaves = [],
       sliceGroups = [];
-    function tree(entry, path, depth = 0, parentMatch = false, store = null) {
-      if (!entry) return "";
-      const key = path.at(-1),
-        id = JSON.stringify(path);
+    const original = a.view === "storage" && a.target?.format !== "json";
+    function tree(
+      rows,
+      entry,
+      path,
+      depth = 0,
+      parentMatch = false,
+      store = null,
+    ) {
+      if (!entry) return false;
+      const key = path.at(-1);
       const restricted = entry.restricted === true;
       const leaf = restricted || Object.hasOwn(entry, "value");
       const masked =
@@ -207,6 +218,7 @@ const previewPanel = (() => {
         !entry.unavailable &&
         !restricted &&
         (a.view !== "storage" || !!a.hideValues);
+      const id = !leaf || masked ? JSON.stringify(path) : null;
       const shown =
         masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
       const open = a.data.legacy ? a.expanded.has(id) : !collapsed.has(id);
@@ -215,49 +227,61 @@ const previewPanel = (() => {
         !storage && !a.data.legacy && !query && !open && !leaf && store?.redux
           ? sliceSample(entry)
           : "";
-      const original = a.view === "storage" && a.target?.format !== "json";
-      const value = restricted
-        ? tr("Values hidden by the app")
-        : !leaf
-          ? sample ||
+      function value() {
+        if (restricted) return tr("Values hidden by the app");
+        if (!leaf)
+          return (
+            sample ||
             entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
-          : masked && !shown
-            ? "********"
-            : persistView.value(entry, original);
+          );
+        return masked && !shown
+          ? "********"
+          : persistView.value(entry, original);
+      }
       const matches =
         searching && (parentMatch || String(key).toLowerCase().includes(query));
-      const children =
-        !restricted && (open || searching) && entry.children
-          ? entry.children
-              .map(([k, v]) => tree(v, [...path, k], depth + 1, matches))
-              .join("")
-          : "";
+      // Reserve the parent's position before walking its children. Search
+      // examines collapsed branches too, without building any offscreen HTML.
+      const start = rows.length;
+      rows.push(render);
+      if (!leaf && (open || searching))
+        for (const [k, v] of entry.children || [])
+          tree(rows, v, [...path, k], depth + 1, matches);
       if (
         query &&
         !matches &&
-        !children &&
-        !(key + " " + value).toLowerCase().includes(query)
-      )
-        return "";
-      const selector = store && persistView.select(a, store, key);
-      const line = (row) =>
-        selector ? `<div class="entryLine">${row}${selector}</div>` : row;
-      if (entry.deferred && !restricted) return line(page(entry, path, depth));
-      const tag = leaf && !masked ? "div" : "button";
-      let attrs = restricted ? "data-restricted" : "";
-      if (entry.ambiguous && !masked)
-        attrs = `title="${tr("MMKV returns the same data for false and empty text. Choose a type to read this key.")}"`;
-      if (masked) {
-        if (shown) revealed.set(id, entry.value);
-        const index = leaves.push({ id, value: entry.value }) - 1;
-        attrs = `data-leaf="${index}" aria-pressed="${shown}" title="${tr(shown ? "Hide value" : "Show value")}"`;
-      } else if (!leaf) {
-        attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
-        if (sample) attrs += " data-sample";
+        rows.length === start + 1 &&
+        !(key + " " + value()).toLowerCase().includes(query)
+      ) {
+        rows.length = start;
+        return false;
       }
-      if (original && leaf && (!masked || shown)) attrs += " data-original";
-      const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value).replaceAll("\r", "&#13;")}</code></${tag}>`;
-      return line(row) + (open ? page(entry, path, depth) + children : "");
+      if (!open) rows.length = start + 1;
+      if (shown) revealed.set(id, entry.value);
+      const more =
+        !restricted && (open || entry.deferred) ? page(entry, path, depth) : "";
+      const index = masked ? leaves.push({ id, value: entry.value }) - 1 : null;
+      return true;
+
+      function render() {
+        const selector = store && persistView.select(a, store, key);
+        const line = (row) =>
+          selector ? `<div class="entryLine">${row}${selector}</div>` : row;
+        if (entry.deferred && !restricted) return line(more);
+        const tag = leaf && !masked ? "div" : "button";
+        let attrs = restricted ? "data-restricted" : "";
+        if (entry.ambiguous && !masked)
+          attrs = `title="${tr("MMKV returns the same data for false and empty text. Choose a type to read this key.")}"`;
+        if (masked) {
+          attrs = `data-leaf="${index}" aria-pressed="${shown}" title="${tr(shown ? "Hide value" : "Show value")}"`;
+        } else if (!leaf) {
+          attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
+          if (sample) attrs += " data-sample";
+        }
+        if (original && leaf && (!masked || shown)) attrs += " data-original";
+        const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span>${viewport.code(value())}</${tag}>`;
+        return line(row) + more;
+      }
     }
     const rows = stores
       .map((s) => {
@@ -274,27 +298,27 @@ const previewPanel = (() => {
               .filter(([, v]) => !v.restricted && v.children?.length)
               .map(([k]) => JSON.stringify([s.name, k]))
           : [];
-        if (slices && !a.initialized.has(s.name)) {
-          // A large store opens as a list, so an early branch cannot hide
-          // the remaining slice names below many screens of nested fields.
-          if (!persistent && slices.length >= 12)
-            for (const id of branches) a.collapsed.add(id);
-          a.initialized.add(s.name);
-        }
-        const fields = root?.children
-          ?.map(([k, v]) =>
-            browse
-              ? entries.row(a, s, k)
-              : tree(v, [...path, k], 0, false, slices ? s : null),
-          )
-          .filter(Boolean);
+        const fields = [];
+        let matched = 0;
+        if (root?.children) {
+          for (const [k, v] of root.children) {
+            if (browse) {
+              const html = entries.row(a, s, k);
+              if (html) {
+                fields.push(() => html);
+                matched++;
+              }
+            } else if (
+              tree(fields, v, [...path, k], 0, false, slices ? s : null)
+            )
+              matched++;
+          }
+        } else tree(fields, root, path);
         let heading = `<h3>${esc(s.name)}</h3>`;
         if (path.length === 2 && plain.has(s.name))
           heading = `<div class="sliceHeader">${heading}${persistView.select(a, s, path[1], true)}</div>`;
         if (slices) {
-          const count = query
-            ? fields.length + " / " + slices.length
-            : slices.length;
+          const count = query ? matched + " / " + slices.length : slices.length;
           let toggle = "";
           if (branches.length && !query) {
             const expand = branches.every((id) => a.collapsed.has(id));
@@ -316,7 +340,7 @@ const previewPanel = (() => {
             : storage && !persistent
               ? tr("Waiting for a read or write through this library.")
               : tr("No visible entries");
-        return `<section>${heading}${root?.children ? page(root, path) : ""}${s.unavailable ? empty(tr("Unavailable")) : fields?.join("") || (root?.children ? empty(missing) : tree(root, path))}</section>`;
+        return `<section>${heading}${root?.children ? page(root, path) : ""}${s.unavailable ? empty(tr("Unavailable")) : viewport.section(fields) || empty(missing)}</section>`;
       })
       .join("");
     a.pages = pages;
@@ -344,7 +368,10 @@ const previewPanel = (() => {
     </div>${storage ? libraryTools(a) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
-      node.querySelector(".liveTree").scrollTop = a.restore ?? old;
+      a.dispose = viewport.mount(
+        node.querySelector(".liveTree"),
+        a.restore ?? old,
+      );
       a.restore = undefined;
       if (prior?.type === "search" && !prior.isConnected) {
         const field = node.querySelector(`input[type="search"]`);
@@ -380,6 +407,7 @@ const previewPanel = (() => {
     )
       return;
     const target = a.target;
+    let unchanged = false;
     a.busy = true;
     if (entries.hide(a, false)) paint();
     a.error = false;
@@ -406,7 +434,12 @@ const previewPanel = (() => {
           (!data.targeted || data.stores.some((s) => s.name !== target.source)))
       )
         throw Error();
-      a.data = data;
+      unchanged =
+        !data.legacy &&
+        !data.off &&
+        (a.view === "state" || a.view === "storage") &&
+        sameLiveSnapshot(a.data, data);
+      if (!unchanged) a.data = data;
     } catch {
       if (target !== a.target) return;
       a.error = true;
@@ -415,7 +448,16 @@ const previewPanel = (() => {
       if (a === active) {
         a.updated = Date.now();
         a.busy = false;
-        paint();
+        if (unchanged) {
+          const refreshButton = a.node.querySelector('[data-live="refresh"]');
+          if (refreshButton) refreshButton.disabled = false;
+          const time = a.node.querySelector(".tableFilters small");
+          if (time)
+            time.textContent =
+              tr("Live only") +
+              " · " +
+              new Date(a.updated).toLocaleTimeString(locale);
+        } else paint();
         if (a.pending) {
           a.pending = false;
           refresh();
@@ -437,9 +479,9 @@ const previewPanel = (() => {
         node,
         id,
         view,
+        locale,
         collapsed: new Set(),
         searchCollapsed: new Set(),
-        initialized: new Set(),
         stack: [],
         expanded: new Set(),
         revealed: new Map(),
@@ -449,6 +491,7 @@ const previewPanel = (() => {
         if (e.target.type === "search") {
           entries.hide(active);
           active.query = e.target.value;
+          active.restore = 0;
           active.searchCollapsed.clear();
           paint();
         }
@@ -541,8 +584,11 @@ const previewPanel = (() => {
         paint();
       };
     }
-    slot.replaceChildren(active.node);
-    paint();
+    if (active.node.parentElement !== slot) slot.replaceChildren(active.node);
+    if (first || active.locale !== locale || !id) {
+      active.locale = locale;
+      paint();
+    }
     if (first && id) refresh();
   }
   function tick() {

@@ -202,6 +202,14 @@
       field.dispatchEvent(new Event("input", { bubbles: true }));
     };
     if (
+      slices().querySelectorAll("[data-branch][aria-expanded=true]").length !==
+        4 ||
+      !slices().textContent.includes("visible-3") ||
+      slices().querySelector("[data-sample]")
+    )
+      throw Error("Permitted Redux contents should be open on first paint");
+    slices().querySelector("[data-slices]").click();
+    if (
       slices().querySelectorAll(".branch").length !== 33 ||
       slices().querySelectorAll("div[data-restricted]").length !== 29 ||
       !slices().textContent.includes("slice32") ||
@@ -284,6 +292,63 @@
       if (!available.includes('"branch-value-' + i + '"'))
         throw Error("Missing value of slice " + i);
     queryState("");
+    stage("checking a large open Redux tree and unchanged refreshes");
+    const largeState = () => ({
+      stores: [
+        {
+          name: "Redux",
+          redux: true,
+          root: {
+            kind: "Object",
+            children: Array.from({ length: 33 }, (_, i) => [
+              "group-" + i,
+              {
+                kind: "Object",
+                children: Array.from({ length: 200 }, (_, j) => [
+                  "item-" + j,
+                  { value: `cell-${i}-${j}` },
+                ]),
+              },
+            ]),
+          },
+        },
+      ],
+    });
+    find('[data-live="refresh"]').click();
+    await liveTree("state", largeState);
+    const big = find(".liveTree");
+    const firstLine = big.querySelector(".branch");
+    if (
+      !firstLine ||
+      !big.textContent.includes("cell-0-0") ||
+      big.querySelectorAll(".branch").length > 192
+    )
+      throw Error("Expected a bounded set of rows from an open Redux tree");
+    find('[data-live="refresh"]').click();
+    await liveTree("state", largeState);
+    if (!firstLine.isConnected) throw Error("Identical data rebuilt the tree");
+    big.scrollTop = big.scrollHeight;
+    big.dispatchEvent(new Event("scroll"));
+    if (
+      !big.textContent.includes("cell-32-199") ||
+      big.querySelectorAll(".branch").length > 192
+    )
+      throw Error("Last Redux values missing after scrolling");
+    queryState("cell-12-197");
+    if (
+      !find(".liveTree").textContent.includes("cell-12-197") ||
+      !slices().textContent.includes("1 / 33")
+    )
+      throw Error("Search missed an offscreen Redux field");
+    queryState("");
+    if (!find(".liveTree").textContent.includes("cell-0-0"))
+      throw Error("Resetting search did not restore the top");
+    slices().querySelector("[data-slices]").click();
+    if (slices().querySelectorAll("[data-sample]").length !== 33)
+      throw Error("Failed to collapse the full tree");
+    slices().querySelector("[data-slices]").click();
+    if (!find(".liveTree").textContent.includes("cell-0-0"))
+      throw Error("Failed to reopen the full tree");
     stage("checking pages, direct array access and return to the full tree");
     const pageData = ({ target }) => {
       const list = {
@@ -379,6 +444,25 @@
         if (find(".liveTree").innerHTML.includes("sienna"))
           throw Error("Replacement value exposed");
         find('[data-live="mask"]').click();
+        stage("checking original storage including line breaks and markup");
+        const raw =
+          '  {"message":"<test> & \\"data\\""}\r\n' +
+          "long ".repeat(440) +
+          "\0end";
+        find('[data-live="refresh"]').click();
+        await liveTree("storage", () => ({
+          stores: [
+            {
+              name: "Snapshot",
+              root: { kind: "Object", children: [["sample", { value: raw }]] },
+            },
+          ],
+        }));
+        if (
+          find(".liveTree code").textContent !== raw ||
+          find(".liveTree test")
+        )
+          throw Error("Storage changed the original text");
         stage("checking existing values, key filters and multiple stores");
         const storageData = ({ target }) => {
           const store = (name, key, value) => ({

@@ -387,6 +387,77 @@ test("paged trees leave other slices and stores readable and preserve every row"
   assert.doesNotMatch(history.join(""), /end-marker/);
 });
 
+test("the first State page of a large dense array avoids a full key scan and never invokes getters", async (t) => {
+  const { agent, read } = preview(t);
+  const list = Array.from({ length: 71000 }, (_, i) => i);
+  let scans = 0,
+    calls = 0;
+  Object.defineProperty(list, 7, {
+    enumerable: true,
+    get() {
+      calls++;
+      return 7;
+    },
+  });
+  const rows = new Proxy(list, {
+    ownKeys(target) {
+      scans++;
+      return Reflect.ownKeys(target);
+    },
+  });
+  agent.redux({ getState: () => ({ rows, tail: "visible" }) });
+  const [store] = (await read("state")).stores;
+  const branch = field(store, "rows");
+  assert.equal(scans, 0);
+  assert.equal(calls, 0);
+  assert.equal(field(store, "rows", "7").value, "[accessor]");
+  assert.equal(field(store, "tail").value, "visible");
+  assert.equal(branch.next, 1024);
+  assert.equal(branch.size, 71000);
+  assert.equal(branch.children.length, 1024);
+  const [last] = (
+    await read("state", { source: "Redux", path: ["rows", "70999"] })
+  ).stores;
+  assert.equal(last.root.value, 70999);
+  assert.equal(scans, 0);
+});
+
+test("State pages preserve sparse arrays, own extra properties and hidden indexes", async (t) => {
+  const { agent, read } = preview(t);
+  const rows = Array.from({ length: 4200 }, (_, i) => i);
+  delete rows[1];
+  delete rows[2048];
+  Object.defineProperty(rows, "13", { enumerable: false });
+  rows.label = "extra";
+  agent.redux({ getState: () => ({ rows }) });
+  let branch = field((await read("state")).stores[0], "rows");
+  const got = [];
+  for (;;) {
+    got.push(...branch.children.map(([k]) => k));
+    if (branch.next == null) break;
+    const response = await read("state", {
+      source: "Redux",
+      path: ["rows"],
+      offset: branch.next,
+    });
+    branch = response.stores[0].root;
+  }
+  assert.deepEqual(got, Object.keys(rows));
+});
+
+test("a State filter can select an array element outside the initial page", async (t) => {
+  const { agent, read } = preview(t, { statePaths: ["Redux.rows.2500.label"] });
+  const rows = Array.from({ length: 3500 }, (_, i) => ({
+    label: "demo-" + i,
+    other: "excluded",
+  }));
+  agent.redux({ getState: () => ({ rows }) });
+  const [store] = (await read("state")).stores;
+  assert.equal(field(store, "rows").children.length, 1);
+  assert.equal(field(store, "rows", "2500", "label").value, "demo-2500");
+  assert.doesNotMatch(JSON.stringify(store), /excluded/);
+});
+
 test("targeted reads recheck ancestors and leaves without touching getters or prototypes", async (t) => {
   let getters = 0,
     denied = 0;

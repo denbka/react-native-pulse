@@ -50,8 +50,7 @@ test("standalone Redux and State agree on available names, search and recording 
     assert.equal((html().match(/data-restricted/g) || []).length, 32);
     assert.match(html(), /· 33</);
     assert.match(html(), /&lt;b>quoted/);
-    assert.doesNotMatch(html(), /<b>quoted|>73<|data-enable="statePaths"/);
-    click({ slices: "0" });
+    assert.doesNotMatch(html(), /<b>quoted|data-enable="statePaths"/);
     assert.match(html(), />73</);
     click({ slices: "0" });
     search("73");
@@ -107,6 +106,10 @@ test("every unrestricted Redux slice has content and a desktop branch filter fol
   }
   for (const locale of ["en", "ru", "de"]) {
     const panel = await mount(locale, result);
+    assert.doesNotMatch(panel.html(), /data-sample|aria-expanded="false"/);
+    assert.equal((panel.html().match(/>available</g) || []).length, 33);
+    assert.equal((panel.html().match(/>false</g) || []).length, 33);
+    panel.click({ slices: "0" });
     assert.equal((panel.html().match(/data-sample/g) || []).length, 33);
     assert.equal((panel.html().match(/field-\d+/g) || []).length, 33);
     assert.match(
@@ -240,6 +243,7 @@ test("collapsed Redux summaries use only the permitted current fields and keep f
     ],
   };
   const panel = await mount("en", data);
+  panel.click({ slices: "0" });
   assert.match(
     panel.html(),
     /meta\[&quot;price.total&quot;\] = 0 · meta.available = false/,
@@ -263,5 +267,36 @@ test("collapsed Redux summaries use only the permitted current fields and keep f
   const old = await mount("en", { ...data, legacy: true });
   assert.doesNotMatch(old.html(), /new-price|hidden-secret|data-sample/);
   const other = await mount("en", data, "storage");
-  assert.doesNotMatch(other.html(), /new-price|hidden-secret|data-sample/);
+  assert.match(other.html(), /new-price/);
+  assert.doesNotMatch(other.html(), /hidden-secret|data-sample/);
 });
+
+for (const view of ["state", "storage"]) {
+  test(
+    view +
+      " keeps the mounted tree on identical responses and updates changed fields",
+    async () => {
+      const children = Array.from({ length: 500 }, (_, i) => [
+        "field" + i,
+        { value: "demo-" + i },
+      ]);
+      const data = {
+        stores: [{ name: "Large", root: { kind: "Object", children } }],
+      };
+      const panel = await mount("en", data, view);
+      const before = panel.paints();
+      await panel.click({ live: "refresh" });
+      assert.equal(panel.paints(), before);
+      children.at(-1)[1].value = "changed";
+      await panel.click({ live: "refresh" });
+      assert.equal(panel.paints(), before + 1);
+      assert.match(panel.html(), /changed/);
+      panel.search("changed");
+      assert.doesNotMatch(panel.html(), /demo-0/);
+      children.at(-1)[1].value = "new";
+      await panel.click({ live: "refresh" });
+      assert.doesNotMatch(panel.html(), />changed</);
+      assert.match(panel.html(), /No matches/);
+    },
+  );
+}

@@ -76,6 +76,19 @@ function property(value, key) {
   return descriptor?.enumerable && "value" in descriptor ? descriptor : null;
 }
 
+// Request one extra index to detect a continuation. A filtered page can
+// depend on much later keys. Offsets count enumerable properties, including
+// sparse arrays and named properties, so use the native key list in those cases.
+function firstIndexes(value) {
+  const keys = [];
+  for (let i = 0; i <= pageSize; i++) {
+    const key = String(i);
+    if (!Object.prototype.propertyIsEnumerable.call(value, key)) return;
+    keys.push(key);
+  }
+  return keys;
+}
+
 function snapshot(
   value,
   { name, decode, original, budget, allow, redux, target },
@@ -152,11 +165,12 @@ function snapshot(
     seen.add(current);
     try {
       const fields = [];
-      let position = 0;
-      for (const key in current) {
-        if (!Object.prototype.hasOwnProperty.call(current, key)) continue;
-        position++;
-        if (root && position <= offset) continue;
+      const start = root ? offset : 0;
+      const firstPage =
+        !start && !allow && (array || bytes) && current.length > pageSize;
+      const keys = (firstPage && firstIndexes(current)) || Object.keys(current);
+      for (let position = start; position < keys.length; position++) {
+        const key = keys[position];
         const next = allow && [...at, key];
         const hidden = allow && !allow(next);
         if (hidden && !(showName && showName(next))) continue;
@@ -168,7 +182,7 @@ function snapshot(
         ) {
           if (!fields.length) return deferred();
           budget.limited = true;
-          node.next = position - 1;
+          node.next = position;
           break;
         }
         budget.left -= cost;
@@ -198,7 +212,8 @@ function snapshot(
           return { value: "[unavailable]" };
         }
       }
-      for (const [i, field] of fields.entries()) {
+      for (let i = 0; i < fields.length; i++) {
+        const field = fields[i];
         const result = root
           ? share(budget, fields.length - i - 1, () => child(field))
           : child(field);

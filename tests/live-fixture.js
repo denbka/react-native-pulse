@@ -62,13 +62,22 @@ async function standalone(t, options = {}, area = "state") {
 
 async function mount(language, data, view = "state") {
   const script = await Promise.all(
-    ["i18n", "entries", "persist", "live"].map((file) =>
+    ["i18n", "entries", "persist", "live-window", "live"].map((file) =>
       readFile("src/ui/" + file + ".js", "utf8"),
     ),
   );
   const events = {};
   const tree = { scrollTop: 0 };
+  let html,
+    paints = 0;
   const node = {
+    get innerHTML() {
+      return html;
+    },
+    set innerHTML(next) {
+      paints++;
+      html = next;
+    },
     querySelector: (s) => (s === ".liveTree" ? tree : null),
     replaceChildren() {},
   };
@@ -94,7 +103,7 @@ async function mount(language, data, view = "state") {
     },
     navigator: { language },
     nativeDebugger: async (action, options) =>
-      typeof data === "function" ? data(options) : data,
+      structuredClone(typeof data === "function" ? await data(options) : data),
     guidance: () => "",
     empty: (s) => s,
     currentDevice: () => device,
@@ -110,6 +119,7 @@ async function mount(language, data, view = "state") {
   await turn();
   return {
     html: () => node.innerHTML,
+    paints: () => paints,
     blur: () => events.blur(),
     change: (dataset, value) => node.onchange({ target: { dataset, value } }),
     submit: (dataset, value, format = "") =>

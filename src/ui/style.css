@@ -1988,6 +1988,9 @@ pre {
   overscroll-behavior: contain;
   overflow-anchor: none;
 }
+.liveTree [data-live-block] {
+  display: flow-root;
+}
 .liveTree section {
   padding: 0 16px 10px;
 }
