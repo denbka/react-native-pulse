@@ -12,7 +12,7 @@ Step through JavaScript in Hermes, find out why a component re-rendered and insp
 
 **Use test data only.** Pulse RN records values without masking passwords, tokens or cookies. Even in light mode, URLs, headers and errors can contain credentials. Review recordings, HAR files and copied cURL commands before sharing them.
 
-**Source preview** · Start this checkout with `cargo run --locked --manifest-path desktop/Cargo.toml`. The project installer and Recording controls require the matching desktop app and agent. Published downloads may predate them.
+**Upgrading to 0.7.0** · Update the desktop app and the agent together, then reload the development build. `start()` now uses Light by default. Choose Inspect or Profile in **Recording** for more detail.
 
 ### Install from the desktop app
 
@@ -24,13 +24,13 @@ Select the same entry again to update the agent or port, or to **Remove agent**.
 
 ### Manual installation
 
-Keep an existing integration. Choose this path for custom startup order, app-owned data restrictions or a framework entry inside `node_modules`. For a source build, install the matching agent from your checkout.
+Use this path for existing integrations, custom startup order, app-owned data restrictions or a framework entry inside `node_modules`.
 
 ```sh
-npm install -D --install-links "/path/to/ReactNativePerformanceInspector/agent"
+npm install -D @madreir/react-native-pulse@0.7.0
 ```
 
-Alternatively, use **Connect app → Standalone** and substitute `./pulse-rn` for the package name below. For published builds, install `npm install -D @madreir/react-native-pulse` and specify `start({ mode: 'light' })` if the version predates these controls.
+Alternatively, use **Connect app → Standalone** and substitute `./pulse-rn` for the package name below.
 
 In the entry file, start it once before registering your root component.
 
@@ -42,7 +42,7 @@ const pulse = __DEV__ ? require('@madreir/react-native-pulse').start() : undefin
 
 The iOS Simulator connects directly. A physical iPhone needs a tunnel to the computer’s loopback interface. On Android, install Android SDK Platform-Tools and start an emulator or enable USB debugging.
 
-In a desktop build from source, choose **Connect app → Check Android devices**. Pick the model and transport number and click **Forward port**. Pulse checks the port shown in the window, keeps existing routes and verifies the result. A ready port only confirms the route. Reload the development app once and wait for **Connected**.
+Choose **Connect app → Check Android devices**. Pick the model and transport number and click **Forward port**. Pulse checks the port shown in the window, keeps existing routes and verifies the result. A ready port only confirms the route. Reload the development app once and wait for **Connected**.
 
 For manual setup on one device, check `adb reverse --list` and, if the default port is free, run `adb reverse --no-rebind tcp:7391 tcp:7391`. Substitute your port if needed. With several devices, use `adb devices -l` and put `-t 3` after `adb` in both commands, replacing `3` with the target transport number. You can use the Hermes debugger without installing the agent.
 

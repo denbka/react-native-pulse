@@ -28,11 +28,11 @@ export const pulse: Agent | undefined = __DEV__
   : undefined
 ```
 
-4. Put `import './inspector'` first in your entry file. On Android, use **Connect app → Check Android devices → Forward port** in the desktop app built from source. For manual setup with ADB, check `adb reverse --list` and run `adb reverse --no-rebind tcp:7391 tcp:7391` if the default port is free. Reload once and choose the device at the top of Pulse RN.
+4. Put `import './inspector'` first in your entry file. On Android, use **Connect app → Check Android devices → Forward port** in Pulse RN 0.7.0 or later. For manual setup with ADB, check `adb reverse --list` and run `adb reverse --no-rebind tcp:7391 tcp:7391` if the default port is free. Reload once and choose the device at the top of Pulse RN.
 
-In a desktop build from source, **Connected** means the agent is reachable. **Events received** means Pulse has data for this session. Use **Recording** next to the correct app and device to set up a source while waiting for the first event.
+**Connected** means the agent is reachable. **Events received** means Pulse has data for this session. Use **Recording** next to the correct app and device to set up a source while waiting for the first event.
 
-Start the agent once. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**.
+Start the agent once. In 0.7.0, `start()` uses Light by default. Update the desktop app and the agent together, then reload your development build. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**.
 
 ## Choose a recording mode
 
