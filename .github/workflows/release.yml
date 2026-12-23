@@ -214,17 +214,16 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat > notes.md <<'EOF'
-          **Connect once and choose what to record in Pulse.** Open **Connect app → Project**, pick your React Native entry file and review the change. Pulse can install, update and remove the development agent. On Android, choose the device and forward the port from the same window.
+          **Pulse RN 0.8.0** opens live values immediately and keeps your place as large trees change.
 
-          **Upgrading from 0.6.1** · Update the desktop app and your agent together. For npm projects run `npm install -D @madreir/react-native-pulse@0.7.0`. For a standalone integration replace its files in **Connect app**. Reload the development build once. Use one agent per app.
+          - **Keychain and Keystore** show the original values supplied by the app’s development wrappers next to their keys. The window hides them when it loses focus. For adapters that list keys only (`browse: true`), select a key to read one entry through the app’s access checks.
+          - **Storage** keeps strings as stored, including spaces, quotes and line breaks. Choose **JSON** to decode a value. MMKV and persistence adapters read pages of up to 128 keys. Filter keys before reading a page.
+          - **State** opens all available Redux slices and shares the snapshot budget across them. Large trees render near the viewport. A missing store now has setup instructions.
+          - **Scrolling** keeps the visible field in place across refreshes and preserves the reading position inside long strings. Timeline keeps both visible pages when responses arrive together.
 
-          - **Recording** · `start()` now defaults to Light. Switch to Inspect or Profile, adjust sources and filters, or copy settings between devices running the same app. The window distinguishes a connected agent from a session with recorded events.
-          - **State** · Inspect Redux slice contents in Light. Expand rows, jump to an array index or narrow the tree in Pulse with a path such as `Redux.cart.**`. Large values load in pages.
-          - **Storage** · Connect an existing MMKV instance or Redux Persist config with `pulse?.persist(mmkv)` or `pulse?.persist(persistConfig)`. Search keys, choose a read type and compare the original saved JSON with the live tree. An app-provided development adapter can list protected entries and read a selected value after the app grants access.
-          - **Performance** · Find slow functions with optional Hermes CPU profiling under **Memory & FPS → JS event loop delays**. Open a sampled call in Debugger or jump to its Timeline interval. Timeline remembers your filters.
-          - **Reconnect** · Pulse keeps the first startup measurement when available, reports missed deliveries and reduces work while disconnected.
+          **Upgrading from 0.7.0** · Update the desktop and agent together. Run `npm install -D @madreir/react-native-pulse@0.8.0` or update your standalone agent in **Connect app**. Reload the development build once.
 
-          **Use development builds and test data only.** Automatic redaction has been removed. URLs, headers, errors, request bodies, recordings and copied cURL commands can include credentials. Review data before sharing it. Live State and Storage snapshots stay out of SQLite and exports. On-screen masking only changes what you see.
+          **Use development builds and test data only.** Check visible values before sharing your screen. Live State and Storage snapshots stay out of SQLite and exports. Recorded URLs, headers, errors, request bodies and copied cURL commands can include credentials.
 
           **Desktop updates** are available under **Inspector → Check for updates**. If your build predates the GitHub account rename, install this release manually once to resume verified updates. Your local recordings stay in place.
 

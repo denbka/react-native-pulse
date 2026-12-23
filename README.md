@@ -12,7 +12,7 @@ Step through JavaScript in Hermes, find out why a component re-rendered and insp
 
 **Use test data only.** Pulse RN records values without masking passwords, tokens or cookies. Even in light mode, URLs, headers and errors can contain credentials. Review recordings, HAR files and copied cURL commands before sharing them.
 
-**Upgrading to 0.7.0** · Update the desktop app and the agent together, then reload the development build. `start()` now uses Light by default. Choose Inspect or Profile in **Recording** for more detail.
+**Upgrading to 0.8.0** · Update Pulse RN and the agent together, then reload the development build once. State opens the available Redux branches. Storage shows the original text by default. Keychain and Keystore show values the app has shared immediately, so check the window before sharing your screen.
 
 ### Install from the desktop app
 
@@ -27,7 +27,7 @@ Select the same entry again to update the agent or port, or to **Remove agent**.
 Use this path for existing integrations, custom startup order, app-owned data restrictions or a framework entry inside `node_modules`.
 
 ```sh
-npm install -D @madreir/react-native-pulse@0.7.0
+npm install -D @madreir/react-native-pulse@0.8.0
 ```
 
 Alternatively, use **Connect app → Standalone** and substitute `./pulse-rn` for the package name below.
@@ -75,8 +75,8 @@ Open **Inspector → Settings → Language** to follow the system or choose Engl
 - [**Inspect network traffic**](https://madreir.github.io/react-native-pulse-site/docs/network/) — search up to 5,000 requests per session. Rust returns short previews for the visible rows and a buffer. Select a request for headers and bodies or export all retained requests to HAR.
 - **Timeline** — use checkboxes to combine requests, errors, state changes, storage operations and render commits in timestamp order. Click a row for details. Scroll through retained Timeline events and render commits continuously. Use the fields below a table to include or hide matching entries. Filter by event type and time, render phase, HTTP method, library or WebSocket direction.
 - **Inspect failures** — show or hide Network, Local JS, Redux, Console, Promise and Native independently. Open an error in Timeline for messages, available stacks and related HTTP responses. To record bodies in Light, enable **HTTP and socket bodies** in Recording and repeat the request with test data.
-- [**Track state**](https://madreir.github.io/react-native-pulse-site/docs/state/) — inspect Redux and Zustand values in any mode. In this development build Redux opens with all permitted fields expanded. Collapse slices to see up to two current values per row. Search includes loaded fields outside the viewport. Use `Redux.cart.**` in Recording for the entire cart slice. **Edit paths** opens an active recording filter. Apps with restricted fields can [share slice names separately](agent/README.md#find-a-redux-slice). Actions appear in Timeline.
-- [**Inspect storage**](https://madreir.github.io/react-native-pulse-site/docs/storage/) — connect an existing MMKV instance with `pulse?.persist(mmkv)` or pass a Redux Persist config with `pulse?.persist(persistConfig)`. In this development build, ordinary values open as stored. Filter keys before reading a page, or choose **JSON** to inspect nested fields. Choose a type for one MMKV key or all matches. [Configure live trees](docs/storage.md).
+- [**Track state**](https://madreir.github.io/react-native-pulse-site/docs/state/) — inspect Redux and Zustand values in any mode. Redux opens with all permitted fields expanded. Collapse slices to see up to two current values per row. Search includes loaded fields outside the viewport. Use `Redux.cart.**` in Recording for the entire cart slice. **Edit paths** opens an active recording filter. Apps with restricted fields can [share slice names separately](agent/README.md#find-a-redux-slice). Actions appear in Timeline.
+- [**Inspect storage**](https://madreir.github.io/react-native-pulse-site/docs/storage/) — connect an existing MMKV instance with `pulse?.persist(mmkv)` or pass a Redux Persist config with `pulse?.persist(persistConfig)`. Ordinary values open as stored. Filter keys before reading a page, or choose **JSON** to inspect nested fields. Choose a type for one MMKV key or all matches. [Configure live trees](docs/storage.md).
 - **Keychain and Keystore** — see original test values as soon as the app reads or writes them through a registered wrapper. To read a previously saved entry, select its key in the [app adapter](docs/storage.md#значения-keychain-и-keystore) list. The system snapshot contains metadata only.
 - [**Automate checks**](https://madreir.github.io/react-native-pulse-site/docs/automation/) — check absolute performance budgets in CI.
 - [**Connect an MCP client**](https://madreir.github.io/react-native-pulse-site/docs/mcp/) — query local recordings from your editor with the Pulse RN MCP server.

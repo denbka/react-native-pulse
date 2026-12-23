@@ -32,7 +32,7 @@ export const pulse: Agent | undefined = __DEV__
 
 **Connected** means the agent is reachable. **Events received** means Pulse has data for this session. Use **Recording** next to the correct app and device to set up a source while waiting for the first event.
 
-Start the agent once. In 0.7.0, `start()` uses Light by default. Update the desktop app and the agent together, then reload your development build. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**.
+Start the agent once. `start()` uses Light by default. Update the desktop app and the agent together, then reload your development build. By default the first event schedules a batch after 75 ms. Use `interval` to tune this delay (minimum 40 ms). Open Timeline to select the event types you want to see. Filters leave recording unchanged. Use either the npm package or the standalone agent from **Connect app**.
 
 ## Choose a recording mode
 
@@ -95,7 +95,7 @@ middleware: (getDefault) => {
 
 Reload the development build. State can now read the store before you dispatch an action. For TanStack Query, call `pulse?.query(queryClient)` once next to the client’s creation.
 
-With `pulse.redux`, **State** lists the slices in the current root reducer. Search by slice name or by a shared field, even when a branch is collapsed. In this development build all available branches open immediately. The desktop renders the visible part of long trees, and search covers the entire loaded page. **Collapse slices** switches to summaries. **Expand slices** reopens the branches. The agent shares the snapshot budget across Redux slices so that one large array leaves room for later slices. Use **Next page** on the list you need or jump directly to an array index. If Pulse filters are active, click **Edit paths**, clear the paths and apply to see everything the app shares.
+With `pulse.redux`, **State** lists the slices in the current root reducer. Search by slice name or by a shared field, even when a branch is collapsed. All available branches open immediately. The desktop renders the visible part of long trees, and search covers the entire loaded page. **Collapse slices** switches to summaries. **Expand slices** reopens the branches. The agent shares the snapshot budget across Redux slices so that one large array leaves room for later slices. Use **Next page** on the list you need or jump directly to an array index. If Pulse filters are active, click **Edit paths**, clear the paths and apply to see everything the app shares.
 
 If you just need the current tree, open **Recording → State**, turn off **Actions in Timeline**, keep **Live state tree** on and apply. The Redux middleware stops reading the store on every action. Redux and Zustand skip comparisons until you enable history again. Automatic errors have a separate switch.
 
@@ -103,7 +103,7 @@ When your app uses `statePaths`, you can separately allow the names of the other
 
 ### Connect MMKV and persistence adapters
 
-Choose the line for your storage. Use the same development build for the SDK and the desktop. Register each ordinary storage instance once. One shared MMKV covers all Redux Persist keys, custom prefixes and ordinary entries in that instance.
+Choose the line for your storage. Update both the SDK and the desktop to 0.8.0. Register each ordinary storage instance once. One shared MMKV covers all Redux Persist keys, custom prefixes and ordinary entries in that instance.
 
 ```ts
 const detach = pulse?.persist(mmkv)
@@ -121,7 +121,7 @@ pulse?.persist(cache, {
 
 Open **Storage**. Choose an instance and use **Search all keys** to filter before reading up to 128 values per page. Values are always visible in this view. The search below the tree covers visible keys and values on this page. `persist` never wraps methods or adds events to Timeline. Call `detach?.()` to unregister.
 
-In this development build **Auto** keeps strings exactly as stored, including spaces, quotes and nested JSON. Choose **JSON** on a key or group to inspect the decoded tree and Redux Persist fields. **Next page** continues a long string. JSON decoding requires an updated agent and desktop. To force a particular reader, choose **Stored text** for MMKV or **Original value** for a generic adapter. For MMKV you can also request **Number**, **Boolean** or **Bytes** for one key. Only the methods offered by the instance appear. MMKV may return identical data for empty text and `false`. Pulse shows both possibilities. Choose the type used by your app to write the value. **Back** restores your key filter.
+**Auto** keeps strings exactly as stored, including spaces, quotes and nested JSON. Choose **JSON** on a key or group to inspect the decoded tree and Redux Persist fields. **Next page** continues a long string. JSON decoding requires an updated agent and desktop. To force a particular reader, choose **Stored text** for MMKV or **Original value** for a generic adapter. For MMKV you can also request **Number**, **Boolean** or **Bytes** for one key. Only the methods offered by the instance appear. MMKV may return identical data for empty text and `false`. Pulse shows both possibilities. Choose the type used by your app to write the value. **Back** restores your key filter.
 
 To read a group, type part of a key such as `price.` into **Search all keys**, choose **Number** beside the field and press **Filter**. This reads matching keys with the chosen method on each page. An empty field applies the choice to the whole instance. **Auto** is a best effort. MMKV can return a short string for a number or a number for text. Select the type you wrote when comparing values.
 
