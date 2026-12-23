@@ -2,7 +2,7 @@
 
 В локальной сборке доступна [установка из окна Pulse](docs/portable.md#подключение-из-окна-pulse) или [один вызов вручную](README.md#connect-a-react-native-app). Режим, источники и фильтры меняются в окне Pulse. Используйте вместе агент и окно из этого дерева. Настройки доступа по-прежнему задаёт приложение.
 
-[Значения Keychain и Keystore](reports/product-loop-g003-i004.md) · [MMKV и подключение персиста](reports/product-loop-g003-i003.md) · [Большие значения](reports/product-loop-g003-i002.md) · [Содержимое Redux и Query](reports/product-loop-g003-i001.md) · [Слайсы Redux](reports/product-loop-g002-i006.md) · [Возврат связи](reports/product-loop-g002-i005.md) · [Настройки другого устройства](reports/product-loop-g002-i004.md) · [Первая запись](reports/product-loop-g002-i003.md) · [Подключение Android](reports/product-loop-g002-i002.md) · [Установка и проверка на Hermes](reports/product-loop-g002-i001.md) · [Первый цикл из шести итераций](reports/product-loop-g001-i006.md) · [Решения по функциям](research/features.md) · [Метрики](METRICS.md) · [Перед выпуском](BACKLOG.md)
+[Типы MMKV](reports/product-loop-g003-i005.md) · [Значения Keychain и Keystore](reports/product-loop-g003-i004.md) · [MMKV и подключение персиста](reports/product-loop-g003-i003.md) · [Большие значения](reports/product-loop-g003-i002.md) · [Содержимое Redux и Query](reports/product-loop-g003-i001.md) · [Слайсы Redux](reports/product-loop-g002-i006.md) · [Возврат связи](reports/product-loop-g002-i005.md) · [Настройки другого устройства](reports/product-loop-g002-i004.md) · [Первая запись](reports/product-loop-g002-i003.md) · [Подключение Android](reports/product-loop-g002-i002.md) · [Установка и проверка на Hermes](reports/product-loop-g002-i001.md) · [Первый цикл из шести итераций](reports/product-loop-g001-i006.md) · [Решения по функциям](research/features.md) · [Метрики](METRICS.md) · [Перед выпуском](BACKLOG.md)
 
 Контекст и этапы хранятся в [отчётах](reports/). Локальный журнал `.product-loop/state.json` исключён из Git. В чистой копии сверить последнюю запись с кодом и локальными проверками. Публикация в этот цикл не входит.
 
@@ -12,8 +12,8 @@
 - **Цель** — Показывать разработчику содержимое всех слайсов Redux и ключи со значениями подключённых хранилищ в дев-сборке. Убрать фильтры из приложения, дать управление из Pulse, подключать разные MMKV и произвольные адаптеры сохранения без собственного кода обхода.
 - **Статус** — active
 - **Узел** — Исследование рынка и проблем
-- **Итераций начато** — 4
+- **Итераций начато** — 5
 - **Следующий шаг** — Проверить потребности, источники и актуальные проблемы
 - **Последний переход** — Масштабирование → Исследование рынка и проблем
-- **Последние тесты** — npm run test:storage, test:ui, typecheck, выборочные проверки agent, live-state, capture, WebKit --smoke-test и три варианта npm test сайта. У потребителя ESLint, целевой Jest, сравнение yarn tsc и четыре сборки Metro.
+- **Последние тесты** — npm run test:storage, test:ui, typecheck, нативный WebKit и Hermes с пресетом RN
 <!-- product-loop:end -->

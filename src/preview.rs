@@ -42,6 +42,8 @@ pub struct PreviewTarget {
     pub key_filter: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listing: Option<u64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub format: String,
 }
 
 impl PreviewTarget {
@@ -55,7 +57,15 @@ impl PreviewTarget {
                     && self.key_filter.is_empty()
             }
         };
+        let formatted = self.format.is_empty()
+            || (area == "storage"
+                && self.path.len() == 1
+                && matches!(
+                    self.format.as_str(),
+                    "raw" | "string" | "number" | "boolean" | "bytes"
+                ));
         selected
+            && formatted
             && self.key_filter.encode_utf16().count() <= 256
             && self.path.len() <= 128
             && self.source.len() + self.path.iter().map(String::len).sum::<usize>() <= 16 * 1024
@@ -288,6 +298,7 @@ mod tests {
             offset: 1024,
             key_filter: String::new(),
             listing: None,
+            format: String::new(),
         };
         let worker = targeted(&bridge, "state", vec![], Some(target.clone()));
         let mut heartbeat = json!({});
@@ -335,6 +346,36 @@ mod tests {
         )
         .unwrap()
         .valid("storage"));
+    }
+
+    #[test]
+    fn read_formats_are_scoped_to_one_persisted_value() {
+        for format in ["raw", "string", "number", "boolean", "bytes"] {
+            let target: PreviewTarget = serde_json::from_value(
+                json!({"source":"Preferences","path":["entry.1"],"format":format}),
+            )
+            .unwrap();
+            assert!(target.valid("storage"));
+            assert!(!target.valid("keychain"));
+            assert!(!target.valid("keystore"));
+            assert!(!target.valid("state"));
+            assert!(!PreviewTarget {
+                path: vec![],
+                ..target.clone()
+            }
+            .valid("storage"));
+            assert!(!PreviewTarget {
+                listing: Some(1),
+                ..target.clone()
+            }
+            .valid("storage"));
+            assert_eq!(serde_json::to_value(target).unwrap()["format"], format);
+        }
+        let other: PreviewTarget = serde_json::from_value(
+            json!({"source":"Preferences","path":["entry.1"],"format":"other"}),
+        )
+        .unwrap();
+        assert!(!other.valid("storage"));
     }
 
     #[test]

@@ -35,6 +35,12 @@ function share(parent, remaining, fn) {
 function validTarget(target) {
   return (
     typeof target?.source === "string" &&
+    (target.format == null ||
+      (["raw", "string", "number", "boolean", "bytes"].includes(
+        target.format,
+      ) &&
+        target.path?.length === 1 &&
+        target.listing == null)) &&
     (target.listing == null ||
       (Number.isSafeInteger(target.listing) &&
         target.listing > 0 &&
@@ -129,8 +135,13 @@ function snapshot(value, { name, storage, budget, allow, redux, target }) {
     if (seen.has(current)) return { value: "[circular]" };
     if (seen.size >= maxDepth) return deferred("[depth limit]");
     const array = Array.isArray(current);
-    const node = { kind: array ? "Array" : "Object", children: [] };
-    if (array) node.size = current.length;
+    const bytes =
+      typeof Uint8Array !== "undefined" && current instanceof Uint8Array;
+    const node = {
+      kind: bytes ? "Bytes" : array ? "Array" : "Object",
+      children: [],
+    };
+    if (array || bytes) node.size = current.length;
     const showName = root && redux?.allowSliceName;
     seen.add(current);
     try {

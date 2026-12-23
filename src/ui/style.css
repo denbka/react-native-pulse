@@ -2011,6 +2011,22 @@ pre {
 .sliceHeader button {
   margin-left: auto;
 }
+.liveTree .entryLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+.liveTree [data-format] {
+  margin: 3px 0;
+  max-width: min(32vw, 155px);
+  font-size: 12px;
+  padding: 3px 5px;
+  color: var(--soft);
+}
+.liveTree .entryLine .branch {
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+}
 .liveTree .branch {
   display: grid;
   grid-template-columns: minmax(155px, 36%) 1fr;

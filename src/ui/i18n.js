@@ -2,6 +2,18 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Original value": ["Исходное значение", "Originalwert"],
+  "Stored text": ["Исходный текст", "Gespeicherter Text"],
+  Number: ["Число", "Zahl"],
+  Boolean: ["Логическое", "Wahrheitswert"],
+  Bytes: ["Байты", "Bytes"],
+  Auto: ["Авто", "Auto"],
+  "Read as": ["Прочитать как", "Lesen als"],
+  "MMKV returns the same data for false and empty text. Choose a type to read this key.":
+    [
+      "MMKV возвращает одинаковые данные для false и пустой строки. Выберите тип для чтения этого ключа.",
+      "MMKV liefert für false und leeren Text dieselben Daten. Wähle einen Typ für diesen Schlüssel.",
+    ],
   "Choose a key to read its value. Refresh reloads the key list.": [
     "Выберите ключ, чтобы увидеть значение. Кнопка «Обновить» заново загрузит список ключей.",
     "Wähle einen Schlüssel, um seinen Wert zu lesen. „Aktualisieren“ lädt die Schlüsselliste neu.",

@@ -318,12 +318,24 @@
           const store = (name, key, value) => ({
             name,
             persist: true,
+            formats: ["string", "number", "boolean", "bytes"],
             root: { kind: "Object", size: 1, children: [[key, { value }]] },
           });
           const a = store("MMKV", "persist:demo", "first-demo");
           const b = store("MMKV · More", "tag.example", "second-demo");
           if (!target) return { stores: [a, b] };
           if (target.source === b.name) return { targeted: true, stores: [b] };
+          if (target.format) {
+            if (
+              target.source !== a.name ||
+              target.path?.length !== 1 ||
+              target.path[0] !== "test.250" ||
+              !["string", "number"].includes(target.format)
+            )
+              throw Error("Wrong typed read");
+            a.root = { value: target.format === "string" ? '{"demo":42}' : 42 };
+            return { targeted: true, stores: [a] };
+          }
           if (target.source !== a.name || target.keyFilter !== "test.250")
             throw Error("Storage filtering request");
           return {
@@ -351,6 +363,25 @@
           find(".liveTree").textContent.includes("second-demo")
         )
           throw Error("Key filter crossed libraries");
+        stage("checking original text and typed MMKV reads");
+        for (const [type, expected] of [
+          ["string", '{"demo":42}'],
+          ["number", "42"],
+        ]) {
+          const field = find(".liveTree [data-format]");
+          field.value = type;
+          field.dispatchEvent(new Event("change", { bubbles: true }));
+          await liveTree(area, storageData);
+          if (
+            find(".liveTree .branch code").textContent !== expected ||
+            find(".liveTree [data-format]").value !== type
+          )
+            throw Error("Typed MMKV value missing");
+        }
+        find('[data-live="back"]').click();
+        await liveTree(area, storageData);
+        if (find(".liveKeys input").value !== "test.250")
+          throw Error("Typed read lost the key filter");
         const choose = (value) => {
           const field = find("[data-live-store]");
           field.value = value;

@@ -110,6 +110,8 @@ pulse?.persist(cache, {
 
 Open **Storage**. Choose an instance and use **Search all keys** to filter before reading up to 128 values per page. Values are visible by default. **Hide values** masks them on screen. The search below the tree covers visible keys and values on this page. `persist` never wraps methods or adds events to Timeline. Call `detach?.()` to unregister.
 
+**Auto** expands JSON and Redux Persist fields. To compare the stored text with the tree, choose **Stored text** for MMKV or **Original value** for a generic adapter. For MMKV you can also request **Number**, **Boolean** or **Bytes** for one key. Only the methods offered by the instance appear. MMKV may return identical data for empty text and `false`. Pulse shows both possibilities. Choose the type used by your app to write the value. **Back** restores your key filter.
+
 A Redux Persist config uses `storage`, `key` and `keyPrefix` (default `persist:`). A Zustand persist config uses `storage` and `name`. Adapters may return promises. If the store cannot list its keys, pass a config or `keys`. For a custom encoding, supply `read`. Use a secure adapter for protected storage.
 
 ### Inspect storage values

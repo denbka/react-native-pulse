@@ -154,3 +154,80 @@ for (const area of ["keychain", "keystore"])
       }
     },
   );
+
+test("MMKV read formats apply to one key, preserve paging and restore the filtered list", async (t) => {
+  const { agent, read } = await standalone(t, {}, "storage");
+  const key = 'flag.<"1">';
+  const raw = '{"test":"<demo>"}';
+  const text = raw + " ".repeat(66000);
+  agent.persist({
+    getAllKeys: () => [key, "other"],
+    getString: (name) => (name === key ? "" : text),
+    getBoolean: () => false,
+    getNumber: () => undefined,
+  });
+  const first = await read();
+  const data = {};
+  for (const [mode, name, offset = 0] of [
+    ["boolean", key],
+    ["number", key],
+    ["string", "other"],
+    ["string", "other", 65536],
+  ]) {
+    data[mode + offset] = await read([], {
+      source: "MMKV",
+      path: [name],
+      format: mode,
+      offset,
+    });
+  }
+  for (const locale of ["en", "ru", "de"]) {
+    const requests = [];
+    const ui = await mount(
+      locale,
+      ({ target }) => {
+        if (!target) return first;
+        requests.push(JSON.parse(JSON.stringify(target)));
+        return data[target.format + target.offset];
+      },
+      "storage",
+    );
+    assert.match(ui.html(), /data-format="0"/);
+    assert.match(ui.html(), /&quot;&quot; .*false/);
+    assert.doesNotMatch(ui.html(), /<"1">|<demo>/);
+    ui.click({ live: "mask" });
+    assert.doesNotMatch(ui.html(), /&quot;&quot; .*false/);
+    ui.click({ live: "mask" });
+    ui.search("flag");
+    ui.change({ format: "0" }, "number");
+    await turn();
+    assert.deepEqual(requests.at(-1), {
+      source: "MMKV",
+      path: [key],
+      format: "number",
+      offset: 0,
+    });
+    assert.match(ui.html(), /data-format="0"/);
+    ui.change({ format: "0" }, "boolean");
+    await turn();
+    assert.match(ui.html(), /<code>false<\/code>/);
+    ui.click({ live: "back" });
+    await turn();
+    assert.match(ui.html(), /value="flag"/);
+    assert.doesNotMatch(ui.html(), /&lt;demo/);
+    ui.search("");
+    ui.change({ format: "1" }, "string");
+    await turn();
+    assert.match(ui.html(), /&lt;demo/);
+    assert.doesNotMatch(ui.html(), /<demo>|\\&quot;test/);
+    ui.click({ page: "0" });
+    await turn();
+    assert.deepEqual(requests.at(-1), {
+      source: "MMKV",
+      path: ["other"],
+      format: "string",
+      offset: 65536,
+    });
+    assert.doesNotMatch(ui.html(), /demo/);
+  }
+});

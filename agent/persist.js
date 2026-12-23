@@ -49,16 +49,25 @@ function listKeys(store, keys) {
 }
 
 function getters(store, custom) {
-  if (custom) return [custom];
   const single =
+    custom ||
     method(store, "getItem") ||
     method(store, "getItemAsync") ||
     method(store, "getItemSync");
-  return single
-    ? [single]
-    : ["getString", "getNumber", "getBoolean", "getBuffer", "get"]
-        .map((k) => method(store, k))
-        .filter(Boolean);
+  if (single) return new Map([["raw", single]]);
+  const typed = new Map();
+  for (const [type, key] of [
+    ["string", "getString"],
+    ["number", "getNumber"],
+    ["boolean", "getBoolean"],
+    ["bytes", "getBuffer"],
+  ]) {
+    const get = method(store, key);
+    if (get) typed.set(type, get);
+  }
+  const fallback = method(store, "get");
+  if (fallback) typed.set("raw", fallback);
+  return typed;
 }
 
 function adapter(input, options) {
@@ -77,20 +86,37 @@ function adapter(input, options) {
   const methods = getters(store, options.read);
   const name = options.name || sourceName(store, config);
 
-  async function readKey(key) {
-    for (const get of methods) {
+  const formats = methods.size ? [...methods.keys()] : ["raw"];
+  async function readKey(key, ambiguous) {
+    // Native MMKV can return "" for stored doubles and for false. Prefer a
+    // valid number in that case, and let the user resolve false vs empty text.
+    let empty = false;
+    for (const [type, get] of methods) {
+      if (empty && (type === "bytes" || type === "raw")) break;
       try {
         const value = await get(key);
+        if (type === "string" && value === "") {
+          empty = true;
+          continue;
+        }
+        if (empty && type === "boolean" && value === false) {
+          ambiguous.add(key);
+          return "";
+        }
         if (value !== undefined) return value;
       } catch {
-        // A typed MMKV reader can reject a key of another type.
-        if (methods.length === 1) return "[unavailable]";
+        if (methods.size === 1) return "[unavailable]";
       }
     }
-    return config ? undefined : "[unavailable]";
+    return empty ? "" : config ? undefined : "[unavailable]";
   }
 
-  async function values(keys) {
+  async function values(keys, format, ambiguous) {
+    if (format && methods.has(format)) {
+      const value = await methods.get(format)(keys[0]);
+      if (value === undefined) throw Error("Unavailable");
+      return [value];
+    }
     if (getMany) {
       try {
         const result = new Map(await getMany(keys));
@@ -98,33 +124,41 @@ function adapter(input, options) {
           result.has(k) ? result.get(k) : "[unavailable]",
         );
       } catch {
-        if (!methods.length) throw Error("Storage unavailable");
+        if (!methods.size) throw Error("Storage unavailable");
       }
     }
-    return Promise.all(keys.map(readKey));
+    return Promise.all(keys.map((k) => readKey(k, ambiguous)));
   }
 
   async function read(target, active) {
-    if (!list || (!methods.length && !getMany))
+    const format = target?.format;
+    if (format && (!formats.includes(format) || target.path.length !== 1))
+      return;
+    if (!list || (!methods.size && !getMany))
       throw Error("Storage adapter needs keys and a reader");
     const result = await list();
     if (!active()) return;
     const { page, start, total } = keyPage(result, target);
-    const entries = page.length ? await values(page) : [];
+    const ambiguous = new Set();
+    const entries = page.length ? await values(page, format, ambiguous) : [];
     if (!active()) return;
     const value = Object.create(null);
     for (const [i, key] of page.entries()) {
       if (config && entries[i] == null) continue;
-      value[key] = unpack(entries[i], isRedux || key.startsWith("persist:"));
+      value[key] = unpack(
+        entries[i],
+        !format && (isRedux || key.startsWith("persist:")),
+      );
     }
     return {
       value,
+      ambiguous,
       start,
       total: config ? Object.keys(value).length : total,
     };
   }
 
-  return { persist: true, name, read };
+  return { persist: true, name, formats, read };
 }
 
 module.exports = adapter;

@@ -282,3 +282,148 @@ test("unregistering a pending persist reader prevents any follow-up reads", asyn
   assert.equal(calls, 0);
   assert.deepEqual((await read("storage")).stores, []);
 });
+
+test("MMKV native readers can agree on the wrong representation. The inspector offers explicit types", async (t) => {
+  const { agent, read } = preview(t);
+  const calls = [];
+  const data = {
+    empty: ["", undefined, false],
+    false: ["", undefined, false],
+    true: [undefined, undefined, true],
+    zero: ["", 0, false],
+    quantity: ["", 42, false],
+    json: ['{"count":0}', 6.97844e252, true],
+    digits: ["1234567", 9.958e-43, true],
+    bytes: [
+      "\x00\ufffd\x01\x02",
+      undefined,
+      true,
+      new Uint8Array([0, 255, 1, 2]).buffer,
+    ],
+  };
+  const getter = (index) => (key) => {
+    calls.push([index, key]);
+    return data[key][index];
+  };
+  agent.persist({
+    getAllKeys: () => Object.keys(data),
+    getString: getter(0),
+    getNumber: getter(1),
+    getBoolean: getter(2),
+    getBuffer: getter(3),
+  });
+  const [mmkv] = (await read("storage")).stores;
+  assert.equal(field(mmkv, "quantity").value, 42);
+  assert.equal(field(mmkv, "zero").value, 0);
+  assert.equal(field(mmkv, "true").value, true);
+  assert.equal(field(mmkv, "digits").value, "1234567");
+  assert.equal(field(mmkv, "json", "count").value, 0);
+  for (const key of ["empty", "false"])
+    assert.equal(field(mmkv, key).ambiguous, true);
+  assert.deepEqual(mmkv.formats, ["string", "number", "boolean", "bytes"]);
+  const view = async (key, format) =>
+    (await read("storage", { source: "MMKV", path: [key], format })).stores[0];
+  calls.length = 0;
+  assert.equal((await view("empty", "string")).root.value, "");
+  assert.equal((await view("false", "boolean")).root.value, false);
+  assert.equal((await view("zero", "number")).root.value, 0);
+  assert.equal((await view("json", "string")).root.value, data.json[0]);
+  assert.equal(field(await view("bytes", "bytes"), "1").value, 255);
+  assert.deepEqual(calls, [
+    [0, "empty"],
+    [2, "false"],
+    [1, "zero"],
+    [0, "json"],
+    [3, "bytes"],
+  ]);
+  assert.equal(await view("json", "delete"), undefined);
+  assert.equal(await view("json", "constructor"), undefined);
+  assert.equal(await view("json", "raw"), undefined);
+  assert.equal(calls.length, 5);
+});
+
+test("original storage text and its decoded Redux Persist fields are both accessible", async (t) => {
+  const { agent, read } = preview(t);
+  const text = JSON.stringify({ name: '"dark"', count: "3" });
+  agent.persist(
+    { storage: { getItem: async () => text }, key: "theme" },
+    { name: "Preferences" },
+  );
+  const [s] = (await read("storage")).stores;
+  assert.deepEqual(s.formats, ["raw"]);
+  assert.equal(field(s, "persist:theme", "name").value, "dark");
+  const raw = { source: "Preferences", path: ["persist:theme"], format: "raw" };
+  assert.equal((await read("storage", raw)).stores[0].root.value, text);
+  assert.deepEqual(
+    (await read("storage", { ...raw, path: ["persist:theme", "count"] }))
+      .stores,
+    [],
+  );
+});
+
+test("typed reads keep the chosen encoding while paging and after a key disappears", async (t) => {
+  const { agent, read } = preview(t);
+  const bytes = Uint8Array.from({ length: 2423 }, (_, i) => (i * 3) % 256);
+  const raw = JSON.stringify({ text: "🌊".repeat(73000) });
+  let active = true;
+  let reads = 0;
+  agent.persist({
+    getAllKeys: () => (active ? ["key"] : []),
+    getString: () => {
+      reads++;
+      return raw;
+    },
+    getBuffer: () => {
+      reads++;
+      return bytes.buffer;
+    },
+  });
+  const page = async (format, offset) => {
+    const { stores } = await read("storage", {
+      source: "MMKV",
+      path: ["key"],
+      format,
+      offset,
+    });
+    return stores[0]?.root;
+  };
+  let output = "",
+    pos = 0;
+  do {
+    const node = await page("string", pos);
+    assert.ok(!/[\ud800-\udbff]$/.test(node.value));
+    output += node.value;
+    pos = node.next;
+  } while (pos);
+  assert.equal(output, raw);
+  const parts = [];
+  do {
+    const node = await page("bytes", pos || 0);
+    assert.equal(node.kind, "Bytes");
+    for (const [key, child] of node.children) {
+      assert.equal(Number(key), parts.length);
+      parts.push(child.value);
+    }
+    pos = node.next;
+  } while (pos);
+  assert.deepEqual(parts, [...bytes]);
+  const count = reads;
+  active = false;
+  assert.equal(await page("bytes", 0), undefined);
+  assert.equal(reads, count);
+  assert.doesNotMatch(JSON.stringify((await read("storage")).stores), /🌊/);
+});
+
+test("mixed adapters keep their generic getter when typed methods have no value", async (t) => {
+  const { agent, read } = preview(t);
+  agent.persist({
+    getAllKeys: () => ["text", "object"],
+    getString: (key) => (key === "text" ? "example" : undefined),
+    get: (key) => (key === "object" ? { count: 7 } : undefined),
+  });
+  const [store] = (await read("storage")).stores;
+  assert.equal(field(store, "text").value, "example");
+  assert.ok(field(store, "object").children);
+  assert.equal(field(store, "object", "count").value, 7);
+  assert.deepEqual(store.formats, ["string", "raw"]);
+});

@@ -60,14 +60,15 @@ const previewPanel = (() => {
       ? tr("Waiting for a connected store.")
       : tr("Connect MMKV or a persistence adapter to browse saved entries.");
   }
-  function navigate(a, target, root = false) {
+  function navigate(a, target, root = false, replace = false) {
     // Keep only addresses and the view position. Fetch fresh data on return.
     if (target) {
-      a.stack.push({
-        target: a.target,
-        query: a.query,
-        scroll: a.node.querySelector(".liveTree")?.scrollTop,
-      });
+      if (!replace)
+        a.stack.push({
+          target: a.target,
+          query: a.query,
+          scroll: a.node.querySelector(".liveTree")?.scrollTop,
+        });
       a.target = target;
       a.query = "";
       a.restore = 0;
@@ -110,6 +111,29 @@ const previewPanel = (() => {
     if (index < 0) return "";
     return `<form class="liveKeys" data-find="${index}"><input type="text" maxlength="256" placeholder="${tr("Search all keys")}" aria-label="${tr("Search all keys")} · ${esc(name)}" value="${esc(a.target?.keyFilter || "")}"><button type="submit" class="link">${tr("Filter")}</button></form>`;
   }
+  function readAs(a, store, key, focused = false) {
+    if (
+      a.view !== "storage" ||
+      !store?.persist ||
+      !Array.isArray(store.formats)
+    )
+      return "";
+    const labels = {
+      raw: tr("Original value"),
+      string: tr("Stored text"),
+      number: tr("Number"),
+      boolean: tr("Boolean"),
+      bytes: tr("Bytes"),
+    };
+    const types = Object.keys(labels).filter((type) =>
+      store.formats.includes(type),
+    );
+    if (!types.length) return "";
+    const index =
+      a.formats.push({ source: store.name, key, types, focused }) - 1;
+    const label = tr("Read as") + " · " + esc(key);
+    return `<select data-format="${index}" title="${label}" aria-label="${label}"><option value="">${tr("Auto")}</option>${types.map((type) => `<option value="${type}" ${focused && a.target.format === type ? "selected" : ""}>${labels[type]}</option>`).join("")}</select>`;
+  }
   function paint() {
     const a = active;
     if (!a) return;
@@ -117,6 +141,7 @@ const previewPanel = (() => {
     const storage = a.view !== "state";
     const stores = a.data?.stores || [];
     a.entries = [];
+    a.formats = [];
     if (storage && !a.target && a.data)
       a.sources = a.data.legacy ? [] : stores.map((s) => s.name);
     const plain = new Set(
@@ -140,6 +165,9 @@ const previewPanel = (() => {
           source,
           path: keys,
           offset: entry.next || 0,
+          ...(keys.length === 1 && a.target?.format
+            ? { format: a.target.format }
+            : {}),
           ...(a.target?.keyFilter ? { keyFilter: a.target.keyFilter } : {}),
         }) - 1;
       if (entry.deferred)
@@ -152,7 +180,7 @@ const previewPanel = (() => {
     }
     const leaves = [],
       sliceGroups = [];
-    function tree(entry, path, depth = 0, parentMatch = false) {
+    function tree(entry, path, depth = 0, parentMatch = false, store = null) {
       if (!entry) return "";
       const key = path.at(-1),
         id = JSON.stringify(path);
@@ -169,7 +197,14 @@ const previewPanel = (() => {
           ? entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
           : masked && !shown
             ? "********"
-            : JSON.stringify(entry.value);
+            : entry.ambiguous
+              ? '"" / false'
+              : a.target?.format &&
+                  path.length === 2 &&
+                  typeof entry.value === "string" &&
+                  entry.value.length
+                ? entry.value
+                : JSON.stringify(entry.value);
       const matches =
         searching && (parentMatch || String(key).toLowerCase().includes(query));
       const children =
@@ -185,9 +220,14 @@ const previewPanel = (() => {
         !(key + " " + value).toLowerCase().includes(query)
       )
         return "";
-      if (entry.deferred && !restricted) return page(entry, path, depth);
+      const selector = readAs(a, store, key);
+      const line = (row) =>
+        selector ? `<div class="entryLine">${row}${selector}</div>` : row;
+      if (entry.deferred && !restricted) return line(page(entry, path, depth));
       const tag = leaf && !masked ? "div" : "button";
       let attrs = restricted ? "data-restricted" : "";
+      if (entry.ambiguous && !masked)
+        attrs = `title="${tr("MMKV returns the same data for false and empty text. Choose a type to read this key.")}"`;
       if (masked) {
         if (shown) revealed.set(id, entry.value);
         const index = leaves.push({ id, value: entry.value }) - 1;
@@ -195,7 +235,8 @@ const previewPanel = (() => {
       } else if (!leaf) {
         attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
       }
-      return `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>${open ? page(entry, path, depth) + children : ""}`;
+      const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>`;
+      return line(row) + (open ? page(entry, path, depth) + children : "");
     }
     const rows = stores
       .map((s) => {
@@ -221,10 +262,14 @@ const previewPanel = (() => {
         }
         const fields = root?.children
           ?.map(([k, v]) =>
-            browse ? entries.row(a, s, k) : tree(v, [...path, k]),
+            browse
+              ? entries.row(a, s, k)
+              : tree(v, [...path, k], 0, false, persistent ? s : null),
           )
           .filter(Boolean);
         let heading = `<h3>${esc(s.name)}</h3>`;
+        if (path.length === 2 && plain.has(s.name))
+          heading = `<div class="sliceHeader">${heading}${readAs(a, s, path[1], true)}</div>`;
         if (slices) {
           const count = query
             ? fields.length + " / " + slices.length
@@ -388,13 +433,20 @@ const previewPanel = (() => {
         }
       };
       node.onchange = (e) => {
-        if (
-          e.target.dataset.liveStore == null ||
-          !active ||
-          active.node !== node ||
-          !allowed()
-        )
-          return;
+        if (!active || active.node !== node || !allowed()) return;
+        if (e.target.dataset.format != null) {
+          const choice = active.formats[e.target.dataset.format];
+          const format = e.target.value;
+          if (!choice || (format && !choice.types.includes(format))) return;
+          const target = {
+            source: choice.source,
+            path: [choice.key],
+            offset: 0,
+          };
+          if (format) target.format = format;
+          return navigate(active, target, false, choice.focused);
+        }
+        if (e.target.dataset.liveStore == null) return;
         if (!e.target.value) return navigate(active, null, true);
         const source = active.sources[e.target.value];
         if (source) navigate(active, { source, path: [], offset: 0 });
@@ -492,7 +544,7 @@ const previewPanel = (() => {
       !a.selected &&
       !a.data?.stores.some((s) => s.browse) &&
       !a.node.querySelector(
-        ".liveMore input:focus, .liveKeys input:focus, [data-live-store]:focus",
+        ".liveMore input:focus, .liveKeys input:focus, [data-live-store]:focus, [data-format]:focus",
       ) &&
       !a.data?.off &&
       polling &&

@@ -108,9 +108,14 @@ module.exports = function previews(
       }
       const { persist, browse } = source.reader;
       if (target?.listing != null && !browse) continue;
+      if (target?.format && !persist) continue;
       let timer,
         expired = false;
       const item = { name: source.name };
+      if (persist) {
+        item.persist = true;
+        item.formats = source.reader.formats;
+      }
       const active = () =>
         !expired && !isStopped() && serial === current && !!source.reader;
       try {
@@ -140,7 +145,6 @@ module.exports = function previews(
         }
         const value = page ? page.value : response;
         const listing = page && !target?.path.length;
-        if (persist) item.persist = true;
         if (
           source.reader.adapter === "redux" &&
           !target?.path.length &&
@@ -152,7 +156,7 @@ module.exports = function previews(
         item.root = share(budget, readers.length - index - 1, () =>
           snapshot(value, {
             name: source.name,
-            storage: area !== "state" && !browse,
+            storage: area !== "state" && !browse && !target?.format,
             budget,
             target: listing ? null : target,
             allow: area === "state" && options.allowStatePath,
@@ -160,6 +164,16 @@ module.exports = function previews(
           }),
         );
         if (!item.root) continue;
+        if (page?.ambiguous?.size) {
+          if (listing) {
+            for (const [key, node] of item.root.children || [])
+              if (page.ambiguous.has(key)) node.ambiguous = true;
+          } else if (
+            target.path.length === 1 &&
+            page.ambiguous.has(target.path[0])
+          )
+            item.root.ambiguous = true;
+        }
         if (listing) {
           item.root.size = page.total;
           const next =
