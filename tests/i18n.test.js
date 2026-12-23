@@ -169,6 +169,7 @@ test("All translations keep their placeholders. Unknown locales and saved prefer
     "cpu",
     "virtual",
     "debugger",
+    "entries",
     "live",
     "capture",
     "integrations",

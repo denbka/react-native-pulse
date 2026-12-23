@@ -367,6 +367,61 @@
         await liveTree(area, storageData);
         if (find(".liveTree").querySelectorAll("section").length !== 2)
           throw Error("Could not clear storage filter");
+      } else {
+        stage("checking manual " + area + " entry reads");
+        let listing;
+        const secureData = ({ target, ticket }) => {
+          const store = { name: "App", browse: true };
+          if (!target) {
+            listing = ticket;
+            return {
+              stores: [
+                {
+                  ...store,
+                  listing,
+                  root: {
+                    kind: "Object",
+                    size: 2,
+                    children: [
+                      ["demo.a", { value: null }],
+                      ["demo.b", { value: null }],
+                    ],
+                  },
+                },
+              ],
+            };
+          }
+          if (
+            target.source !== store.name ||
+            target.listing !== listing ||
+            target.path?.length !== 1 ||
+            target.path[0] !== "demo.b"
+          )
+            throw Error("Wrong protected selection");
+          return {
+            targeted: true,
+            stores: [{ ...store, root: { value: "<chosen-demo>" } }],
+          };
+        };
+        find('[data-live="refresh"]').click();
+        await liveTree(area, secureData);
+        const manual = () => find('.liveTree [data-entry="1"]');
+        if (
+          !manual() ||
+          !find(".liveTree").textContent.includes("demo.b") ||
+          find(".liveTree").textContent.includes("chosen-demo")
+        )
+          throw Error("Missing protected key");
+        manual().click();
+        await liveTree(area, secureData);
+        if (
+          !manual().parentElement.textContent.includes("<chosen-demo>") ||
+          find(".liveTree chosen-demo")
+        )
+          throw Error("Chosen protected value not rendered safely");
+        window.dispatchEvent(new Event("blur"));
+        if (find(".liveTree").innerHTML.includes("chosen-demo"))
+          throw Error("Value retained on blur");
       }
     }
     for (const area of ["state", "storage"]) {

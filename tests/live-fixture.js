@@ -62,7 +62,9 @@ async function standalone(t, options = {}, area = "state") {
 
 async function mount(language, data, view = "state") {
   const script = await Promise.all(
-    ["i18n", "live"].map((file) => readFile("src/ui/" + file + ".js", "utf8")),
+    ["i18n", "entries", "live"].map((file) =>
+      readFile("src/ui/" + file + ".js", "utf8"),
+    ),
   );
   const events = {};
   const tree = { scrollTop: 0 };

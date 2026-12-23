@@ -40,11 +40,23 @@ pub struct PreviewTarget {
         skip_serializing_if = "String::is_empty"
     )]
     pub key_filter: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listing: Option<u64>,
 }
 
 impl PreviewTarget {
-    fn valid(&self) -> bool {
-        self.key_filter.encode_utf16().count() <= 256
+    fn valid(&self, area: &str) -> bool {
+        let selected = match self.listing {
+            None => true,
+            Some(ticket) => {
+                ticket > 0
+                    && matches!(area, "keychain" | "keystore")
+                    && self.path.len() == 1
+                    && self.key_filter.is_empty()
+            }
+        };
+        selected
+            && self.key_filter.encode_utf16().count() <= 256
             && self.path.len() <= 128
             && self.source.len() + self.path.iter().map(String::len).sum::<usize>() <= 16 * 1024
     }
@@ -99,7 +111,7 @@ impl Preview {
         if !valid_id(&id)
             || target
                 .as_ref()
-                .is_some_and(|t| !t.valid() || !expanded.is_empty())
+                .is_some_and(|t| !t.valid(&area) || !expanded.is_empty())
             || !matches!(area.as_str(), "state" | "storage" | "keychain" | "keystore")
             || expanded.len() > 64
             || expanded
@@ -275,6 +287,7 @@ mod tests {
             path: vec!["a.b".into(), "項目".into()],
             offset: 1024,
             key_filter: String::new(),
+            listing: None,
         };
         let worker = targeted(&bridge, "state", vec![], Some(target.clone()));
         let mut heartbeat = json!({});
@@ -321,7 +334,40 @@ mod tests {
             json!({"source":"Test","keyFilter":"🪐".repeat(129)})
         )
         .unwrap()
-        .valid());
+        .valid("storage"));
+    }
+
+    #[test]
+    fn protected_selection_is_scoped_to_one_key_and_the_current_request() {
+        let bridge = Preview::default();
+        let target: PreviewTarget =
+            serde_json::from_value(json!({"source":"Demo","listing":27,"path":["entry.1"]}))
+                .unwrap();
+        assert!(target.valid("keystore"));
+        assert!(!target.valid("state"));
+        assert!(!target.valid("storage"));
+        for path in [vec![], vec!["one".into(), "two".into()]] {
+            let other = PreviewTarget {
+                path,
+                ..target.clone()
+            };
+            assert!(!other.valid("keychain"));
+        }
+        let worker = targeted(&bridge, "keychain", vec![], Some(target));
+        let mut event = json!({});
+        bridge.attach("phone", Protocol::Full, &mut event);
+        assert_eq!(event["preview"]["target"]["listing"], 27);
+        let ticket = event["preview"]["ticket"].as_u64().unwrap();
+        bridge.cancel();
+        assert!(!bridge.deliver(
+            Protocol::Full,
+            Reply {
+                id: "phone".into(),
+                ticket,
+                data: json!("ignored")
+            }
+        ));
+        assert!(worker.join().unwrap().is_err());
     }
 
     #[test]

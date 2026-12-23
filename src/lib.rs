@@ -27,6 +27,7 @@ pub fn standalone_agent() -> Vec<u8> {
     let mut script = String::from("'use strict';\nconst factories=Object.create(null);\n");
     for (name, src) in [
         ("capture", include_str!("../agent/capture.js")),
+        ("entries", include_str!("../agent/entries.js")),
         ("persist", include_str!("../agent/persist.js")),
         ("preview", include_str!("../agent/preview.js")),
         ("tree", include_str!("../agent/tree.js")),
@@ -595,6 +596,8 @@ impl ServerState {
                         include_str!("ui/cpu.js"),
                         "\n",
                         include_str!("ui/inspect.js"),
+                        "\n",
+                        include_str!("ui/entries.js"),
                         "\n",
                         include_str!("ui/live.js"),
                         "\nconst captureSchema = (() => { const module = {};\n",

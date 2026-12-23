@@ -148,7 +148,9 @@ exports.watch = function watch(store, opts, emit, now, proxy = false, record) {
   const name = label(opts.name || "Storage");
   const wrappers = new Map(),
     undos = [];
-  const methods = opts.methods || operations;
+  const methods =
+    opts.methods ||
+    (opts.browse ? [...operations, "getAllKeys", "hasItem"] : operations);
   for (const method of methods) {
     if (typeof store[method] !== "function") continue;
     const original = store[method],

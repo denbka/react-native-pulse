@@ -71,8 +71,8 @@ async function connect(t, options, request) {
     aliases,
     send,
     apply: (profile) => send({ capture: { profile, revision: ++revision } }),
-    read: async (area) => {
-      await send({ preview: { area, ticket: ++ticket } });
+    read: async (area, target) => {
+      await send({ preview: { area, ticket: ++ticket, target } });
       return previews.find((p) => p.ticket === ticket)?.data;
     },
   };
@@ -782,4 +782,31 @@ test("desktop subtree paths preserve local restrictions, literal app keys and sc
     statePaths: ["Redux.ui.theme.unknown.**"],
   });
   assert.doesNotMatch(JSON.stringify(await read("state")), /mint|literal/);
+});
+
+test("disabling a protected browser invalidates its listing even after re-enabling", async (t) => {
+  const { agent, apply, read } = await connect(t);
+  let reads = 0;
+  agent.storage(
+    {
+      getAllKeys: () => ["item"],
+      getItem: () => {
+        reads++;
+        return "value";
+      },
+    },
+    { area: "keystore", name: "App", browse: true },
+  );
+  const first = (await read("keystore")).stores[0];
+  const target = { source: "App", path: ["item"], listing: first.listing };
+  const disabled = preset("light");
+  disabled.enabled = disabled.enabled.filter((key) => key !== "secureStorage");
+  await apply(disabled);
+  assert.equal((await read("keystore", target)).off, true);
+  await apply(null);
+  assert.deepEqual((await read("keystore", target)).stores, []);
+  assert.equal(reads, 0);
+  target.listing = (await read("keystore")).stores[0].listing;
+  assert.equal((await read("keystore", target)).stores[0].root.value, "value");
+  assert.equal(reads, 1);
 });

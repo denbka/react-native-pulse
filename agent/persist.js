@@ -1,7 +1,7 @@
 "use strict";
 
 const { method } = require("./storage");
-const pageSize = 128;
+const { keyPage } = require("./entries");
 
 // Redux Persist encodes each slice separately inside one outer JSON object.
 // Only decode that extra layer for a persist key, keeping ordinary strings as-is.
@@ -109,22 +109,7 @@ function adapter(input, options) {
       throw Error("Storage adapter needs keys and a reader");
     const result = await list();
     if (!active()) return;
-    if (typeof result === "string" || !result?.[Symbol.iterator])
-      throw Error("Invalid storage keys");
-    const filter = target?.keyFilter?.toLowerCase();
-    const keys = Array.from(new Set(result)).filter(
-      (key) =>
-        typeof key === "string" &&
-        (!filter || key.toLowerCase().includes(filter)),
-    );
-    const chosen = target?.path[0];
-    const start = chosen == null ? target?.offset || 0 : 0;
-    const page =
-      chosen == null
-        ? keys.slice(start, start + pageSize)
-        : keys.includes(chosen)
-          ? [chosen]
-          : [];
+    const { page, start, total } = keyPage(result, target);
     const entries = page.length ? await values(page) : [];
     if (!active()) return;
     const value = Object.create(null);
@@ -135,7 +120,7 @@ function adapter(input, options) {
     return {
       value,
       start,
-      total: config ? Object.keys(value).length : keys.length,
+      total: config ? Object.keys(value).length : total,
     };
   }
 

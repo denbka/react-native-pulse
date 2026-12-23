@@ -2,6 +2,10 @@
 // The English UI text is the fallback. Translations are static, never applied
 // to captured payloads, user identifiers, source files or stack traces.
 const translations = {
+  "Choose a key to read its value. Refresh reloads the key list.": [
+    "Выберите ключ, чтобы увидеть значение. Кнопка «Обновить» заново загрузит список ключей.",
+    "Wähle einen Schlüssel, um seinen Wert zu lesen. „Aktualisieren“ lädt die Schlüsselliste neu.",
+  ],
   "Show values": ["Показать значения", "Werte anzeigen"],
   "Hide values": ["Скрыть значения", "Werte ausblenden"],
   "All stores": ["Все хранилища", "Alle Speicher"],
@@ -386,10 +390,10 @@ const translations = {
       "Передайте экземпляр формы. Измените поле, чтобы проверить состояние и ошибки валидации.",
       "Übergib das Formular. Ändere ein Feld, um Zustand und Validierungsfehler zu prüfen.",
     ],
-  "Request a service list without reading passwords. Run this in an async function on iOS.":
+  "Pass an app adapter with getAllKeys and getItem. Select a key in Keychain on iOS or Keystore on Android to see its test value.":
     [
-      "Запросите список сервисов без чтения паролей. Выполните в асинхронной функции на iOS.",
-      "Lies die Dienstliste ohne Passwörter in einer asynchronen Funktion unter iOS.",
+      "Передайте адаптер приложения с getAllKeys и getItem. Выберите ключ в Keychain на iOS или Keystore на Android, чтобы увидеть тестовое значение.",
+      "Übergib einen App-Adapter mit getAllKeys und getItem. Wähle in Keychain unter iOS oder Keystore unter Android einen Schlüssel, um den Testwert zu sehen.",
     ],
   "Install the optional pulse-rn-secure-metadata module and rebuild the native app. Call from an async function.":
     [
@@ -748,17 +752,17 @@ const translations = {
     "Подключите менеджер состояния к агенту и измените данные.",
     "Verbinde die Zustandsverwaltung mit dem Agenten und ändere den Zustand.",
   ],
-  "Connect a storage library to the agent and perform a read or write.": [
-    "Подключите библиотеку хранения к агенту и прочитайте или запишите данные.",
-    "Verbinde eine Speicherbibliothek und lies oder schreibe Daten.",
+  "Connect MMKV or a persistence adapter to browse saved entries.": [
+    "Подключите MMKV или адаптер персиста для просмотра сохранённых записей.",
+    "Verbinde MMKV oder einen Persistenzadapter, um gespeicherte Einträge zu prüfen.",
   ],
-  "Observe Keychain operations or request a metadata snapshot.": [
-    "Отслеживайте операции Keychain или запросите снимок метаданных.",
-    "Beobachte Keychain-Aufrufe oder fordere Metadaten an.",
+  "Connect an app adapter to inspect Keychain entries.": [
+    "Подключите адаптер приложения для просмотра записей Keychain.",
+    "Verbinde einen App-Adapter für Keychain-Einträge.",
   ],
-  "Observe Keystore operations or request a metadata snapshot.": [
-    "Отслеживайте операции Keystore или запросите снимок метаданных.",
-    "Beobachte Keystore-Aufrufe oder fordere Metadaten an.",
+  "Connect an app adapter to inspect Keystore entries.": [
+    "Подключите адаптер приложения для просмотра записей Keystore.",
+    "Verbinde einen App-Adapter für Keystore-Einträge.",
   ],
   "Errors captured by the agent will appear here.": [
     "Здесь появятся ошибки, которые зафиксирует агент.",
@@ -1104,10 +1108,10 @@ const translations = {
     "Nutze pulse.observeStorage für diesen Bereich, um Aufrufe zu sehen.",
   ],
   "Read-only metadata": ["Метаданные · только чтение", "Metadaten · nur lesen"],
-  "Latest snapshot per provider, up to 100 labels. Library labels identify observed calls, not historical ownership. Names hidden by default. No passwords, tokens or private key data.":
+  "The separate system snapshot shows up to 100 labels per provider. Open an app entry above to inspect its value.":
     [
-      "Последний снимок каждого источника, до 100 меток. Имя библиотеки указывает источник вызова. Имена скрыты по умолчанию. Снимок не содержит пароли, токены и закрытые ключи.",
-      "Letzter Stand je Anbieter, bis zu 100 Einträge. Bibliotheksnamen kennzeichnen Aufrufe. Namen sind standardmäßig ausgeblendet. Keine Passwörter, Tokens oder privaten Schlüssel in den Metadaten.",
+      "В отдельном системном снимке до 100 меток на источник. Чтобы увидеть значение, откройте запись приложения выше.",
+      "Die separate Systemansicht zeigt bis zu 100 Bezeichnungen pro Anbieter. Öffne oben einen App-Eintrag, um seinen Wert zu sehen.",
     ],
   "Import a Hermes or CDP CPU profile to replace this session’s graph.": [
     "Импорт профиля CPU Hermes или CDP заменит график сессии.",

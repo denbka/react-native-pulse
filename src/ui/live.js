@@ -13,10 +13,20 @@ const previewPanel = (() => {
     !document.hidden;
   const call = (area, id, expanded, target) =>
     nativeDebugger("preview", { area, id, expanded, target });
+  const entries = createEntryView(
+    call,
+    paint,
+    (a) =>
+      a === active &&
+      allowed() &&
+      a.view === view &&
+      a.id === currentDevice().id,
+  );
   function clear() {
     const last = active;
     if (!last) return;
     active = null;
+    entries.hide(last);
     if (last.busy) call("cancel", last.id).catch(() => {});
     last.node.replaceChildren();
   }
@@ -41,12 +51,14 @@ const previewPanel = (() => {
       return a.pages.length
         ? tr("Open a value or go to the next page to see more.")
         : tr("The snapshot is too large to display in full.");
+    if (stores.some((s) => s.browse))
+      return tr(
+        "Choose a key to read its value. Refresh reloads the key list.",
+      );
     if (stores.length || (a.view === "state" && a.data.filtered)) return "";
     return a.view === "state"
       ? tr("Waiting for a connected store.")
-      : tr(
-          "Connect a storage library to the agent and perform a read or write.",
-        );
+      : tr("Connect MMKV or a persistence adapter to browse saved entries.");
   }
   function navigate(a, target, root = false) {
     // Keep only addresses and the view position. Fetch fresh data on return.
@@ -66,6 +78,7 @@ const previewPanel = (() => {
       a.query = previous.query;
       a.restore = previous.scroll;
     }
+    entries.hide(a, false);
     a.data = null;
     a.error = false;
     a.revealed.clear();
@@ -102,15 +115,10 @@ const previewPanel = (() => {
     if (!a) return;
     const node = a.node;
     const storage = a.view !== "state";
-    const selectedSource = $("#library")?.value;
-    const stores = (a.data?.stores || []).filter(
-      (s) =>
-        !selectedSource ||
-        s.name === selectedSource ||
-        s.name.startsWith(selectedSource + " · "),
-    );
+    const stores = a.data?.stores || [];
+    a.entries = [];
     if (storage && !a.target && a.data)
-      a.sources = a.data.stores.map((s) => s.name);
+      a.sources = a.data.legacy ? [] : stores.map((s) => s.name);
     const plain = new Set(
       stores
         .filter((s) => a.view === "storage" && s.persist)
@@ -194,7 +202,10 @@ const previewPanel = (() => {
         const root = s.root;
         const path = [s.name, ...(a.target?.path || [])];
         if (root?.limited) limited = true;
-        const persistent = plain.has(s.name) && !a.target?.path.length;
+        const browse =
+          !!s.browse && (a.view === "keychain" || a.view === "keystore");
+        const persistent =
+          (browse || plain.has(s.name)) && !a.target?.path.length;
         const slices = ((!storage && s.redux) || persistent) && root?.children;
         const branches = slices
           ? slices
@@ -209,7 +220,9 @@ const previewPanel = (() => {
           a.initialized.add(s.name);
         }
         const fields = root?.children
-          ?.map(([k, v]) => tree(v, [...path, k]))
+          ?.map(([k, v]) =>
+            browse ? entries.row(a, s, k) : tree(v, [...path, k]),
+          )
           .filter(Boolean);
         let heading = `<h3>${esc(s.name)}</h3>`;
         if (slices) {
@@ -261,7 +274,7 @@ const previewPanel = (() => {
     a.leaves = leaves;
     a.sliceGroups = sliceGroups;
     node.innerHTML = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
-     ${a.id ? `<button class="link" data-live="refresh" ${a.busy ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
+     ${a.id ? `<button class="link" data-live="refresh" ${a.busy || a.selected?.pending ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
     </div>${storage ? libraryTools(a, plain.size) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
@@ -271,6 +284,10 @@ const previewPanel = (() => {
         const field = node.querySelector(`input[type="search"]`);
         field.focus({ preventScroll: true });
         field.setSelectionRange(prior.selectionStart, prior.selectionEnd);
+      } else if (prior?.dataset.entry != null) {
+        node
+          .querySelector(`[data-entry="${prior.dataset.entry}"]`)
+          ?.focus({ preventScroll: true });
       } else if (prior?.dataset.slices != null) {
         node
           .querySelector(`[data-slices="${prior.dataset.slices}"]`)
@@ -298,6 +315,7 @@ const previewPanel = (() => {
       return;
     const target = a.target;
     a.busy = true;
+    if (entries.hide(a, false)) paint();
     a.error = false;
     const button = a.node.querySelector('[data-live="refresh"]');
     if (button) button.disabled = true;
@@ -363,6 +381,7 @@ const previewPanel = (() => {
       };
       node.oninput = (e) => {
         if (e.target.type === "search") {
+          entries.hide(active);
           active.query = e.target.value;
           active.searchCollapsed.clear();
           paint();
@@ -415,6 +434,8 @@ const previewPanel = (() => {
           return;
         const a = active;
         if (b.dataset.live === "refresh") return refresh();
+        if (b.dataset.entry != null)
+          return entries.select(a, b.dataset.entry, b.dataset.continue != null);
         if (b.dataset.live === "mask") {
           a.hideValues = !a.hideValues;
           a.revealed.clear();
@@ -468,6 +489,8 @@ const previewPanel = (() => {
     if (!allowed() || a.id !== currentDevice().id) return mount();
     if (
       !a.busy &&
+      !a.selected &&
+      !a.data?.stores.some((s) => s.browse) &&
       !a.node.querySelector(
         ".liveMore input:focus, .liveKeys input:focus, [data-live-store]:focus",
       ) &&
@@ -480,7 +503,7 @@ const previewPanel = (() => {
   }
   window.addEventListener("pagehide", clear);
   window.addEventListener("blur", () => {
-    if (active?.revealed.size) {
+    if (active && (entries.hide(active) || active.revealed.size)) {
       active.revealed.clear();
       paint();
     }

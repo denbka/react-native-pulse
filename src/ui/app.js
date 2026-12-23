@@ -354,11 +354,9 @@ const translatedHints = () => ({
   ),
   socket: tr("Open a new WebSocket connection after enabling recording."),
   state: tr("Connect a state manager to the agent and trigger a state change."),
-  storage: tr(
-    "Connect a storage library to the agent and perform a read or write.",
-  ),
-  keychain: tr("Observe Keychain operations or request a metadata snapshot."),
-  keystore: tr("Observe Keystore operations or request a metadata snapshot."),
+  storage: tr("Connect MMKV or a persistence adapter to browse saved entries."),
+  keychain: tr("Connect an app adapter to inspect Keychain entries."),
+  keystore: tr("Connect an app adapter to inspect Keystore entries."),
   profile: tr("Select a recording to import a CPU profile."),
 });
 const waitingFor = translatedHints();
@@ -373,7 +371,7 @@ function guidance(key) {
     state: "redux",
     storage: "storage",
     keychain: "keychain",
-    keystore: "keystore",
+    keystore: "keychain",
   }[key];
   return example ? integrations.link(example) : "";
 }

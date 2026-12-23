@@ -124,7 +124,21 @@ const settings = pulse?.observeStorage(SecureStore, {
 await settings.getItemAsync('theme')
 ```
 
-Use a unique name per library. Ordinary stores with `getAllKeys` and a supported reader can show existing entries. For Keychain, Keystore and libraries without enumeration, the tree follows keys read or written through the wrapper during this session. The agent never requests system credentials on its own. The `values` and `showNames` settings apply only to recorded operations.
+Use a unique name per library. Ordinary stores with `getAllKeys` and a supported reader can show existing entries. Without `browse`, the tree for protected storage and libraries without enumeration follows keys read or written through the wrapper during this session. The agent never requests system credentials on its own. The `values` and `showNames` settings apply only to recorded operations.
+
+### Read a protected app entry
+
+If your development app already has a storage adapter exposing `getAllKeys()` and `getItem(key)`, register it once. Use test data and preserve the adapter’s own device and user access checks. Each provider needs a distinct label.
+
+```ts
+pulse?.storage(appStore, {
+  name: 'Test preferences',
+  area: 'secure',
+  browse: true,
+})
+```
+
+Open **Storage → Keychain** on iOS or **Storage → Keystore** on Android. The key list includes entries saved before connection. **Show value** reads one current entry through the app adapter. **Refresh** updates the key list. Changing the selection, refreshing or leaving the window hides the value. Inspector reads and values stay out of Timeline. A separate system metadata snapshot does not contain encryption key material.
 
 ## Find slow JavaScript functions
 

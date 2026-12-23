@@ -2061,6 +2061,17 @@ pre {
 .liveTree [data-branch] code {
   color: var(--lav);
 }
+.protectedValue {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: 4px;
+}
+.protectedValue code {
+  max-width: 100%;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .liveTree .empty {
   padding: 8px;
   text-align: left;

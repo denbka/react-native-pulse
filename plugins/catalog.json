@@ -92,9 +92,9 @@
   },
   {
     "id": "keychain",
-    "name": "Keychain",
-    "description": "Request a service list without reading passwords. Run this in an async function on iOS.",
-    "example": "await pulse?.keychain(Keychain, {name:'Auth'})",
+    "name": "Keychain & Keystore",
+    "description": "Pass an app adapter with getAllKeys and getItem. Select a key in Keychain on iOS or Keystore on Android to see its test value.",
+    "example": "pulse?.storage(appStore, {\n  area: 'secure', name: 'Test preferences', browse: true,\n})",
     "target": "keychain"
   },
   {

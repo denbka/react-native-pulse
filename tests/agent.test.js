@@ -361,6 +361,16 @@ test("release guard leaves runtime and stores untouched", async (t) => {
   t.after(() => delete global.__DEV__);
   const pulse = start();
   pulse.use(() => assert.fail("plugin started"));
+  const appStore = new Proxy(
+    {},
+    { get: () => assert.fail("inspected production store") },
+  );
+  pulse.persist(appStore)();
+  pulse.storage(appStore, { area: "secure", browse: true })();
+  assert.equal(
+    pulse.observeStorage(appStore, { area: "secure", browse: true }),
+    appStore,
+  );
   pulse.zustand({ subscribe: () => assert.fail("subscribed") });
   assert.equal(global.fetch, original);
   await pulse.stop();

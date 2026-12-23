@@ -54,4 +54,8 @@ export function checkAdapters(pulse = start()) {
   pulse.persist({}, { keys: async () => ["theme"], read: (key) => key });
   pulse.inspectStorage("Display", () => ({ theme: "sample" }));
   pulse.storage({}, { area: "secure", name: "TestStore" });
+  pulse.storage(
+    { getAllKeys: () => ["test"], getItem: (key: string) => key },
+    { area: "secure", name: "App preferences", browse: true },
+  );
 }

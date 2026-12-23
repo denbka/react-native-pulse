@@ -13,6 +13,8 @@ export type StorageOptions = {
   /** secure chooses Keychain on iOS and Keystore on Android. */
   area?: "storage" | "keychain" | "keystore" | "secure";
   methods?: string[];
+  /** A secure app adapter with getAllKeys and getItem may show an individual entry on demand. */
+  browse?: boolean;
   /** Override live enumeration with an app-owned snapshot reader. */
   previewEntries?: () =>
     Record<string, unknown> | Promise<Record<string, unknown>>;

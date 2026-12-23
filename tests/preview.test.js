@@ -487,3 +487,23 @@ test("deep branches and long strings reopen in bounded, Unicode-safe pages", asy
   } while (page.next);
   assert.equal(full === text, true);
 });
+
+test("synchronous readers send their snapshot with strict Hermes timer handles", async (t) => {
+  const clear = global.clearTimeout;
+  global.clearTimeout = (timer) => {
+    if (timer == null)
+      throw TypeError("Argument to clearTimeout must be a number");
+    return clear(timer);
+  };
+  t.after(() => {
+    global.clearTimeout = clear;
+  });
+  const { agent, read } = preview(t);
+  agent.redux({ getState: () => ({ ready: { value: false } }) });
+  agent.inspectStorage("Snapshot", () => ({ key: "stored" }));
+  assert.equal(
+    field((await read("state")).stores[0], "ready", "value").value,
+    false,
+  );
+  assert.equal(field((await read("storage")).stores[0], "key").value, "stored");
+});

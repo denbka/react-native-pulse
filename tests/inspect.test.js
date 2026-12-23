@@ -9,6 +9,7 @@ function healthPage(source = "rn", desktop = false) {
     "virtual",
     "cpu",
     "inspect",
+    "entries",
     "live",
     "capture",
     "integrations",

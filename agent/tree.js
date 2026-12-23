@@ -35,6 +35,11 @@ function share(parent, remaining, fn) {
 function validTarget(target) {
   return (
     typeof target?.source === "string" &&
+    (target.listing == null ||
+      (Number.isSafeInteger(target.listing) &&
+        target.listing > 0 &&
+        target.path?.length === 1 &&
+        !target.keyFilter)) &&
     (target.keyFilter == null ||
       (typeof target.keyFilter === "string" &&
         target.keyFilter.length <= 256)) &&

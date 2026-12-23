@@ -1,6 +1,7 @@
 "use strict";
 
 const { liveEntries } = require("./storage");
+const { secureEntries } = require("./entries");
 const none = () => {};
 // Older desktops display storage leaves verbatim. Only advertise full
 // snapshots to versions that mask them before rendering.
@@ -42,6 +43,7 @@ module.exports = function previews(
     function remove() {
       if (sources.get(key) === source) sources.delete(key);
       // A proxy returned by observeStorage can outlive the session.
+      source.reader?.clear?.();
       source.reader = null;
     }
     if (reader.record)
@@ -56,17 +58,21 @@ module.exports = function previews(
     if (area !== "storage" && options.dangerAccess === false) return none;
     if (opts.previewEntries)
       return add(area, opts.name || "Storage", { read: opts.previewEntries });
+    if (opts.browse === true) {
+      if (area !== "keychain" && area !== "keystore") return none;
+      return unique(area, opts.name || "Storage", secureEntries(store));
+    }
     return add(
       opts.area || "storage",
       opts.name || "Storage",
       liveEntries(store, opts),
     );
   }
-  function persist(base, reader) {
+  function unique(area, base, reader) {
     let name = base;
-    for (let i = 2; sources.has("storage/" + name); i++)
+    for (let i = 2; sources.has(area + "/" + name); i++)
       name = base + " · " + i;
-    return add("storage", name, reader);
+    return add(area, name, reader);
   }
   async function send({ area, ticket, target }) {
     if (
@@ -100,29 +106,41 @@ module.exports = function previews(
         budget.limited = true;
         break;
       }
-      let timer;
+      const { persist, browse } = source.reader;
+      if (target?.listing != null && !browse) continue;
+      let timer,
+        expired = false;
       const item = { name: source.name };
       const active = () =>
-        !isStopped() && serial === current && !!source.reader;
+        !expired && !isStopped() && serial === current && !!source.reader;
       try {
-        const result = source.reader.persist
-          ? source.reader.read(target, active)
-          : source.reader.read();
+        const result =
+          persist || browse
+            ? source.reader.read(target, active, ticket)
+            : source.reader.read();
         const response =
           result instanceof Promise
             ? await Promise.race([
                 result,
                 new Promise((_, fail) => {
-                  timer = setTimeout(fail, 1800);
+                  timer = setTimeout(() => {
+                    expired = true;
+                    fail();
+                  }, 1800);
                 }),
               ])
             : result;
         if (isStopped() || serial !== current) return;
         if (!source.reader) continue;
-        const page = source.reader.persist && response;
+        const page = (persist || browse) && response;
+        if ((persist || browse) && !page) continue;
+        if (browse) {
+          item.browse = true;
+          if (page.listing) item.listing = page.listing;
+        }
         const value = page ? page.value : response;
         const listing = page && !target?.path.length;
-        if (page) item.persist = true;
+        if (persist) item.persist = true;
         if (
           source.reader.adapter === "redux" &&
           !target?.path.length &&
@@ -134,7 +152,7 @@ module.exports = function previews(
         item.root = share(budget, readers.length - index - 1, () =>
           snapshot(value, {
             name: source.name,
-            storage: area !== "state",
+            storage: area !== "state" && !browse,
             budget,
             target: listing ? null : target,
             allow: area === "state" && options.allowStatePath,
@@ -152,9 +170,11 @@ module.exports = function previews(
           }
         }
       } catch {
+        if (!source.reader) continue;
+        if (browse) item.browse = true;
         item.unavailable = true;
       } finally {
-        clearTimeout(timer);
+        if (timer != null) clearTimeout(timer);
       }
       data.stores.push(item);
     }
@@ -183,7 +203,7 @@ module.exports = function previews(
     version,
     state,
     storage,
-    persist,
+    persist: (name, reader) => unique("storage", name, reader),
     send,
     changed() {
       current++;

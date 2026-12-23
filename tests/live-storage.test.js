@@ -74,3 +74,83 @@ test("the installed inspector reads ordinary values and filters across a complet
     assert.doesNotMatch(panel.html(), /legacy-hidden/);
   }
 });
+
+for (const area of ["keychain", "keystore"])
+  test(
+    area +
+      " live view reveals only the selected entry and drops replies after blur or a refresh",
+    async (t) => {
+      const { agent, read } = await standalone(t, {}, area);
+      const keys = ["app.key-α", "item2"];
+      let calls = 0;
+      agent.storage(
+        {
+          getAllKeys: () => keys,
+          getItem: (key) => {
+            calls++;
+            return key === "item2" ? "second-demo" : "<first-demo>";
+          },
+        },
+        { name: "Settings", area, browse: true },
+      );
+      const first = await read();
+      const { listing } = first.stores[0];
+      const entry = (k) =>
+        read([], { source: "Settings", listing, path: [k], offset: 0 });
+      assert.equal(calls, 0);
+      const firstValue = await entry(keys[0]);
+      const second = await entry(keys[1]);
+      assert.equal(calls, 2);
+      for (const locale of ["en", "ru", "de"]) {
+        let late;
+        const requested = [];
+        const ui = await mount(
+          locale,
+          ({ target }) => {
+            if (!target) return first;
+            requested.push(target);
+            if (requested.length === 1)
+              return new Promise((r) => {
+                late = r;
+              });
+            return target.path[0] === keys[0] ? firstValue : second;
+          },
+          area,
+        );
+        assert.match(ui.html(), /app.key-α/);
+        assert.match(ui.html(), /data-entry="1"/);
+        assert.doesNotMatch(
+          ui.html(),
+          /first-demo|second-demo|data-leaf|data-live="mask"/,
+        );
+        ui.click({ entry: "0" });
+        assert.equal(requested[0].listing, listing);
+        assert.equal(requested[0].path[0], keys[0]);
+        ui.blur();
+        late(firstValue);
+        await turn();
+        assert.doesNotMatch(ui.html(), /first-demo/);
+        ui.click({ entry: "0" });
+        await turn();
+        assert.match(ui.html(), /&lt;first-demo/);
+        assert.doesNotMatch(ui.html(), /<first-demo>|second-demo/);
+        ui.click({ entry: "1" });
+        await turn();
+        assert.match(ui.html(), /second-demo/);
+        assert.doesNotMatch(ui.html(), /first-demo/);
+        ui.blur();
+        assert.doesNotMatch(ui.html(), /first-demo|second-demo/);
+        ui.click({ entry: "1" });
+        await turn();
+        ui.click({ entry: "1" });
+        assert.doesNotMatch(ui.html(), /second-demo/);
+        const count = requested.length;
+        ui.click({ entry: "0" });
+        await turn();
+        ui.click({ live: "refresh" });
+        await turn();
+        assert.doesNotMatch(ui.html(), /first-demo|second-demo/);
+        assert.equal(requested.length, count + 1);
+      }
+    },
+  );
