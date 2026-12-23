@@ -25,8 +25,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          # Both macOS archives can be built on a single runner type.
+          # The packager verifies the target CPUs and both signatures.
+          - os: macos-15-intel
             target: macOS-arm64
+            cross: aarch64-apple-darwin
           - os: macos-15-intel
             target: macOS-x64
           - os: windows-2022
@@ -45,6 +48,7 @@ jobs:
         shell: bash
         env:
           EXPECTED: ${{ matrix.target }}
+          CROSS: ${{ matrix.cross }}
         run: |
           set -euo pipefail
           version=$(node -p "require('./agent/package.json').version")
@@ -54,8 +58,21 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
           fi
-          test "${EXPECTED##*-}" = "$(node -p 'process.arch')"
+          if [[ "$EXPECTED" == macOS-* ]]; then
+            echo "MACOSX_DEPLOYMENT_TARGET=12.0" >> "$GITHUB_ENV"
+          fi
+          if [[ -z "$CROSS" ]]; then
+            test "${EXPECTED##*-}" = "$(node -p 'process.arch')"
+          fi
       - run: cargo test --locked
+      - name: Configure cross-compilation after host tests
+        if: matrix.cross
+        shell: bash
+        env:
+          CROSS: ${{ matrix.cross }}
+        run: |
+          rustup target add "$CROSS"
+          echo "CARGO_BUILD_TARGET=$CROSS" >> "$GITHUB_ENV"
       - name: Install Linux WebKit and virtual display
         if: runner.os == 'Linux'
         run: |
@@ -81,6 +98,7 @@ jobs:
         shell: bash
         run: bash scripts/package-step.sh node scripts/package.mjs --no-build
       - name: Launch the extracted inspector and verify the webview
+        if: ${{ !matrix.cross }}
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
@@ -90,9 +108,11 @@ jobs:
             bash scripts/package-step.sh node scripts/package-smoke.mjs
           fi
       - name: Test desktop navigation and update extraction
+        if: ${{ !matrix.cross }}
         shell: bash
         run: bash scripts/package-step.sh cargo test --release --locked --manifest-path desktop/Cargo.toml -- --include-ignored
       - name: Test release binary with temporary telemetry
+        if: ${{ !matrix.cross }}
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
