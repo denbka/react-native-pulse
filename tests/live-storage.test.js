@@ -4,6 +4,48 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { mount, standalone, turn } = require("./live-fixture");
 
+test("ordinary storage opens with the original text, without quotes, parsing or masks", async (t) => {
+  const { agent, read } = await standalone(t, {}, "storage");
+  const text = '  {"message":"<test> & original","n":1}\n';
+  agent.storage(
+    { getAllKeys: () => ["item"], getString: () => text },
+    { name: "Store" },
+  );
+  agent.inspectStorage("Snapshot", () => ({
+    key: "verbatim",
+    empty: "",
+    flag: false,
+  }));
+  const first = await read();
+  const decoded = await read([], {
+    source: "Store",
+    path: ["item"],
+    format: "json",
+  });
+  const ui = await mount(
+    "en",
+    ({ target }) => (target?.format === "json" ? decoded : first),
+    "storage",
+  );
+  assert.doesNotMatch(ui.html(), /\*{8}|<test>|data-branch/);
+  assert.match(
+    ui.html(),
+    /  \{&quot;message&quot;:&quot;&lt;test> &amp; original&quot;,&quot;n&quot;:1\}\n<\/code>/,
+  );
+  assert.match(ui.html(), />verbatim<\/code>/);
+  assert.match(ui.html(), /value="json"/);
+  ui.click({ live: "mask" });
+  assert.doesNotMatch(ui.html(), /verbatim|&amp; original/);
+  ui.click({ live: "mask" });
+  ui.change({ format: "0" }, "json");
+  await turn();
+  assert.match(ui.html(), />message<\/span>/);
+  assert.match(ui.html(), />1<\/code>/);
+  ui.click({ live: "back" });
+  await turn();
+  assert.match(ui.html(), />verbatim<\/code>/);
+});
+
 test("the installed inspector reads ordinary values and filters across a complete store in every language", async (t) => {
   const { agent, read } = await standalone(t, {}, "storage");
   const values = Array.from({ length: 153 }, (_, i) => [
@@ -23,7 +65,7 @@ test("the installed inspector reads ordinary values and filters across a complet
     },
   });
   agent.persist(new Map([["key", "second-library"]]), { name: 'Cache "<v2>"' });
-  agent.inspectStorage("Snapshot", () => ({ key: "legacy-hidden" }));
+  agent.inspectStorage("Snapshot", () => ({ key: "snapshot-value" }));
   const first = await read();
   assert.equal(first.stores.length, 3);
   assert.equal(first.stores[0].root.next, 128);
@@ -49,10 +91,14 @@ test("the installed inspector reads ordinary values and filters across a complet
     );
     assert.match(panel.html(), /sample-theme/);
     assert.match(panel.html(), /second-library/);
-    assert.doesNotMatch(panel.html(), /legacy-hidden|value-152|<v2>/);
+    assert.match(panel.html(), /snapshot-value/);
+    assert.doesNotMatch(panel.html(), /value-152|<v2>|\*{8}/);
     assert.match(panel.html(), /data-live-store/);
     panel.click({ live: "mask" });
-    assert.doesNotMatch(panel.html(), /sample-theme|second-library/);
+    assert.doesNotMatch(
+      panel.html(),
+      /sample-theme|second-library|snapshot-value/,
+    );
     panel.click({ live: "mask" });
     panel.search("sample-theme");
     assert.match(panel.html(), /persist:settings/);
@@ -62,16 +108,19 @@ test("the installed inspector reads ordinary values and filters across a complet
     await turn();
     assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1))), target);
     assert.match(panel.html(), /value-152/);
-    assert.doesNotMatch(panel.html(), /sample-theme|second-library/);
+    assert.doesNotMatch(
+      panel.html(),
+      /sample-theme|second-library|snapshot-value/,
+    );
     panel.change({ liveStore: "" }, "1");
     await turn();
     assert.equal(requests.at(-1).source, 'Cache "<v2>"');
     assert.match(panel.html(), /second-library/);
-    assert.doesNotMatch(panel.html(), /value-152|legacy-hidden/);
+    assert.doesNotMatch(panel.html(), /value-152|snapshot-value/);
     panel.change({ liveStore: "" }, "");
     await turn();
     assert.match(panel.html(), /sample-theme/);
-    assert.doesNotMatch(panel.html(), /legacy-hidden/);
+    assert.match(panel.html(), /snapshot-value/);
   }
 });
 
@@ -296,4 +345,45 @@ test("choose one method for all matching keys, change one row and go back to tha
     assert.match(ui.html(), /no match/);
     assert.doesNotMatch(ui.html(), /value="number" selected/);
   }
+});
+
+test("explicit JSON mode follows nested lists, continuations and index jumps", async (t) => {
+  const { agent, read } = await standalone(t, {}, "storage");
+  const values = Array.from({ length: 1100 }, (_, i) => "entry-" + i);
+  const raw = JSON.stringify({ entries: values });
+  agent.storage(
+    { getAllKeys: () => ["item"], getString: () => raw },
+    { name: "MMKV" },
+  );
+  const initial = await read();
+  const key = { source: "MMKV", path: ["item"], format: "json", offset: 0 };
+  const parsed = await read([], key);
+  const continuation = { ...key, path: ["item", "entries"], offset: 1024 };
+  const tail = await read([], continuation);
+  const jump = { ...key, path: ["item", "entries", "1099"] };
+  const chosen = await read([], jump);
+  const calls = [];
+  const ui = await mount(
+    "en",
+    ({ target }) => {
+      if (!target) return initial;
+      calls.push(JSON.parse(JSON.stringify(target)));
+      return target.path.length === 1 ? parsed : target.offset ? tail : chosen;
+    },
+    "storage",
+  );
+  ui.change({ format: "0" }, "json");
+  await turn();
+  assert.deepEqual(calls.at(-1), key);
+  assert.match(ui.html(), /data-index="0"/);
+  ui.click({ page: "0" });
+  await turn();
+  assert.deepEqual(calls.at(-1), continuation);
+  assert.match(ui.html(), /entry-1099/);
+  ui.click({ live: "back" });
+  await turn();
+  ui.submit({ index: "0" }, "1099");
+  await turn();
+  assert.deepEqual(calls.at(-1), jump);
+  assert.match(ui.html(), /entry-1099/);
 });

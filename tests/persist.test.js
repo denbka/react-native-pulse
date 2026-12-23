@@ -29,6 +29,95 @@ class KV {
     if (v instanceof ArrayBuffer) return v;
   }
 }
+for (const connect of ["storage", "observeStorage", "persist"]) {
+  test(`${connect} reads only the visible page and returns text verbatim without parsing`, async (t) => {
+    const { agent, read, history } = preview(t);
+    const keys = Array.from({ length: 3000 }, (_, i) => "persist:key." + i);
+    const calls = [];
+    const raw = '   {"name":"demo<1>", "nested":"[1, 2]", "flag":false}\r\n';
+    const source = "Ordinary";
+    agent[connect](
+      {
+        getAllKeys() {
+          return keys;
+        },
+        getString(key) {
+          calls.push(key);
+          return raw;
+        },
+      },
+      { name: source },
+    );
+    const original = JSON.parse;
+    let parses = 0;
+    JSON.parse = (value, ...args) => {
+      if (value === raw) parses++;
+      return original(value, ...args);
+    };
+    let first;
+    try {
+      first = (await read("storage")).stores[0];
+    } finally {
+      JSON.parse = original;
+    }
+    assert.equal(calls.length, 128);
+    assert.equal(parses, 0);
+    assert.equal(first.root.next, 128);
+    assert.equal(first.root.size, keys.length);
+    assert.equal(field(first, keys[0]).value, raw);
+    assert.ok(first.formats.includes("json"));
+    calls.length = 0;
+    const page = (await read("storage", { source, path: [], offset: 128 }))
+      .stores[0];
+    assert.equal(page.root.next, 256);
+    assert.deepEqual(calls.splice(0), keys.slice(128, 256));
+    const result = (
+      await read("storage", { source, path: [], keyFilter: "KEY.2999" })
+    ).stores[0];
+    assert.equal(field(result, keys[2999]).value, raw);
+    assert.deepEqual(calls.splice(0), [keys[2999]]);
+    const parsed = (
+      await read("storage", {
+        source,
+        path: [keys[2999], "nested", "1"],
+        format: "json",
+      })
+    ).stores[0];
+    assert.equal(parsed.root.value, 2);
+    assert.deepEqual(calls, [keys[2999]]);
+    assert.doesNotMatch(history.join(""), /demo<1>|getString|persist:key/);
+  });
+}
+
+test("ordinary storage opens large strings on the first page with lossless Unicode continuations", async (t) => {
+  const { agent, read } = preview(t);
+  const raw = "a".repeat(65535) + "🌊" + "b".repeat(65537);
+  agent.storage(
+    { getAllKeys: () => ["item"], getString: () => raw },
+    { name: "Test" },
+  );
+  let part = field((await read("storage")).stores[0], "item");
+  let text = "";
+  for (;;) {
+    assert.ok(
+      !part.deferred && part.value.length && part.value.length <= 65536,
+    );
+    assert.doesNotMatch(part.value, /[\ud800-\udbff]$/);
+    text += part.value;
+    if (!part.next) break;
+    assert.equal(part.next, text.length);
+    assert.equal(part.size, raw.length);
+    part = (
+      await read("storage", {
+        source: "Test",
+        path: ["item"],
+        offset: part.next,
+      })
+    ).stores[0].root;
+  }
+  assert.equal(text === raw, true);
+});
+
 test("persist shows unmodified MMKV keys, nested Redux Persist values and typed data without history", async (t) => {
   const { agent, read, history } = preview(t, { mode: "inspect" });
   const values = Array.from({ length: 18 }, (_, i) => [
@@ -62,12 +151,16 @@ test("persist shows unmodified MMKV keys, nested Redux Persist values and typed 
   assert.ok(stores.every((s) => s.persist));
   const [a, b] = stores;
   assert.equal(a.root.children.length, 24);
+  const [parsed] = (
+    await read("storage", { source: a.name, path: [], format: "json" })
+  ).stores;
   for (let i = 0; i < 18; i++) {
     const key = "persist:slice-" + i;
-    assert.equal(field(a, key, "profile", "label").value, "demo-" + i);
-    assert.equal(field(a, key, "enabled").value, false);
-    assert.equal(field(a, key, "count").value, 0);
-    assert.equal(field(a, key, "text").value, "abc");
+    assert.equal(field(a, key).value, values[i][1]);
+    assert.equal(field(parsed, key, "profile", "label").value, "demo-" + i);
+    assert.equal(field(parsed, key, "enabled").value, false);
+    assert.equal(field(parsed, key, "count").value, 0);
+    assert.equal(field(parsed, key, "text").value, "abc");
   }
   assert.equal(field(a, "tag-0.norm:€").value, "dynamic-value");
   assert.equal(field(a, "__proto__").value, "plain");
@@ -80,7 +173,7 @@ test("persist shows unmodified MMKV keys, nested Redux Persist values and typed 
   main.values.set("custom:✅", '{"nested":[1,"visible"]}');
   const next = (await read("storage")).stores[0];
   assert.equal(next.root.children.length, 1);
-  assert.equal(field(next, "custom:✅", "nested", "1").value, "visible");
+  assert.equal(field(next, "custom:✅").value, '{"nested":[1,"visible"]}');
   remove();
   remove();
   assert.equal((await read("storage")).stores.length, 1);
@@ -117,10 +210,19 @@ test("persist supports Redux Persist configs, custom prefixes, Zustand, and dyna
   const first = (await read("storage")).stores;
   assert.equal(first.length, 6);
   assert.equal(new Set(first.map((s) => s.name)).size, 6);
-  assert.equal(field(first[0], "persist:main", "items", "1").value, 2);
-  assert.equal(field(first[0], "persist:main", "total").value, 0);
-  assert.equal(field(first[1], "v3//custom", "language").value, "de");
-  assert.equal(field(first[2], "other", "version").value, 1);
+  const parsed = [];
+  for (const store of first.slice(0, 3)) {
+    const [key, entry] = store.root.children[0];
+    assert.equal(entry.value, contents.get(key));
+    parsed.push(
+      (await read("storage", { source: store.name, path: [], format: "json" }))
+        .stores[0],
+    );
+  }
+  assert.equal(field(parsed[0], "persist:main", "items", "1").value, 2);
+  assert.equal(field(parsed[0], "persist:main", "total").value, 0);
+  assert.equal(field(parsed[1], "v3//custom", "language").value, "de");
+  assert.equal(field(parsed[2], "other", "version").value, 1);
   assert.equal(field(first[3], "prefs", "state", "color").value, "mint");
   assert.equal(first[4].root.children.length, 2);
   assert.equal(field(first[4], "alpha").value, "alpha!");
@@ -168,7 +270,13 @@ test("persist filters keys before reads and fetches only a bounded page or selec
     keys.slice(0, 128),
   );
   const selected = async (offset, path = [], keyFilter) =>
-    read("storage", { source: "Large", offset, path, keyFilter });
+    read("storage", {
+      source: "Large",
+      offset,
+      path,
+      keyFilter,
+      format: "json",
+    });
   const second = (await selected(first.root.next)).stores[0];
   assert.equal(second.root.next, 256);
   assert.equal(second.root.children[0][0], "key.128");
@@ -317,10 +425,16 @@ test("MMKV native readers can agree on the wrong representation. The inspector o
   assert.equal(field(mmkv, "zero").value, 0);
   assert.equal(field(mmkv, "true").value, true);
   assert.equal(field(mmkv, "digits").value, "1234567");
-  assert.equal(field(mmkv, "json", "count").value, 0);
+  assert.equal(field(mmkv, "json").value, data.json[0]);
   for (const key of ["empty", "false"])
     assert.equal(field(mmkv, key).ambiguous, true);
-  assert.deepEqual(mmkv.formats, ["string", "number", "boolean", "bytes"]);
+  assert.deepEqual(mmkv.formats, [
+    "string",
+    "number",
+    "boolean",
+    "bytes",
+    "json",
+  ]);
   const view = async (key, format) =>
     (await read("storage", { source: "MMKV", path: [key], format })).stores[0];
   calls.length = 0;
@@ -350,8 +464,16 @@ test("original storage text and its decoded Redux Persist fields are both access
     { name: "Preferences" },
   );
   const [s] = (await read("storage")).stores;
-  assert.deepEqual(s.formats, ["raw"]);
-  assert.equal(field(s, "persist:theme", "name").value, "dark");
+  assert.deepEqual(s.formats, ["raw", "json"]);
+  assert.equal(field(s, "persist:theme").value, text);
+  const [decoded] = (
+    await read("storage", {
+      source: s.name,
+      path: ["persist:theme"],
+      format: "json",
+    })
+  ).stores;
+  assert.equal(field(decoded, "name").value, "dark");
   const raw = { source: "Preferences", path: ["persist:theme"], format: "raw" };
   assert.equal((await read("storage", raw)).stores[0].root.value, text);
   assert.deepEqual(
@@ -425,7 +547,7 @@ test("mixed adapters keep their generic getter when typed methods have no value"
   assert.equal(field(store, "text").value, "example");
   assert.ok(field(store, "object").children);
   assert.equal(field(store, "object", "count").value, 7);
-  assert.deepEqual(store.formats, ["string", "raw"]);
+  assert.deepEqual(store.formats, ["string", "raw", "json"]);
 });
 
 test("typed searches read one page with one method, preserve neighbors and never probe excluded keys", async (t) => {
@@ -518,5 +640,9 @@ test("original value for a filtered group skips JSON decoding and isolates unrea
   assert.equal(field(s, all[4]).value, "");
   assert.doesNotMatch(JSON.stringify(s), /do not transmit/);
   const [auto] = (await read("storage")).stores;
-  assert.equal(field(auto, all[0], "data", "name").value, "sample");
+  assert.equal(field(auto, all[0]).value, raw);
+  const [decoded] = (
+    await read("storage", { source: "Prefs", path: [], format: "json" })
+  ).stores;
+  assert.equal(field(decoded, all[0], "data", "name").value, "sample");
 });

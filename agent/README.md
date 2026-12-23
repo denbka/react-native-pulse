@@ -121,7 +121,7 @@ pulse?.persist(cache, {
 
 Open **Storage**. Choose an instance and use **Search all keys** to filter before reading up to 128 values per page. Values are visible by default. **Hide values** masks them on screen. The search below the tree covers visible keys and values on this page. `persist` never wraps methods or adds events to Timeline. Call `detach?.()` to unregister.
 
-**Auto** expands JSON and Redux Persist fields. To compare the stored text with the tree, choose **Stored text** for MMKV or **Original value** for a generic adapter. For MMKV you can also request **Number**, **Boolean** or **Bytes** for one key. Only the methods offered by the instance appear. MMKV may return identical data for empty text and `false`. Pulse shows both possibilities. Choose the type used by your app to write the value. **Back** restores your key filter.
+In this development build **Auto** keeps strings exactly as stored, including spaces, quotes and nested JSON. Choose **JSON** on a key or group to inspect the decoded tree and Redux Persist fields. **Next page** continues a long string. JSON decoding requires an updated agent and desktop. To force a particular reader, choose **Stored text** for MMKV or **Original value** for a generic adapter. For MMKV you can also request **Number**, **Boolean** or **Bytes** for one key. Only the methods offered by the instance appear. MMKV may return identical data for empty text and `false`. Pulse shows both possibilities. Choose the type used by your app to write the value. **Back** restores your key filter.
 
 To read a group, type part of a key such as `price.` into **Search all keys**, choose **Number** beside the field and press **Filter**. This reads matching keys with the chosen method on each page. An empty field applies the choice to the whole instance. **Auto** is a best effort. MMKV can return a short string for a number or a number for text. Select the type you wrote when comparing values.
 
@@ -129,7 +129,9 @@ A Redux Persist config uses `storage`, `key` and `keyPrefix` (default `persist:`
 
 ### Inspect storage values
 
-**Storage** expands JSON objects and arrays inside stored strings. For `storage` and `observeStorage`, click the stars to reveal one value. Click it again to hide it. Values hide when they change or the window loses focus.
+Ordinary `storage` and `observeStorage` instances with `getAllKeys` and a supported reader use the same paged view as `persist`. Register an instance only once. `inspectStorage` shows the values returned by your callback. Strings stay as supplied and actual objects open as trees. **Hide values** affects the screen only. Use development data.
+
+For observed entries in **Keychain** or **Keystore**, click the stars to reveal one value. Click again to hide it. The value also hides when it changes or the window loses focus.
 
 ```ts
 const settings = pulse?.observeStorage(SecureStore, {

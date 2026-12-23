@@ -70,8 +70,9 @@ function getters(store, custom) {
   return typed;
 }
 
-function adapter(input, options) {
+function adapter(input, options, observed = false) {
   const config =
+    !observed &&
     (typeof input.key === "string" || typeof input.name === "string") &&
     input.storage
       ? input
@@ -87,6 +88,8 @@ function adapter(input, options) {
   const name = options.name || sourceName(store, config);
 
   const formats = methods.size ? [...methods.keys()] : ["raw"];
+  if (formats.includes("raw") || formats.includes("string"))
+    formats.push("json");
   async function readKey(key, { format, ambiguous, missing }) {
     if (format) {
       try {
@@ -134,8 +137,10 @@ function adapter(input, options) {
   }
 
   async function read(target, active) {
-    const format = target?.format;
-    if (format && (!formats.includes(format) || target.path.length > 1)) return;
+    const decode = target?.format === "json";
+    if (target?.format && !formats.includes(target.format)) return;
+    const format = decode ? undefined : target?.format;
+    if (format && target.path.length > 1) return;
     if (!list || (!methods.size && !getMany))
       throw Error("Storage adapter needs keys and a reader");
     const result = await list();
@@ -156,7 +161,7 @@ function adapter(input, options) {
       if (config && entries[i] == null) continue;
       value[key] = unpack(
         entries[i],
-        !format && (isRedux || key.startsWith("persist:")),
+        decode && (isRedux || key.startsWith("persist:")),
       );
     }
     return {

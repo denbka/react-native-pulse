@@ -346,6 +346,11 @@
         )
           throw Error("Storage value exposed");
       };
+      if (area === "storage") {
+        if (!find(".liveTree").textContent.includes("cerulean") || firstLeaf())
+          throw Error("Ordinary values must open immediately");
+        find('[data-live="mask"]').click();
+      }
       hidden();
       firstLeaf().click();
       if (
@@ -373,6 +378,7 @@
         hidden();
         if (find(".liveTree").innerHTML.includes("sienna"))
           throw Error("Replacement value exposed");
+        find('[data-live="mask"]').click();
         stage("checking existing values, key filters and multiple stores");
         const storageData = ({ target }) => {
           const store = (name, key, value) => ({
@@ -570,11 +576,6 @@
       const branch = await liveTree(area, null, "1");
       branch.click();
       await liveTree(area, "indigo", "1");
-      if (area === "storage") {
-        if (find(".liveTree").innerHTML.includes("indigo"))
-          throw Error("Legacy storage value exposed");
-        find('.liveTree [data-leaf="0"]').click();
-      }
       if (!find(".liveTree").textContent.includes("indigo"))
         throw Error("Missing legacy value");
     }
@@ -1080,12 +1081,15 @@
       const root = area === "storage" ? "#rail" : "#main";
       find(root + " [data-nav=" + area + "]").click();
       await liveTree(area, "masked-test", "2", demoAgent, demoSession);
+      const protectedArea = area !== "storage";
       if (
         find("#main .waiting") ||
-        !find("#livePreview [data-leaf]") ||
-        find("#livePreview").innerHTML.includes("masked-test")
+        !!find("#livePreview [data-leaf]") !== protectedArea ||
+        find("#livePreview").innerHTML.includes("masked-test") === protectedArea
       )
-        throw Error("Live-only storage must hide values and keep navigation");
+        throw Error(
+          "Live-only storage must respect the source and keep navigation",
+        );
     }
     find("#rail [data-nav=debugger]").click();
     stage("checking debugger");

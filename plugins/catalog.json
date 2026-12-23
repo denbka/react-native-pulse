@@ -37,7 +37,7 @@
   {
     "id": "storage",
     "name": "MMKV, Redux Persist & AsyncStorage",
-    "description": "Choose one line per store. Inspect existing keys and values without recording operations.",
+    "description": "Choose one line per store. Read original values in pages of 128 keys. Choose JSON to expand a stored string.",
     "example": "pulse?.persist(mmkv)\npulse?.persist(persistConfig)\npulse?.persist(AsyncStorage, {name:'Cache'})\npulse?.persist(storage, {keys:['theme', 'lang']})",
     "target": "storage"
   },

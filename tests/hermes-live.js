@@ -92,7 +92,16 @@ module.exports = async function exercise({ start }, platform) {
   check(reset.root.children.length === 33, "Clear branch filter");
   const [saved] = await read("storage");
   check(
-    saved.root.children[0][1].children[0][1].children[0][1].value === 2,
+    saved.root.children[0][1].value === '{"cart":"{\\"count\\":2}"}',
+    "Original Redux Persist text",
+  );
+  const [decoded] = await read("storage", {
+    source: "MMKV",
+    path: ["persist:demo"],
+    format: "json",
+  });
+  check(
+    decoded.root.children[0][1].children[0][1].value === 2,
     "Redux Persist fields",
   );
   probes = 0;

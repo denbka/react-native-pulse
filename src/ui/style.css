@@ -2063,6 +2063,13 @@ pre {
   color: var(--mint);
   white-space: pre-wrap;
 }
+.liveTree [data-original] code {
+  min-width: 0;
+  white-space: pre;
+  max-height: min(22vh, 12em);
+  overflow: auto;
+}
+.liveTree [data-original] code,
 .liveTree [data-leaf] code {
   user-select: text;
   -webkit-user-select: text;

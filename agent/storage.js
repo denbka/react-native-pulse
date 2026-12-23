@@ -53,9 +53,22 @@ const label = (x) =>
     .slice(0, 60) || "Unknown";
 const secureName = /Password|Credentials|Secure[-_ ]?Store|Keychain|Keystore/i;
 
-// Keep live data separate from the history event passed to emit and filter.
-// Only ordinary key/value libraries may be queried for pre-existing entries.
-exports.liveEntries = function liveEntries(store, opts) {
+// Preserve the boundary between ordinary stores and observed secure calls.
+// Only enumerate libraries that already expose ordinary key/value readers.
+exports.canList = (store, name) =>
+  !secureName.test(name) &&
+  typeof store.getAllKeys === "function" &&
+  [
+    "multiGet",
+    "getItem",
+    "getString",
+    "getNumber",
+    "getBoolean",
+    "getBuffer",
+  ].some((key) => typeof store[key] === "function");
+
+// Non-enumerable and protected stores reflect successful app calls only.
+exports.liveEntries = function liveEntries() {
   const entries = new Map();
   let defaultService = "default";
   function put(key, value) {
@@ -100,45 +113,7 @@ exports.liveEntries = function liveEntries(store, opts) {
     entries.clear();
     defaultService = "default";
   }
-  const observed = () => Object.fromEntries(entries);
-  if (
-    (opts.area && opts.area !== "storage") ||
-    secureName.test(opts.name) ||
-    typeof store.getAllKeys !== "function"
-  )
-    return { read: observed, record, clear };
-
-  // Capture the original methods before watch wraps them. Inspector reads
-  // must not generate new operations in the app's Timeline.
-  const { getAllKeys, multiGet, getItem, getString, getNumber, getBoolean } =
-    store;
-  const getters = (
-    getItem ? [getItem] : [getString, getNumber, getBoolean]
-  ).filter((get) => typeof get === "function");
-  if (typeof multiGet !== "function" && !getters.length)
-    return { read: observed, record, clear };
-  async function readKey(key) {
-    for (const get of getters) {
-      try {
-        const value = await get.call(store, key);
-        if (value !== undefined) return [key, value];
-      } catch {
-        // A typed reader can reject a key of a different type.
-      }
-    }
-    return [key, entries.get(key) ?? "[unavailable]"];
-  }
-  async function read() {
-    try {
-      const keys = await getAllKeys.call(store);
-      if (typeof multiGet === "function")
-        return Object.fromEntries(await multiGet.call(store, keys));
-      return Object.fromEntries(await Promise.all(keys.map(readKey)));
-    } catch {
-      return observed();
-    }
-  }
-  return { read, record, clear };
+  return { read: () => Object.fromEntries(entries), record, clear };
 };
 
 exports.watch = function watch(store, opts, emit, now, proxy = false, record) {

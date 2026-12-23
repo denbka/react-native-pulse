@@ -10,8 +10,8 @@ const persistView = (() => {
       !Array.isArray(store.formats)
     )
       return [];
-    return ["raw", "string", "number", "boolean", "bytes"].filter((type) =>
-      store.formats.includes(type),
+    return ["raw", "string", "number", "boolean", "bytes", "json"].filter(
+      (type) => store.formats.includes(type),
     );
   }
   function select(a, store, key, focused = false) {
@@ -23,6 +23,7 @@ const persistView = (() => {
       number: tr("Number"),
       boolean: tr("Boolean"),
       bytes: tr("Bytes"),
+      json: "JSON",
     };
     const source = store.name;
     const group = key === undefined;

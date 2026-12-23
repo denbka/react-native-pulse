@@ -95,15 +95,16 @@ const previewPanel = (() => {
     const { source, path, offset } = a.target;
     return `<div class="liveLocation"><button type="button" class="link" data-live="back">${tr("Back")}</button>${a.stack.length > 1 ? `<button type="button" class="link" data-live="root">${tr("All entries")}</button>` : ""}<code>${[source, ...path].map(esc).join(" › ")}${offset ? " · " + tr("Starting at") + " " + (offset + 1) : ""}</code></div>`;
   }
-  function libraryTools(a, plain) {
-    if (!a.sources?.length) return "";
+  function libraryTools(a) {
+    if (!a.data?.stores.length) return "";
     const select =
-      a.sources.length > 1
+      a.sources?.length > 1
         ? `<select data-live-store aria-label="${tr("Current library entries")}"><option value="">${tr("All stores")}</option>${a.sources.map((name, i) => `<option value="${i}" ${a.target?.source === name ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`
         : "";
-    const mask = plain
-      ? `<button type="button" class="link" data-live="mask" aria-pressed="${!!a.hideValues}">${a.hideValues ? tr("Show values") : tr("Hide values")}</button>`
-      : "";
+    const mask =
+      a.view === "storage"
+        ? `<button type="button" class="link" data-live="mask" aria-pressed="${!!a.hideValues}">${a.hideValues ? tr("Show values") : tr("Hide values")}</button>`
+        : "";
     return select || mask
       ? `<div class="liveLibraries">${select}${mask}</div>`
       : "";
@@ -178,7 +179,8 @@ const previewPanel = (() => {
           source,
           path: keys,
           offset: entry.next || 0,
-          ...(keys.length <= 1 && a.target?.format
+          ...((keys.length <= 1 || a.target?.format === "json") &&
+          a.target?.format
             ? { format: a.target.format }
             : {}),
           ...(a.target?.keyFilter ? { keyFilter: a.target.keyFilter } : {}),
@@ -197,13 +199,14 @@ const previewPanel = (() => {
       if (!entry) return "";
       const key = path.at(-1),
         id = JSON.stringify(path);
-      const restricted = !storage && entry.restricted === true;
+      const restricted = entry.restricted === true;
       const leaf = restricted || Object.hasOwn(entry, "value");
       const masked =
         storage &&
         leaf &&
         !entry.unavailable &&
-        (!plain.has(path[0]) || a.hideValues);
+        !restricted &&
+        (a.view !== "storage" || !!a.hideValues);
       const shown =
         masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
       const open = a.data.legacy ? a.expanded.has(id) : !collapsed.has(id);
@@ -212,6 +215,7 @@ const previewPanel = (() => {
         !storage && !a.data.legacy && !query && !open && !leaf && store?.redux
           ? sliceSample(entry)
           : "";
+      const original = a.view === "storage" && a.target?.format !== "json";
       const value = restricted
         ? tr("Values hidden by the app")
         : !leaf
@@ -219,7 +223,7 @@ const previewPanel = (() => {
             entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
           : masked && !shown
             ? "********"
-            : persistView.value(entry, a.target?.format && path.length === 2);
+            : persistView.value(entry, original);
       const matches =
         searching && (parentMatch || String(key).toLowerCase().includes(query));
       const children =
@@ -251,7 +255,8 @@ const previewPanel = (() => {
         attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
         if (sample) attrs += " data-sample";
       }
-      const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>`;
+      if (original && leaf && (!masked || shown)) attrs += " data-original";
+      const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value).replaceAll("\r", "&#13;")}</code></${tag}>`;
       return line(row) + (open ? page(entry, path, depth) + children : "");
     }
     const rows = stores
@@ -336,7 +341,7 @@ const previewPanel = (() => {
     a.sliceGroups = sliceGroups;
     node.innerHTML = `<div class="panelHead"><h2>${storage ? tr("Current library entries") : tr("Current state")}</h2>
      ${a.id ? `<button class="link" data-live="refresh" ${a.busy || a.selected?.pending ? "disabled" : ""}>${tr("Refresh")}</button>` : ""}
-    </div>${storage ? libraryTools(a, plain.size) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
+    </div>${storage ? libraryTools(a) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
       node.querySelector(".liveTree").scrollTop = a.restore ?? old;
@@ -475,6 +480,7 @@ const previewPanel = (() => {
         navigate(active, {
           source: target.source,
           path: [...target.path, String(field.valueAsNumber)],
+          ...(target.format === "json" ? { format: "json" } : {}),
           offset: 0,
         });
       };

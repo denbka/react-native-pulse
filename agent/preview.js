@@ -1,10 +1,10 @@
 "use strict";
 
-const { liveEntries } = require("./storage");
+const { canList, liveEntries } = require("./storage");
+const persistence = require("./persist");
 const { secureEntries } = require("./entries");
 const none = () => {};
-// Older desktops display storage leaves verbatim. Only advertise full
-// snapshots to versions that mask them before rendering.
+// Only v2 desktops understand live trees and protected-entry controls.
 const version = "2";
 
 const {
@@ -62,11 +62,14 @@ module.exports = function previews(
       if (area !== "keychain" && area !== "keystore") return none;
       return unique(area, opts.name || "Storage", secureEntries(store));
     }
-    return add(
-      opts.area || "storage",
-      opts.name || "Storage",
-      liveEntries(store, opts),
-    );
+    const name = opts.name || "Storage";
+    // Capture original methods before watch wraps them. Do not retain a
+    // second copy of every observed value when we can read a current page.
+    const reader =
+      area === "storage" && canList(store, name)
+        ? persistence(store, { name }, true)
+        : liveEntries();
+    return add(area, name, reader);
   }
   function unique(area, base, reader) {
     let name = base;
@@ -156,7 +159,11 @@ module.exports = function previews(
         item.root = share(budget, readers.length - index - 1, () =>
           snapshot(value, {
             name: source.name,
-            storage: area !== "state" && !browse && !target?.format,
+            decode:
+              area === "storage"
+                ? target?.format === "json"
+                : area !== "state" && !browse,
+            original: area === "storage" && target?.format !== "json",
             budget,
             target: listing ? null : target,
             allow: area === "state" && options.allowStatePath,

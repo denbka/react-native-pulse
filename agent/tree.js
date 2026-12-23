@@ -36,11 +36,12 @@ function validTarget(target) {
   return (
     typeof target?.source === "string" &&
     (target.format == null ||
-      (["raw", "string", "number", "boolean", "bytes"].includes(
-        target.format,
-      ) &&
-        target.path?.length <= 1 &&
-        target.listing == null)) &&
+      (target.listing == null &&
+        (target.format === "json" ||
+          (["raw", "string", "number", "boolean", "bytes"].includes(
+            target.format,
+          ) &&
+            target.path?.length <= 1)))) &&
     (target.listing == null ||
       (Number.isSafeInteger(target.listing) &&
         target.listing > 0 &&
@@ -59,8 +60,8 @@ function validTarget(target) {
   );
 }
 
-function parse(value, storage) {
-  if (storage && typeof value === "string" && /^\s*(?:\{|\[)/.test(value)) {
+function parse(value, decode) {
+  if (decode && typeof value === "string" && /^\s*(?:\{|\[)/.test(value)) {
     try {
       return JSON.parse(value);
     } catch {
@@ -75,16 +76,20 @@ function property(value, key) {
   return descriptor?.enumerable && "value" in descriptor ? descriptor : null;
 }
 
-function snapshot(value, { name, storage, budget, allow, redux, target }) {
+function snapshot(
+  value,
+  { name, decode, original, budget, allow, redux, target },
+) {
   const seen = new Set();
   const path = [name];
   const offset = target?.offset ?? 0;
+  let previewSize = textSize;
   // A location identifies an entry, never permission to access it. Recheck
   // every segment even if it appeared in an earlier snapshot.
   for (const key of target?.path || []) {
     path.push(key);
     if (allow && !allow(path.slice())) return;
-    value = parse(value, storage);
+    value = parse(value, decode);
     if (!value || typeof value !== "object") return;
     const field = property(value, key);
     if (!field) return;
@@ -113,9 +118,10 @@ function snapshot(value, { name, storage, budget, allow, redux, target }) {
     )
       current = "[" + typeof current + "]";
     if (typeof current !== "string") return { value: current };
-    if (current.length > textSize && !(target && root)) return deferred();
+    if (!original && current.length > textSize && !(target && root))
+      return deferred();
     const start = root ? offset : 0;
-    let end = Math.min(start + textSize, current.length);
+    let end = Math.min(start + (root ? textSize : previewSize), current.length);
     // Keep surrogate pairs on the same page.
     if (end < current.length && /[\ud800-\udbff]/.test(current[end - 1])) end--;
     const part = current.slice(start, end);
@@ -130,7 +136,7 @@ function snapshot(value, { name, storage, budget, allow, redux, target }) {
   }
 
   function visit(current, at, root = false) {
-    current = parse(current, storage);
+    current = parse(current, decode);
     if (!current || typeof current !== "object") return scalar(current, root);
     if (seen.has(current)) return { value: "[circular]" };
     if (seen.size >= maxDepth) return deferred("[depth limit]");
@@ -169,6 +175,13 @@ function snapshot(value, { name, storage, budget, allow, redux, target }) {
         budget.nodes--;
         fields.push({ key, next, hidden });
       }
+      // Show the beginning of every ordinary value on the first page.
+      // Reserve enough room even for text that expands sixfold in JSON.
+      if (root && original && fields.length)
+        previewSize = Math.min(
+          textSize,
+          Math.max(2, Math.floor(budget.left / (6 * fields.length))),
+        );
       function child({ key, next, hidden }) {
         if (hidden) return restricted;
         try {

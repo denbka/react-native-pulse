@@ -368,10 +368,10 @@ const translations = {
     "Передайте клиент и выполните запрос или мутацию, чтобы увидеть статус.",
     "Übergib den Query-Client. Starte eine Abfrage oder Mutation und prüfe ihren Status.",
   ],
-  "Choose one line per store. Inspect existing keys and values without recording operations.":
+  "Choose one line per store. Read original values in pages of 128 keys. Choose JSON to expand a stored string.":
     [
-      "Выберите одну строку для каждого хранилища. Посмотрите ключи и значения без записи операций в историю.",
-      "Wähle eine Zeile pro Speicher. Prüfe vorhandene Schlüssel und Werte, ohne Vorgänge aufzuzeichnen.",
+      "Выберите одну строку для каждого хранилища. На странице видно до 128 исходных значений. Выберите JSON, чтобы раскрыть строку как дерево.",
+      "Wähle eine Zeile pro Speicher. Jede Seite zeigt bis zu 128 Originalwerte. Wähle JSON, um einen Text als Baum anzuzeigen.",
     ],
   "Provide only the fields you need, without wrapping operations or listing all keys.":
     [

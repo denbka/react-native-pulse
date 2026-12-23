@@ -234,9 +234,9 @@ test("Storage follows ordinary and bulk operations without opting into recorded 
   const [first] = (await read("storage")).stores;
   assert.equal(first.root.children.length, 4);
   assert.equal(field(first, "id").value, "123");
-  assert.equal(field(first, "token", "secret").value, "value-in-tree");
+  assert.equal(field(first, "token").value, '{"secret":"value-in-tree"}');
   assert.equal(field(first, "__proto__").value, "test-data");
-  assert.equal(field(first, name, "nested", "0", "a").value, 1);
+  assert.equal(field(first, name, "nested").value, '[{"a":1}]');
   store.removeItem("token");
   assert.doesNotMatch(JSON.stringify(await read("storage")), /value-in-tree/);
   store.clear();
@@ -265,8 +265,8 @@ test("Storage reads existing ordinary keys without adding inspector calls to his
     { name: "MMKV" },
   );
   const { stores } = await read("storage");
-  assert.equal(field(stores[0], "initial", "value").value, "stored");
-  assert.equal(field(stores[1], "item", "0").value, "cached");
+  assert.equal(field(stores[0], "initial").value, '{"value":"stored"}');
+  assert.equal(field(stores[1], "item").value, '["cached"]');
   assert.equal(field(stores[1], "count").value, 0);
   assert.equal(field(stores[1], "visible").value, false);
   keys = [];

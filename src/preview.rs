@@ -59,11 +59,12 @@ impl PreviewTarget {
         };
         let formatted = self.format.is_empty()
             || (area == "storage"
-                && self.path.len() <= 1
-                && matches!(
-                    self.format.as_str(),
-                    "raw" | "string" | "number" | "boolean" | "bytes"
-                ));
+                && (self.format == "json"
+                    || (self.path.len() <= 1
+                        && matches!(
+                            self.format.as_str(),
+                            "raw" | "string" | "number" | "boolean" | "bytes"
+                        ))));
         selected
             && formatted
             && self.key_filter.encode_utf16().count() <= 256
@@ -385,6 +386,18 @@ mod tests {
         )
         .unwrap();
         assert!(!other.valid("storage"));
+    }
+
+    #[test]
+    fn decoded_json_paths_are_scoped_to_ordinary_storage() {
+        let target: PreviewTarget = serde_json::from_value(
+            json!({"source":"Preferences","path":["entry.1","items","25"],"format":"json"}),
+        )
+        .unwrap();
+        assert!(target.valid("storage"));
+        for area in ["state", "keychain", "keystore"] {
+            assert!(!target.valid(area));
+        }
     }
 
     #[test]
