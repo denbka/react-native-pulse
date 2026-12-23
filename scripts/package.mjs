@@ -157,6 +157,7 @@ try {
     }
   }
   assert.ok(statSync(join(unpacked, "agent", "index.js")).size);
+  if (arch === process.arch) run(join(unpacked, binary), ["--help"], unpacked);
   renameSync(join(stage, name), join(out, name));
   console.log(join(out, name));
 } finally {
