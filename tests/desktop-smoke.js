@@ -205,11 +205,15 @@
       slices().querySelectorAll(".branch").length !== 33 ||
       slices().querySelectorAll("div[data-restricted]").length !== 29 ||
       !slices().textContent.includes("slice32") ||
-      slices().textContent.includes("visible-3")
+      !slices().textContent.includes("visible-3") ||
+      slices().querySelectorAll("[data-sample]").length !== 4
     )
-      throw Error("Expected all Redux names and compact initial view");
+      throw Error("Expected compact previews of the four permitted slices");
     slices().querySelector("[data-slices]").click();
-    if (!slices().textContent.includes("visible-3"))
+    if (
+      !slices().textContent.includes("visible-3") ||
+      slices().querySelector("[data-sample]")
+    )
       throw Error("Expand Redux");
     slices().querySelector("[data-slices]").click();
     queryState("visible-2");
@@ -266,6 +270,11 @@
         },
       ],
     }));
+    if (
+      !slices().textContent.includes("branch-value-32") ||
+      slices().querySelector("[data-restricted]")
+    )
+      throw Error("Unfiltered slice values did not appear");
     queryState("branch-value-");
     const available = Array.from(
       slices().querySelectorAll(".branch code"),

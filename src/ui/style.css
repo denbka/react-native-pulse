@@ -2078,6 +2078,13 @@ pre {
 .liveTree [data-branch] code {
   color: var(--lav);
 }
+.liveTree [data-sample] code {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--mint);
+}
 .protectedValue {
   display: grid;
   min-width: 0;

@@ -97,7 +97,14 @@ test("every unrestricted Redux slice has content and a desktop branch filter fol
   }
   for (const locale of ["en", "ru", "de"]) {
     const panel = await mount(locale, result);
+    assert.equal((panel.html().match(/data-sample/g) || []).length, 33);
+    assert.equal((panel.html().match(/field-\d+/g) || []).length, 33);
+    assert.match(
+      panel.html(),
+      /id = 32 · rows\[0\]\.label = &quot;field-32&quot;/,
+    );
     panel.click({ slices: "0" });
+    assert.doesNotMatch(panel.html(), /data-sample/);
     assert.equal((panel.html().match(/field-\d+/g) || []).length, 33);
     assert.doesNotMatch(panel.html(), /data-restricted/);
   }
@@ -164,4 +171,87 @@ test("live inspector pages into an escaped path, returns to search and drops lat
   await turn();
   assert.match(panel.html(), /line-1023/);
   assert.match(panel.html(), /value="rows\."/);
+});
+
+test("collapsed Redux summaries use only the permitted current fields and keep full values searchable", async () => {
+  const text = "<demo>" + "🌊".repeat(90) + "tail";
+  const slices = [
+    [
+      "cart",
+      {
+        kind: "Object",
+        children: [
+          [
+            "meta",
+            {
+              kind: "Object",
+              children: [
+                ["price.total", { value: 0 }],
+                ["available", { value: false }],
+                ["later", { value: "after-two" }],
+              ],
+            },
+          ],
+        ],
+      },
+    ],
+    [
+      "theme",
+      {
+        kind: "Object",
+        children: [
+          ["label", { value: text }],
+          ["blocked", { restricted: true, value: "hidden-secret" }],
+          ["deferred", { value: "[limit]", deferred: true }],
+          ["none", { value: null }],
+        ],
+      },
+    ],
+    ["empty", { kind: "Array", size: 1, children: [["0", { value: "" }]] }],
+    [
+      "blocked",
+      {
+        restricted: true,
+        children: [["not-visible", { value: "hidden-secret" }]],
+      },
+    ],
+    ...Array.from({ length: 10 }, (_, i) => [
+      "item" + i,
+      { kind: "Object", children: [["title", { value: "label-" + i }]] },
+    ]),
+  ];
+  const data = {
+    stores: [
+      {
+        name: "Redux",
+        redux: true,
+        root: { kind: "Object", children: slices },
+      },
+    ],
+  };
+  const panel = await mount("en", data);
+  assert.match(
+    panel.html(),
+    /meta\[&quot;price.total&quot;\] = 0 · meta.available = false/,
+  );
+  assert.match(panel.html(), /\[0\] = &quot;&quot;/);
+  assert.match(panel.html(), /none = null/);
+  assert.match(panel.html(), /&lt;demo/);
+  assert.doesNotMatch(
+    panel.html(),
+    /hidden-secret|<demo>|after-two|tail|�|\[limit\]/,
+  );
+  panel.search("tail");
+  assert.doesNotMatch(panel.html(), /data-sample|hidden-secret/);
+  assert.match(panel.html(), /tail/);
+  panel.search("");
+  slices[0][1].children = [["updated", { value: "new-price" }]];
+  panel.click({ live: "refresh" });
+  await turn();
+  assert.match(panel.html(), /updated = &quot;new-price/);
+  assert.doesNotMatch(panel.html(), /meta.available/);
+  const old = await mount("en", { ...data, legacy: true });
+  assert.doesNotMatch(old.html(), /new-price|hidden-secret|data-sample/);
+  const other = await mount("en", data, "storage");
+  assert.doesNotMatch(other.html(), /new-price|hidden-secret|data-sample/);
 });

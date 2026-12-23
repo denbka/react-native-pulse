@@ -106,6 +106,45 @@ const previewPanel = (() => {
       ? `<div class="liveLibraries">${select}${mask}</div>`
       : "";
   }
+  // Build a bounded hint from the received tree. Never ask the app for extra
+  // fields just to illustrate a collapsed Redux slice.
+  function sliceSample(root) {
+    const values = [];
+    let left = 24,
+      more = false;
+    const compact = (text, n) =>
+      text.length > n
+        ? text.slice(0, n).replace(/[\ud800-\udbff]$/, "") + "…"
+        : text;
+    function collect(node, path, depth) {
+      if (!node || node.restricted || node.unavailable) return;
+      if (node.next || node.deferred) more = true;
+      if (node.deferred) return;
+      if (Object.hasOwn(node, "value")) {
+        const v =
+          typeof node.value === "string" ? compact(node.value, 48) : node.value;
+        values.push(path + " = " + JSON.stringify(v));
+        return;
+      }
+      for (const [key, child] of node.children || []) {
+        if (!left || depth === 5 || values.length === 2) {
+          more = true;
+          break;
+        }
+        left--;
+        const segment = compact(key, 24);
+        const part =
+          node.kind === "Array" && /^\d+$/.test(key)
+            ? "[" + key + "]"
+            : /^[\w$]+$/.test(segment)
+              ? (path ? "." : "") + segment
+              : "[" + JSON.stringify(segment) + "]";
+        collect(child, path + part, depth + 1);
+      }
+    }
+    collect(root, "", 0);
+    return values.length ? values.join(" · ") + (more ? " · …" : "") : "";
+  }
   function paint() {
     const a = active;
     if (!a) return;
@@ -167,10 +206,15 @@ const previewPanel = (() => {
         masked && a.revealed.has(id) && a.revealed.get(id) === entry.value;
       const open = a.data.legacy ? a.expanded.has(id) : !collapsed.has(id);
       if (entry.limited) limited = true;
+      const sample =
+        !storage && !a.data.legacy && !query && !open && !leaf && store?.redux
+          ? sliceSample(entry)
+          : "";
       const value = restricted
         ? tr("Values hidden by the app")
         : !leaf
-          ? entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
+          ? sample ||
+            entry.kind + (entry.size != null ? " (" + entry.size + ")" : "")
           : masked && !shown
             ? "********"
             : persistView.value(entry, a.target?.format && path.length === 2);
@@ -203,6 +247,7 @@ const previewPanel = (() => {
         attrs = `data-leaf="${index}" aria-pressed="${shown}" title="${tr(shown ? "Hide value" : "Show value")}"`;
       } else if (!leaf) {
         attrs = `data-branch="${esc(id)}" aria-expanded="${open}"`;
+        if (sample) attrs += " data-sample";
       }
       const row = `<${tag} class="branch" style="--level:${depth}" ${attrs}><span>${leaf ? "" : icon(open ? "down" : "right", 13)}${esc(key)}</span><code>${esc(value)}</code></${tag}>`;
       return line(row) + (open ? page(entry, path, depth) + children : "");
@@ -233,7 +278,7 @@ const previewPanel = (() => {
           ?.map(([k, v]) =>
             browse
               ? entries.row(a, s, k)
-              : tree(v, [...path, k], 0, false, persistent ? s : null),
+              : tree(v, [...path, k], 0, false, slices ? s : null),
           )
           .filter(Boolean);
         let heading = `<h3>${esc(s.name)}</h3>`;
