@@ -549,20 +549,44 @@
             ],
           }));
         };
+        values[48][1].value = ("x".repeat(900) + "\r\n").repeat(36);
         await refreshStore();
         const shortList = find(".liveTree");
-        shortList.scrollTop = 2137;
+        const longValue = () =>
+          Array.from(shortList.querySelectorAll(".branch"))
+            .find((el) => el.querySelector("span")?.textContent === "id48")
+            ?.querySelector("code");
+        shortList.scrollTop =
+          longValue().getBoundingClientRect().top -
+          shortList.getBoundingClientRect().top;
         shortList.dispatchEvent(new Event("scroll"));
         const pinned = position(shortList);
+        const text = longValue();
+        text.scrollTop = 280;
+        text.scrollLeft = 719;
+        text.dispatchEvent(new Event("scroll"));
+        if (!text.scrollTop || !text.scrollLeft)
+          throw Error("Expected scrollable original text");
+        const checkReading = (action) => {
+          samePosition(shortList, pinned, action);
+          if (longValue()?.scrollTop !== 280 || longValue()?.scrollLeft !== 719)
+            throw Error(action + " reset the position inside the value");
+        };
         values[0][1].value = "multiple lines\n".repeat(12);
         await refreshStore();
-        samePosition(shortList, pinned, "Wrapping text");
+        checkReading("Wrapping text");
         values.unshift(["id-new", { value: "top" }]);
         await refreshStore();
-        samePosition(shortList, pinned, "Switching to a virtual list");
+        checkReading("Switching to a virtual list");
+        const previous = shortList.scrollTop;
+        for (const y of [shortList.scrollHeight, previous]) {
+          shortList.scrollTop = y;
+          shortList.dispatchEvent(new Event("scroll"));
+        }
+        checkReading("Returning to an unmounted row");
         values.shift();
         await refreshStore();
-        samePosition(shortList, pinned, "Returning to a short list");
+        checkReading("Returning to a short list");
         stage("checking existing values, key filters and multiple stores");
         const storageData = ({ target }) => {
           const store = (name, key, value) => ({

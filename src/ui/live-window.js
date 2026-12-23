@@ -30,9 +30,42 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
   let root,
     last = initial;
 
+  // Raw storage text has its own horizontal and vertical scroll range.
+  // Keep coordinates by path, without keeping the contents of an old row.
+  const readings = new Map();
+  function findRow(path) {
+    return records.find(
+      (row) =>
+        row.path.length === path.length &&
+        path.every((k, i) => row.path[i] === k),
+    );
+  }
+  function rememberText(code) {
+    if (!code.matches("[data-original]:not([data-leaf]) code")) return;
+    const id = code.closest("[data-live-row]").dataset.liveRow;
+    const { scrollLeft: left, scrollTop: top } = code;
+    if (left || top) readings.set(id, { path: records[id].path, left, top });
+    else readings.delete(id);
+  }
+  function restoreText(container) {
+    if (!readings.size) return;
+    for (const code of container.querySelectorAll(
+      "[data-original]:not([data-leaf]) code",
+    )) {
+      const saved = readings.get(
+        code.closest("[data-live-row]").dataset.liveRow,
+      );
+      if (saved) {
+        code.scrollLeft = saved.left;
+        code.scrollTop = saved.top;
+      }
+    }
+  }
+
   function position() {
     const offset = root?.scrollTop || 0;
-    if (!dom || !offset) return { offset };
+    const text = readings.size ? [...readings.values()] : undefined;
+    if (!dom || !offset) return { offset, text };
     const { top, bottom } = root.getBoundingClientRect();
     const anchors = [];
     for (const cell of root.querySelectorAll("[data-live-row]")) {
@@ -44,7 +77,7 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
       // If the first field disappears, try its immediate neighbours.
       if (anchors.length === 3) break;
     }
-    return { offset, anchors };
+    return { offset, anchors, text };
   }
 
   function cell(row) {
@@ -85,6 +118,7 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
     if (block.node.hasChildNodes()) return;
     block.node.innerHTML = block.group.map(cell).join("");
     fill(block.node);
+    restoreText(block.node);
   }
 
   // The key and value occupy fixed columns. Use conservative advances for
@@ -152,11 +186,7 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
 
   function restore(saved) {
     for (const { path, delta } of saved.anchors || []) {
-      const row = records.find(
-        (r) =>
-          r.path.length === path.length &&
-          path.every((k, i) => r.path[i] === k),
-      );
+      const row = findRow(path);
       if (!row) continue;
       if (row.block) show(row.block);
       const el = root.querySelector(`[data-live-row="${row.index}"]`);
@@ -178,7 +208,12 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
       root.scrollTop = initial.offset;
       return;
     }
+    for (const saved of initial.text || []) {
+      const row = findRow(saved.path);
+      if (row) readings.set(String(row.index), saved);
+    }
     fill(root);
+    restoreText(root);
     for (const node of root.querySelectorAll("[data-live-block]"))
       blocks[node.dataset.liveBlock].node = node;
     if (blocks.length) measure();
@@ -188,7 +223,8 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
       height = window.innerHeight;
     const resized = () =>
       width !== root.clientWidth || height !== window.innerHeight;
-    function update() {
+    function update(event) {
+      if (event && event.target !== root) return rememberText(event.target);
       if (!root.isConnected || resized()) return;
       const top = root.scrollTop,
         bottom = top + root.clientHeight;
@@ -215,15 +251,17 @@ function createLiveWindow(panel, initial = { offset: 0 }) {
       update();
     });
     observer.observe(root);
-    root.addEventListener("scroll", update, { passive: true });
+    root.addEventListener("scroll", update, { capture: true, passive: true });
     return () => {
-      root.removeEventListener("scroll", update);
+      root.removeEventListener("scroll", update, true);
       observer.disconnect();
     };
   }
   // WebKit resets scrollTop when the surrounding connection panel is rebuilt.
   function reconnect() {
-    if (root?.isConnected && last.offset) restore(last);
+    if (!root?.isConnected) return;
+    if (last.offset) restore(last);
+    restoreText(root);
   }
   return { section, code, mount, position, line, reconnect };
 }
