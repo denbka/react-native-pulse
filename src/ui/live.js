@@ -70,11 +70,11 @@ const previewPanel = (() => {
         a.stack.push({
           target: a.target,
           query: a.query,
-          scroll: a.node.querySelector(".liveTree")?.scrollTop,
+          scroll: livePosition(a.node.querySelector(".liveTree")),
         });
       a.target = target;
       a.query = "";
-      a.restore = 0;
+      a.restore = { offset: 0 };
     } else {
       const previous = root ? a.stack.splice(0)[0] : a.stack.pop();
       if (!previous) return;
@@ -155,7 +155,10 @@ const previewPanel = (() => {
     const node = a.node;
     a.dispose?.();
     a.dispose = undefined;
-    const viewport = createLiveWindow(node);
+    const viewport = createLiveWindow(
+      node,
+      a.restore ?? livePosition(node.querySelector(".liveTree")),
+    );
     const storage = a.view !== "state";
     const stores = a.data?.stores || [];
     a.entries = [];
@@ -168,7 +171,6 @@ const previewPanel = (() => {
         .map((s) => s.name),
     );
     let limited = a.data?.limited;
-    const old = node.querySelector(".liveTree")?.scrollTop || 0;
     const prior = document.activeElement;
     const query = a.query.toLowerCase();
     const searching = query && !a.data?.legacy;
@@ -368,10 +370,7 @@ const previewPanel = (() => {
     </div>${storage ? libraryTools(a) : ""}${navigation(a)}${message && !(a.data?.off && action) ? `<p class="liveNote">${message}</p>` : ""}${action}
     ${rows ? `<div class="liveTree">${rows}</div><div class="tableFilters"><label>${icon("search", 14)}<input type="search" aria-label="${tr("Filter keys and values")}" placeholder="${tr("Filter keys and values")}" value="${esc(a.query)}"></label><small>${tr("Live only")} · ${esc(new Date(a.updated).toLocaleTimeString(locale))}</small></div>` : ""}`;
     if (rows) {
-      a.dispose = viewport.mount(
-        node.querySelector(".liveTree"),
-        a.restore ?? old,
-      );
+      a.dispose = viewport.mount(node.querySelector(".liveTree"));
       a.restore = undefined;
       if (prior?.type === "search" && !prior.isConnected) {
         const field = node.querySelector(`input[type="search"]`);
@@ -491,7 +490,7 @@ const previewPanel = (() => {
         if (e.target.type === "search") {
           entries.hide(active);
           active.query = e.target.value;
-          active.restore = 0;
+          active.restore = { offset: 0 };
           active.searchCollapsed.clear();
           paint();
         }

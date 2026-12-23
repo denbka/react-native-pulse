@@ -18,10 +18,34 @@ function sameLiveSnapshot(a, b) {
   return true;
 }
 
+// A pixel offset alone drifts as tall blocks replace their estimated
+// heights. Remember only geometry, never values from a previous snapshot.
+function livePosition(root) {
+  const offset = root?.scrollTop || 0;
+  if (!offset || !root.querySelectorAll) return { offset };
+  const top = root.getBoundingClientRect().top;
+  const heights = [];
+  let anchor;
+  for (const node of root.querySelectorAll("[data-live-block]")) {
+    const rect = node.getBoundingClientRect();
+    if (!anchor && rect.top <= top && rect.bottom > top) {
+      for (let i = 0; i < node.children.length; i++) {
+        const row = node.children[i].getBoundingClientRect();
+        if (row.bottom > top) {
+          anchor = { block: heights.length, row: i, delta: row.top - top };
+          break;
+        }
+      }
+    }
+    heights.push(rect.height);
+  }
+  return { offset, heights, anchor };
+}
+
 // Unlike the history table, tree rows can wrap, contain controls or show
 // multiline text. Measure groups after rendering and reuse their height while
 // off screen. The full page stays available to search and branch navigation.
-function createLiveWindow(panel) {
+function createLiveWindow(panel, position) {
   const blocks = [],
     texts = [];
   const blockSize = 32;
@@ -33,7 +57,7 @@ function createLiveWindow(panel) {
     for (let i = 0; i < rows.length; i += blockSize) {
       const group = rows.slice(i, i + blockSize);
       const id = blocks.push({ group }) - 1;
-      html += `<div data-live-block="${id}" style="height:${33 * group.length}px"></div>`;
+      html += `<div data-live-block="${id}" style="height:${position.heights?.[id] || 33 * group.length}px"></div>`;
     }
     return html;
   }
@@ -54,9 +78,9 @@ function createLiveWindow(panel) {
       element.textContent = texts[element.dataset.text];
   }
 
-  function mount(root, position) {
+  function mount(root) {
     if (dom) fill(root);
-    root.scrollTop = position;
+    root.scrollTop = position.offset;
     if (!blocks.length) return;
     for (const node of root.querySelectorAll("[data-live-block]"))
       blocks[node.dataset.liveBlock].node = node;
@@ -100,6 +124,15 @@ function createLiveWindow(panel) {
         root.scrollTop += anchor.getBoundingClientRect().top - previous;
     }
     update();
+    const saved = position.anchor;
+    if (saved) {
+      const row = blocks[saved.block]?.node.children[saved.row];
+      if (row)
+        root.scrollTop +=
+          row.getBoundingClientRect().top -
+          root.getBoundingClientRect().top -
+          saved.delta;
+    }
     const observer = new ResizeObserver(update);
     observer.observe(root);
     root.addEventListener("scroll", update, { passive: true });

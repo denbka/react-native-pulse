@@ -293,6 +293,7 @@
         throw Error("Missing value of slice " + i);
     queryState("");
     stage("checking a large open Redux tree and unchanged refreshes");
+    let updated = false;
     const largeState = () => ({
       stores: [
         {
@@ -306,7 +307,13 @@
                 kind: "Object",
                 children: Array.from({ length: 200 }, (_, j) => [
                   "item-" + j,
-                  { value: `cell-${i}-${j}` },
+                  {
+                    value:
+                      updated && i === 0 && j === 0
+                        ? "replacement"
+                        : `cell-${i}-${j}` +
+                          (i === 0 && j % 4 === 0 ? "x".repeat(1600) : ""),
+                  },
                 ]),
               },
             ]),
@@ -316,7 +323,7 @@
     });
     find('[data-live="refresh"]').click();
     await liveTree("state", largeState);
-    const big = find(".liveTree");
+    let big = find(".liveTree");
     const firstLine = big.querySelector(".branch");
     if (
       !firstLine ||
@@ -327,6 +334,30 @@
     find('[data-live="refresh"]').click();
     await liveTree("state", largeState);
     if (!firstLine.isConnected) throw Error("Identical data rebuilt the tree");
+    for (let i = 0; i < 20; i++) {
+      big.scrollTop += 430;
+      big.dispatchEvent(new Event("scroll"));
+    }
+    const position = () => {
+      const top = big.getBoundingClientRect().top;
+      const row = Array.from(big.querySelectorAll(".branch")).find(
+        (r) => r.getBoundingClientRect().bottom > top,
+      );
+      if (!row) throw Error("Blank viewport after scrolling");
+      return [
+        row.querySelector("code").textContent,
+        Math.round(row.getBoundingClientRect().top - top),
+      ];
+    };
+    const before = position();
+    updated = true;
+    find('[data-live="refresh"]').click();
+    await liveTree("state", largeState);
+    big = find(".liveTree");
+    const after = position();
+    if (after[0] !== before[0] || Math.abs(after[1] - before[1]) > 1)
+      throw Error("Updating a value above the viewport moved the visible row");
+    updated = false;
     big.scrollTop = big.scrollHeight;
     big.dispatchEvent(new Event("scroll"));
     if (
@@ -341,13 +372,15 @@
     )
       throw Error("Search missed an offscreen Redux field");
     queryState("");
-    if (!find(".liveTree").textContent.includes("cell-0-0"))
-      throw Error("Resetting search did not restore the top");
+    if (!find(".liveTree").textContent.includes("replacement"))
+      throw Error(
+        "Resetting search did not restore the updated value at the top",
+      );
     slices().querySelector("[data-slices]").click();
     if (slices().querySelectorAll("[data-sample]").length !== 33)
       throw Error("Failed to collapse the full tree");
     slices().querySelector("[data-slices]").click();
-    if (!find(".liveTree").textContent.includes("cell-0-0"))
+    if (!find(".liveTree").textContent.includes("replacement"))
       throw Error("Failed to reopen the full tree");
     stage("checking pages, direct array access and return to the full tree");
     const pageData = ({ target }) => {
