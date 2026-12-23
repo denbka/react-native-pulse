@@ -38,9 +38,12 @@ module.exports = async function exercise({ start }, platform) {
     return reply.data.stores;
   }
   const state = {};
+  const items = Array.from({ length: 3500 }, (_, i) => ({ id: i }));
   for (let i = 0; i < 33; i++)
-    state["branch" + i] = { nested: { label: "demo-" + i, active: false } };
-  state.branch0.items = Array.from({ length: 3500 }, (_, i) => ({ id: i }));
+    state["branch" + i] = {
+      items,
+      nested: { label: "demo-" + i, active: false },
+    };
   pulse.redux({ getState: () => state });
   let probes = 0;
   pulse.persist({
@@ -71,7 +74,8 @@ module.exports = async function exercise({ start }, platform) {
   check(redux.root.children.length === 33, "Incomplete state");
   for (const [index, [, node]] of redux.root.children.entries())
     check(
-      JSON.stringify(node).includes('"demo-' + index + '"'),
+      node.children[0][1].children[0][1].children[0][1].value === 0 &&
+        JSON.stringify(node).includes('"demo-' + index + '"'),
       "Missing slice value " + index,
     );
   const [next] = await read("state", {

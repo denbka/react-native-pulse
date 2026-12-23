@@ -18,10 +18,16 @@ function budget() {
 }
 
 // Leave room for later stores and siblings, even when the first is huge.
-function share(parent, remaining, fn) {
+function share(parent, remaining, fn, balance = false) {
   if (!remaining) return fn();
-  const bytes = Math.min(Math.floor(parent.left / 2), 4096 * remaining);
-  const nodes = Math.min(Math.floor(parent.nodes / 2), 16 * remaining);
+  // Each Redux slice gets a share of the remaining response, including
+  // space left by smaller slices. Nested objects reserve room for siblings.
+  const bytes = balance
+    ? parent.left - Math.ceil(parent.left / (remaining + 1))
+    : Math.min(Math.floor(parent.left / 2), 4096 * remaining);
+  const nodes = balance
+    ? parent.nodes - Math.ceil(parent.nodes / (remaining + 1))
+    : Math.min(Math.floor(parent.nodes / 2), 16 * remaining);
   parent.left -= bytes;
   parent.nodes -= nodes;
   try {
@@ -74,19 +80,6 @@ function parse(value, decode) {
 function property(value, key) {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   return descriptor?.enumerable && "value" in descriptor ? descriptor : null;
-}
-
-// Request one extra index to detect a continuation. A filtered page can
-// depend on much later keys. Offsets count enumerable properties, including
-// sparse arrays and named properties, so use the native key list in those cases.
-function firstIndexes(value) {
-  const keys = [];
-  for (let i = 0; i <= pageSize; i++) {
-    const key = String(i);
-    if (!Object.prototype.propertyIsEnumerable.call(value, key)) return;
-    keys.push(key);
-  }
-  return keys;
 }
 
 function snapshot(
@@ -164,39 +157,84 @@ function snapshot(
     const showName = root && redux?.allowSliceName;
     seen.add(current);
     try {
-      const fields = [];
+      // Reserve all root names first. Below them, charge for each field
+      // as we visit it so a large array cannot spend its entire budget on
+      // indices before we have read even one element.
+      const indexed = array || bytes;
+      const headers = root && !indexed ? [] : null;
       const start = root ? offset : 0;
       const firstPage =
-        !start && !allow && (array || bytes) && current.length > pageSize;
-      const keys = (firstPage && firstIndexes(current)) || Object.keys(current);
-      for (let position = start; position < keys.length; position++) {
-        const key = keys[position];
+        !start && !allow && indexed && current.length > pageSize;
+      let keys = firstPage ? null : Object.keys(current);
+      let count = 0;
+      for (
+        let position = start;
+        position < (keys ? keys.length : current.length);
+        position++
+      ) {
+        // Use the key list for sparse, filtered and continuation pages.
+        // On a dense first page only inspect the indices we actually send.
+        if (
+          !keys &&
+          !Object.prototype.propertyIsEnumerable.call(current, position)
+        ) {
+          keys = Object.keys(current);
+          if (position >= keys.length) break;
+        }
+        const key = keys ? keys[position] : String(position);
         const next = allow && [...at, key];
         const hidden = allow && !allow(next);
         if (hidden && !(showName && showName(next))) continue;
         const cost = 128 + stringCost(key);
-        if (
-          fields.length >= pageSize ||
-          budget.nodes < 1 ||
-          budget.left < cost
-        ) {
-          if (!fields.length) return deferred();
+        if (count >= pageSize || budget.nodes < 1 || budget.left < cost) {
+          if (!count) return deferred();
           budget.limited = true;
           node.next = position;
           break;
         }
         budget.left -= cost;
         budget.nodes--;
-        fields.push({ key, next, hidden });
-      }
-      // Show the beginning of every ordinary value on the first page.
-      // Reserve enough room even for text that expands sixfold in JSON.
-      if (root && original && fields.length)
-        previewSize = Math.min(
-          textSize,
-          Math.max(2, Math.floor(budget.left / (6 * fields.length))),
+        count++;
+        if (headers) {
+          headers.push({ key, next, hidden });
+          continue;
+        }
+        const item = child(
+          key,
+          next,
+          hidden,
+          indexed ? 0 : keys.length - position - 1,
         );
-      function child({ key, next, hidden }) {
+        if (!item) continue;
+        // A short final row is less useful than starting the next page
+        // at that index. Always keep the first row so paging can advance.
+        if (
+          indexed &&
+          node.children.length &&
+          !budget.nodes &&
+          (item.deferred || item.next)
+        ) {
+          node.next = position;
+          break;
+        }
+        node.children.push([key, item]);
+      }
+      if (headers) {
+        // Leave room for every ordinary string, even when it expands
+        // sixfold during JSON encoding.
+        if (original && headers.length)
+          previewSize = Math.min(
+            textSize,
+            Math.max(2, Math.floor(budget.left / (6 * headers.length))),
+          );
+        for (let i = 0; i < headers.length; i++) {
+          const { key, next, hidden } = headers[i];
+          const item = child(key, next, hidden, headers.length - i - 1);
+          if (item) node.children.push([key, item]);
+        }
+      }
+
+      function child(key, next, hidden, remaining) {
         if (hidden) return restricted;
         try {
           const field = property(current, key);
@@ -207,17 +245,17 @@ function snapshot(
             !allow(next, true)
           )
             return showName && showName(next, true) ? restricted : null;
-          return visit(field.value, next);
+          if (!remaining || (!root && typeof field.value !== "object"))
+            return visit(field.value, next);
+          return share(
+            budget,
+            remaining,
+            () => visit(field.value, next),
+            !!(root && redux),
+          );
         } catch {
           return { value: "[unavailable]" };
         }
-      }
-      for (let i = 0; i < fields.length; i++) {
-        const field = fields[i];
-        const result = root
-          ? share(budget, fields.length - i - 1, () => child(field))
-          : child(field);
-        if (result) node.children.push([field.key, result]);
       }
     } finally {
       seen.delete(current);

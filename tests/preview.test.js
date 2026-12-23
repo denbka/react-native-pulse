@@ -322,6 +322,58 @@ test("Redux reserves room for later root labels before a large first branch fill
   assert.ok(Buffer.byteLength(JSON.stringify(data)) < 8 * 1024 * 1024);
 });
 
+test("large lists share the Redux snapshot with later slices and sibling fields", async (t) => {
+  const { agent, read } = preview(t);
+  const rows = Array.from({ length: 3500 }, (_, i) => ({
+    id: i,
+    price: 0,
+    ok: false,
+    label: "demo-" + i,
+  }));
+  const slices = Object.fromEntries(
+    Array.from({ length: 33 }, (_, i) => [
+      "group-" + i,
+      { rows, info: { label: "item-" + i } },
+    ]),
+  );
+  agent.redux({ getState: () => slices });
+  agent.inspectState("Query", () => ({ queries: [{ status: "ok" }] }));
+  const data = await read("state");
+  const [store, query] = data.stores;
+  assert.equal(store.root.children.length, 33);
+  const readable = store.root.children.filter(([, v]) =>
+    JSON.stringify(v).includes("demo-0"),
+  );
+  assert.equal(readable.length, 33);
+  assert.equal(field(query, "queries", "0", "status").value, "ok");
+  for (let i = 0; i < 33; i++) {
+    const k = "group-" + i;
+    assert.equal(field(store, k, "rows", "0", "id").value, 0);
+    assert.equal(field(store, k, "info", "label").value, "item-" + i);
+    const part = field(store, k, "rows");
+    assert.ok(part.next > 1 && part.next < 1024);
+    assert.equal(part.next, part.children.length);
+    for (const [index, row] of part.children) {
+      assert.equal(row.deferred, undefined);
+      assert.equal(row.next, undefined);
+      assert.equal(row.children.length, 4);
+      assert.equal(row.children[0][1].value, Number(index));
+    }
+  }
+  const name = "group-32";
+  const first = field(store, name, "rows");
+  const [more] = (
+    await read("state", {
+      source: store.name,
+      path: [name, "rows"],
+      offset: first.next,
+    })
+  ).stores;
+  assert.equal(more.root.children[0][0], String(first.next));
+  assert.equal(field(more, String(first.next), "id").value, first.next);
+  assert.ok(Buffer.byteLength(JSON.stringify(data)) < 8 * 1024 * 1024);
+});
+
 test("Redux names cannot bypass a custom predicate or grant access to a primitive prefix", async (t) => {
   let checks = 0;
   const { agent, read } = preview(t, {
